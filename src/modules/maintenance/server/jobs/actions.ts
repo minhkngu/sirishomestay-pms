@@ -5,6 +5,8 @@ import '@/modules/registrations'
 import { revalidatePath } from 'next/cache'
 import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
+import { canView } from '@/domain/access'
+import { listAssets } from '@/modules/assets'
 import { getAccessContext } from '@/modules/platform'
 import { createJob, deleteJob, deleteLog, getJobDetail, logJobDone, setJobActive, updateJob } from './service'
 
@@ -70,4 +72,14 @@ export async function deleteLogAction(logId: string) {
 export async function getJobDetailAction(id: string) {
   const ctx = await getAccessContext()
   return toActionResult(() => getJobDetail(db, ctx, id))
+}
+
+/** Thiết bị, hạ tầng khu chung của một toà cho form việc định kỳ; chỉ tải khi mở form. */
+export async function listJobAssetOptionsAction(facilityId: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () => {
+    if (!canView(ctx, 'assets')) return []
+    const rows = await listAssets(db, ctx, { facilityId })
+    return rows.filter((a) => a.locationKind === 'common').map((a) => ({ id: a.id, code: a.code, name: a.name }))
+  })
 }

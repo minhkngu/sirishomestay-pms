@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { OptionSelect } from '@/components/option-select'
 import { commonAreaOptions, parseLocationValue } from '@/domain/location-areas'
@@ -73,7 +72,6 @@ function InventoryUpdateBody({
   candidates: ReplacementCandidate[]
   onClose: () => void
 }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const isAsset = target.kind === 'asset'
   const facilityId = isAsset ? target.asset.facilityId : target.stock.facilityId
@@ -180,7 +178,6 @@ function InventoryUpdateBody({
         )
       }
       onClose()
-      router.refresh()
     })
   }
 

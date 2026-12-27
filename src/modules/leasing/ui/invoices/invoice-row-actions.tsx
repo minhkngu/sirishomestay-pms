@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ActionHint } from '@/components/action-hint'
@@ -29,7 +28,6 @@ export function InvoiceRowActions({
   /** Không có quyền Sửa hoá đơn thì không hiện thao tác nào. */
   canEdit?: boolean
 }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [collecting, setCollecting] = useState(false)
   const [confirm, setConfirm] = useState<'delete' | null>(null)
@@ -39,7 +37,6 @@ export function InvoiceRowActions({
       if (!r.ok) toast.error(r.error)
       else {
         toast.success(ok)
-        router.refresh()
       }
     })
   // Hộp xác nhận của app thay window.confirm (app desktop có thể chặn hộp thoại gốc nên bấm không thấy phản hồi)

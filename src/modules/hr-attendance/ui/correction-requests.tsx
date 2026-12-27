@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { DateField } from '@/components/date-field'
@@ -79,7 +78,6 @@ function useDay(day: string) {
 }
 
 function CorrectionForm({ onDone }: { onDone: () => void }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState('')
   const [kind, setKind] = useState<CorrectionKind>('wrong')
@@ -180,7 +178,6 @@ function CorrectionForm({ onDone }: { onDone: () => void }) {
         return setError(e instanceof Error ? e.message : 'Không gửi được yêu cầu')
       }
       toast.success('Đã gửi yêu cầu, chờ duyệt')
-      router.refresh()
       onDone()
     })
 

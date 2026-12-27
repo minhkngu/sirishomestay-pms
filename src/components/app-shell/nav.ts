@@ -30,6 +30,7 @@ import {
 } from '@phosphor-icons/react/ssr'
 import type { Icon } from '@phosphor-icons/react'
 import { canView, type AccessContext, type UsePermission } from '@/domain/access'
+import { canFinanceCash } from '@/domain/table-rules'
 
 /** Tám nhóm điều hướng theo đề án; mã nhóm ổn định, tên hiển thị ở `NAV_SECTION_LABELS`. */
 export type NavSection = 'today' | 'rooms' | 'guests' | 'operations' | 'finance' | 'hr' | 'self' | 'admin'
@@ -201,6 +202,7 @@ export function navHrefsFor(ctx: AccessContext, hasEmployee: boolean): string[] 
   return NAV_ITEMS.filter((i) => {
     if (MY_HR_PAGES.includes(i.href)) return hasEmployee
     if (!i.requires) return true
+    if (i.id === 'finance_cash') return canFinanceCash(ctx, 'view')
     const reqs = Array.isArray(i.requires) ? i.requires : [i.requires]
     return reqs.some((r) => canView(ctx, r))
   }).map((i) => i.href)

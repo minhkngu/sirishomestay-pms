@@ -2,7 +2,6 @@
 
 import { CardLabels } from '@/components/table-cards'
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { PlusIcon as Plus } from '@phosphor-icons/react/ssr'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormDialog } from '@/components/form-dialog'
@@ -30,7 +29,6 @@ export type AssetCategoryRow = {
 }
 
 export function CategorySettings({ categories }: { categories: AssetCategoryRow[] }) {
-  const router = useRouter()
   const { pending, error, ok, run } = useRun()
   const [drafts, setDrafts] = useState<Record<string, { name: string; codePrefix: string }>>(
     Object.fromEntries(categories.map((c) => [c.id, { name: c.name, codePrefix: c.codePrefix }])),
@@ -125,7 +123,6 @@ export function CategorySettings({ categories }: { categories: AssetCategoryRow[
                                 })
                                 if (r.ok) {
                                   setEditingId(null)
-                                  router.refresh()
                                 }
                                 return r
                               })
@@ -147,7 +144,6 @@ export function CategorySettings({ categories }: { categories: AssetCategoryRow[
                               run(
                                 async () => {
                                   const r = await updateAssetCategoryAction(c.id, { isActive: !c.isActive })
-                                  if (r.ok) router.refresh()
                                   return r
                                 },
                                 c.isActive ? 'Đã ẩn' : 'Đã bật lại',
@@ -213,7 +209,6 @@ export function CategorySettings({ categories }: { categories: AssetCategoryRow[
                     setCodePrefix('')
                     setIsStockOnly(false)
                     setAdding(false)
-                    router.refresh()
                   }
                   return r
                 }, 'Đã thêm loại tài sản')
@@ -240,7 +235,6 @@ export function CategorySettings({ categories }: { categories: AssetCategoryRow[
           setDeleting(null)
           run(async () => {
             const r = await deleteAssetCategoryAction(id)
-            if (r.ok) router.refresh()
             return r
           }, 'Đã xoá loại tài sản')
         }}

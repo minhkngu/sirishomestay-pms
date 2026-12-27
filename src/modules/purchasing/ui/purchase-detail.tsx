@@ -2,7 +2,6 @@
 
 import Link from 'next/link'
 import { DetailDeleteButton, DetailEditButton } from '@/components/row-actions'
-import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -55,7 +54,6 @@ export function PurchaseDetailDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const router = useRouter()
   const [detail, setDetail] = useState<PurchaseDetailData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [receiving, setReceiving] = useState(false)
@@ -86,7 +84,6 @@ export function PurchaseDetailDialog({
 
   const done = () => {
     setTick((t) => t + 1)
-    router.refresh()
   }
 
   if (!detail) {
@@ -453,7 +450,6 @@ export function PurchaseDetailDialog({
             toast.success('Đã xoá lô mua hàng')
             setDeletingItem(false)
             onOpenChange(false)
-            router.refresh()
           })
         }}
       />

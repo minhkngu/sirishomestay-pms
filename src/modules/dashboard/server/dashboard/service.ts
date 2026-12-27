@@ -1,6 +1,6 @@
-import { readInvoiceAmounts, incidentMemberCondition } from '@/modules/leasing'
+import { incidentMemberCondition } from '@/modules/leasing'
 import { listDueMaintenance } from '@/modules/maintenance'
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, ne, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, sql } from 'drizzle-orm'
 import {
   addenda,
   depositContracts,
@@ -8,11 +8,13 @@ import {
   facilities,
   files,
   incidents,
+  invoiceLines,
   invoices,
   leaseOccupants,
   leases,
   meterReadings,
   meters,
+  payments,
   rooms,
   tenants,
 } from '@/db'
@@ -158,133 +160,204 @@ export async function getDashboard(
       .from(rooms)
       .where(and(eq(rooms.isActive, true), inScope(rooms.facilityId))),
   ])
-  const terminated = activeLeases.length
-    ? new Set(
-        (
-          await db
-            .select({ id: addenda.leaseId })
-            .from(addenda)
-            .where(
-              and(
-                eq(addenda.type, 'termination'),
-                inArray(
-                  addenda.leaseId,
-                  activeLeases.map((x) => x.l.id),
-                ),
-              ),
-            )
-        ).map((x) => x.id),
-      )
-    : new Set<string>()
+  // Các nhánh dưới không phụ thuộc nhau nên chạy song song; pool tự xếp hàng khi hết kết nối.
+  const leaseIds = activeLeases.map((x) => x.l.id)
 
-  let invoiceRows: Snapshot['invoices'] = []
-  let overdueDebt = 0
-  if (wantBilling) {
+  async function loadTerminated() {
+    if (!leaseIds.length) return new Set<string>()
     const rows = await db
+      .select({ id: addenda.leaseId })
+      .from(addenda)
+      .where(and(eq(addenda.type, 'termination'), inArray(addenda.leaseId, leaseIds)))
+    return new Set(rows.map((x) => x.id))
+  }
+
+  /** Chỉ hoá đơn quá hạn còn nợ: thẻ nhắc và số nợ không cần cả lịch sử hoá đơn. */
+  async function loadOverdueInvoices(): Promise<Snapshot['invoices']> {
+    if (!wantBilling) return []
+    const total = sql<number>`coalesce((select sum(${invoiceLines.amount}) from ${invoiceLines} where ${invoiceLines.invoiceId} = ${invoices.id}), 0)::float8`
+    const paid = sql<number>`coalesce((select sum(${payments.amount}) from ${payments} where ${payments.invoiceId} = ${invoices.id}), 0)::float8`
+    return db
       .select({
-        inv: invoices,
+        id: invoices.id,
+        code: invoices.code,
+        facilityId: invoices.facilityId,
+        dueDate: invoices.dueDate,
         roomId: leases.roomId,
         tenantName: sql<string>`coalesce(${tenants.fullName}, ${tenants.companyName}, '')`,
+        total,
+        paid,
       })
       .from(invoices)
       .innerJoin(leases, eq(leases.id, invoices.leaseId))
       .innerJoin(tenants, eq(tenants.id, leases.tenantId))
-      .where(and(eq(invoices.status, 'approved'), inScope(invoices.facilityId)))
-    const ids = rows.map((r) => r.inv.id)
-    const amounts = await readInvoiceAmounts(db, ids)
-    invoiceRows = rows.map((r) => ({
-      id: r.inv.id,
-      code: r.inv.code,
-      facilityId: r.inv.facilityId,
-      dueDate: r.inv.dueDate,
-      tenantName: r.tenantName,
-      roomId: r.roomId,
-      ...amounts.get(r.inv.id)!,
-    }))
-    overdueDebt = invoiceRows
-      .filter((i) => i.dueDate && i.dueDate < today && i.total > i.paid)
-      .reduce((n, i) => n + i.total - i.paid, 0)
-  }
-  const stayingMap = wantTenants
-    ? await activeStayingFacilityByTenant(
-        db,
-        activeLeases.map((x) => ({ leaseId: x.l.id, tenantId: x.l.tenantId, facilityId: x.facilityId })),
+      .where(
+        and(
+          eq(invoices.status, 'approved'),
+          lt(invoices.dueDate, today),
+          inScope(invoices.facilityId),
+          sql`${total} > ${paid}`,
+        ),
       )
-    : new Map<string, string>()
-  const visas =
-    wantTenants && stayingMap.size > 0
-      ? (
-          await db
-            .select({ id: tenants.id, name: tenants.fullName, v: tenants.visaExpiry })
-            .from(tenants)
-            .where(
-              and(
-                inArray(tenants.id, [...stayingMap.keys()]),
-                eq(tenants.kind, 'foreign'),
-                isNotNull(tenants.visaExpiry),
-                lte(tenants.visaExpiry, addDays(today, settings.visaWarningDays)),
-              ),
-            )
-        ).map((r) => ({
-          tenantId: r.id,
-          name: r.name ?? '',
-          facilityId: stayingMap.get(r.id) ?? '',
-          visaExpiry: r.v!,
-        }))
-      : []
+  }
 
-  let metersMissing: Snapshot['metersMissing'] = []
-  if (can(ctx, 'meters')) {
+  async function loadVisas(): Promise<Snapshot['visas']> {
+    if (!wantTenants) return []
+    const stayingMap = await activeStayingFacilityByTenant(
+      db,
+      activeLeases.map((x) => ({ leaseId: x.l.id, tenantId: x.l.tenantId, facilityId: x.facilityId })),
+    )
+    if (!stayingMap.size) return []
+    const rows = await db
+      .select({ id: tenants.id, name: tenants.fullName, v: tenants.visaExpiry })
+      .from(tenants)
+      .where(
+        and(
+          inArray(tenants.id, [...stayingMap.keys()]),
+          eq(tenants.kind, 'foreign'),
+          isNotNull(tenants.visaExpiry),
+          lte(tenants.visaExpiry, addDays(today, settings.visaWarningDays)),
+        ),
+      )
+    return rows.map((r) => ({
+      tenantId: r.id,
+      name: r.name ?? '',
+      facilityId: stayingMap.get(r.id) ?? '',
+      visaExpiry: r.v!,
+    }))
+  }
+
+  async function loadMetersMissing(): Promise<Snapshot['metersMissing']> {
     const roomIds = activeLeases.map((x) => x.l.roomId)
-    const ms = roomIds.length
-      ? await db
-          .select()
-          .from(meters)
-          .where(and(inArray(meters.roomId, roomIds), eq(meters.utility, 'electric'), sql`${meters.removedOn} is null`))
-      : []
-    const reads = ms.length
-      ? await db
-          .select({ id: meterReadings.meterId })
-          .from(meterReadings)
-          .where(
-            and(
-              inArray(
-                meterReadings.meterId,
-                ms.map((m) => m.id),
-              ),
-              eq(meterReadings.period, month),
-              eq(meterReadings.kind, 'monthly'),
-            ),
-          )
-      : []
+    if (!can(ctx, 'meters') || !roomIds.length) return []
+    const ms = await db
+      .select({ id: meters.id, roomId: meters.roomId })
+      .from(meters)
+      .where(and(inArray(meters.roomId, roomIds), eq(meters.utility, 'electric'), sql`${meters.removedOn} is null`))
+    if (!ms.length) return []
+    const reads = await db
+      .select({ id: meterReadings.meterId })
+      .from(meterReadings)
+      .where(
+        and(
+          inArray(
+            meterReadings.meterId,
+            ms.map((m) => m.id),
+          ),
+          eq(meterReadings.period, month),
+          eq(meterReadings.kind, 'monthly'),
+        ),
+      )
     const done = new Set(reads.map((r) => r.id))
-    metersMissing = ms
+    return ms
       .filter((m) => !done.has(m.id))
       .map((m) => {
         const a = activeLeases.find((x) => x.l.roomId === m.roomId)!
         return { roomId: m.roomId, roomCode: a.roomCode, facilityId: a.facilityId }
       })
   }
-  const leasesWithInvoice =
-    wantBilling && activeLeases.length
-      ? new Set(
-          (
-            await db
-              .select({ id: invoices.leaseId })
-              .from(invoices)
-              .where(
-                and(
-                  inArray(
-                    invoices.leaseId,
-                    activeLeases.map((x) => x.l.id),
-                  ),
-                  lte(invoices.periodStart, monthEnd),
-                  gte(invoices.periodEnd, monthStart),
-                ),
-              )
-          ).map((x) => x.id),
-        )
-      : new Set<string>()
+
+  async function loadLeasesWithInvoice() {
+    if (!wantBilling || !leaseIds.length) return new Set<string>()
+    const rows = await db
+      .select({ id: invoices.leaseId })
+      .from(invoices)
+      .where(
+        and(
+          inArray(invoices.leaseId, leaseIds),
+          lte(invoices.periodStart, monthEnd),
+          gte(invoices.periodEnd, monthStart),
+        ),
+      )
+    return new Set(rows.map((x) => x.id))
+  }
+
+  async function loadOpenIncidents(): Promise<Snapshot['incidents']> {
+    if (!can(ctx, 'incidents')) return []
+    return db
+      .select({
+        id: incidents.id,
+        title: incidents.title,
+        facilityId: incidents.facilityId,
+        priority: incidents.priority,
+        status: incidents.status,
+        roomId: incidents.roomId,
+      })
+      .from(incidents)
+      .where(
+        and(
+          ne(incidents.status, 'done'),
+          inScope(incidents.facilityId),
+          // Chỉ đếm sự cố người xem có tên: chỉ những cái đó mới mở được.
+          incidentMemberCondition(ctx.userId),
+        ),
+      )
+  }
+
+  async function loadPendingDeposits(): Promise<Snapshot['pendingDeposits']> {
+    if (!wantBilling) return []
+    const rows = await db
+      .select({ e: depositEntries, leaseCode: leases.code, leaseRoom: rooms.facilityId, roomId: leases.roomId })
+      .from(depositEntries)
+      .innerJoin(leases, eq(leases.id, depositEntries.leaseId))
+      .innerJoin(rooms, eq(rooms.id, leases.roomId))
+      .where(and(eq(depositEntries.status, 'pending'), eq(leases.status, 'active'), inScope(rooms.facilityId)))
+    return rows.map((r) => ({
+      entryId: r.e.id,
+      leaseId: r.e.leaseId,
+      label: `${r.leaseCode} · ${r.e.type === 'refund' ? 'hoàn cọc' : 'thu cọc'}`,
+      facilityId: r.leaseRoom,
+      roomId: r.roomId,
+      amount: r.e.amount,
+    }))
+  }
+
+  async function loadPhotos(): Promise<Snapshot['photos']> {
+    if (!ctx.isAdmin) return []
+    const rows = await db
+      .select({ facilityId: files.facilityId, deleteAfter: files.deleteAfter, name: files.name })
+      .from(files)
+      .where(
+        and(
+          isNotNull(files.deleteAfter),
+          isNull(files.deletionRequestedAt),
+          gte(files.deleteAfter, today),
+          lte(files.deleteAfter, addDays(today, 7)),
+        ),
+      )
+    return rows.map((f) => ({ facilityId: f.facilityId ?? '', deleteAfter: f.deleteAfter!, name: f.name }))
+  }
+
+  const [
+    terminated,
+    invoiceRows,
+    visas,
+    metersMissing,
+    leasesWithInvoice,
+    openIncidents,
+    pendingDeposits,
+    photos,
+    housekeepingTomorrowUnnotified,
+    cash,
+    maintenance,
+    pendingDepositRooms,
+    extra,
+  ] = await Promise.all([
+    loadTerminated(),
+    loadOverdueInvoices(),
+    loadVisas(),
+    loadMetersMissing(),
+    loadLeasesWithInvoice(),
+    loadOpenIncidents(),
+    loadPendingDeposits(),
+    loadPhotos(),
+    hourVN() >= settings.housekeepingReminderHour ? getTomorrowUnnotifiedCount(db, ctx, today) : 0,
+    can(ctx, 'short_term_cash') ? listCashFundOverview(db, ctx) : null,
+    listDueMaintenance(db, ctx, { withinDays: 7, today }),
+    db.select({ r: depositContracts.roomId }).from(depositContracts).where(eq(depositContracts.status, 'pending')),
+    extraReminderCards(db, ctx, today),
+  ])
+  const overdueDebt = invoiceRows.reduce((n, i) => n + i.total - i.paid, 0)
   const facilitySnap = facilityRows.map((f) => ({
     id: f.id,
     name: f.name,
@@ -295,66 +368,6 @@ export async function getDashboard(
       : 0,
   }))
 
-  const openIncidents = can(ctx, 'incidents')
-    ? (
-        await db
-          .select()
-          .from(incidents)
-          .where(
-            and(
-              ne(incidents.status, 'done'),
-              inScope(incidents.facilityId),
-              // Chỉ đếm sự cố người xem có tên: chỉ những cái đó mới mở được.
-              incidentMemberCondition(ctx.userId),
-            ),
-          )
-      ).map((i) => ({
-        id: i.id,
-        title: i.title,
-        facilityId: i.facilityId,
-        priority: i.priority,
-        status: i.status,
-        roomId: i.roomId,
-      }))
-    : []
-  let pendingDeposits: Snapshot['pendingDeposits'] = []
-  if (wantBilling) {
-    const rows = await db
-      .select({ e: depositEntries, leaseCode: leases.code, leaseRoom: rooms.facilityId, roomId: leases.roomId })
-      .from(depositEntries)
-      .innerJoin(leases, eq(leases.id, depositEntries.leaseId))
-      .innerJoin(rooms, eq(rooms.id, leases.roomId))
-      .where(and(eq(depositEntries.status, 'pending'), eq(leases.status, 'active'), inScope(rooms.facilityId)))
-    pendingDeposits = rows.map((r) => ({
-      entryId: r.e.id,
-      leaseId: r.e.leaseId,
-      label: `${r.leaseCode} · ${r.e.type === 'refund' ? 'hoàn cọc' : 'thu cọc'}`,
-      facilityId: r.leaseRoom,
-      roomId: r.roomId,
-      amount: r.e.amount,
-    }))
-  }
-  const photos = ctx.isAdmin
-    ? (
-        await db
-          .select()
-          .from(files)
-          .where(
-            and(
-              isNotNull(files.deleteAfter),
-              isNull(files.deletionRequestedAt),
-              gte(files.deleteAfter, today),
-              lte(files.deleteAfter, addDays(today, 7)),
-            ),
-          )
-      ).map((f) => ({ facilityId: f.facilityId ?? '', deleteAfter: f.deleteAfter!, name: f.name }))
-    : []
-
-  const housekeepingTomorrowUnnotified =
-    hourVN() >= settings.housekeepingReminderHour ? await getTomorrowUnnotifiedCount(db, ctx, today) : 0
-
-  const cash = can(ctx, 'short_term_cash') ? await listCashFundOverview(db, ctx) : null
-
   const snapshot: Snapshot = {
     invoices: invoiceRows,
     visas,
@@ -364,7 +377,7 @@ export async function getDashboard(
     pendingDeposits,
     photos,
     housekeepingTomorrowUnnotified,
-    maintenance: await listDueMaintenance(db, ctx, { withinDays: 7, today }),
+    maintenance,
     cashAdvances: (cash?.advances ?? [])
       .filter((t) => t.reimbursedAt === null)
       .map((t) => ({
@@ -397,14 +410,7 @@ export async function getDashboard(
       : [],
   }
   const occupiedIds = new Set(activeLeases.map((x) => x.l.roomId))
-  const depositRooms = new Set(
-    (
-      await db
-        .select({ r: depositContracts.roomId })
-        .from(depositContracts)
-        .where(eq(depositContracts.status, 'pending'))
-    ).map((x) => x.r),
-  )
+  const depositRooms = new Set(pendingDepositRooms.map((x) => x.r))
   const deposited = roomRows.filter((r) => !occupiedIds.has(r.id) && depositRooms.has(r.id)).length
   return {
     stats: {
@@ -413,6 +419,6 @@ export async function getDashboard(
       vacant: roomRows.length - roomRows.filter((r) => occupiedIds.has(r.id)).length - deposited,
       overdueDebt,
     },
-    reminders: [...buildReminders(snapshot, ctx, today, settings), ...(await extraReminderCards(db, ctx, today))],
+    reminders: [...buildReminders(snapshot, ctx, today, settings), ...extra],
   }
 }

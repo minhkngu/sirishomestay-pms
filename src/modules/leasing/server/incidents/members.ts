@@ -1,8 +1,18 @@
 import { and, eq, inArray, notInArray, sql } from 'drizzle-orm'
-import { incidentMembers, incidents, roles, userFacilities, userPermissions, userProfiles, userRoles } from '@/db'
+import {
+  incidentMembers,
+  incidents,
+  roles,
+  roleTablePermissions,
+  userFacilities,
+  userPermissions,
+  userProfiles,
+  userRoles,
+} from '@/db'
 import type { DB } from '@/db/client'
 import { ValidationError } from '@/domain/errors'
 import { MEMBER_ROLES, noMembers, type Members } from '@/domain/members'
+import { compileRole } from '@/domain/table-rules'
 
 type Reader = Pick<DB, 'select'>
 
@@ -71,14 +81,24 @@ export async function incidentCandidates(db: Reader, facilityId: string): Promis
     db.select({ id: userFacilities.userId }).from(userFacilities).where(eq(userFacilities.facilityId, facilityId)),
     db.select({ id: userPermissions.userId }).from(userPermissions).where(eq(userPermissions.permission, 'incidents')),
     db
-      .select({ id: userRoles.userId, permissions: roles.permissions })
+      .select({ id: userRoles.userId, permissions: roles.permissions, rule: roleTablePermissions })
       .from(userRoles)
-      .innerJoin(roles, eq(roles.id, userRoles.roleId)),
+      .innerJoin(roles, eq(roles.id, userRoles.roleId))
+      .leftJoin(
+        roleTablePermissions,
+        and(eq(roleTablePermissions.roleId, roles.id), eq(roleTablePermissions.tableKey, 'incidents')),
+      ),
   ])
   const here = new Set(facs.map((r) => r.id))
   const allowed = new Set([
     ...own.map((r) => r.id),
-    ...viaRole.filter((r) => r.permissions.includes('incidents')).map((r) => r.id),
+    ...viaRole
+      .filter((r) =>
+        compileRole({ permissions: r.permissions, rules: r.rule ? [{ ...r.rule, fields: {} }] : [] }).includes(
+          'incidents',
+        ),
+      )
+      .map((r) => r.id),
   ])
   return people
     .filter((p) => p.isAdmin || (allowed.has(p.id) && (p.allFacilities || here.has(p.id))))

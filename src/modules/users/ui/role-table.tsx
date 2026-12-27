@@ -1,7 +1,6 @@
 'use client'
 
 import { CardLabels } from '@/components/table-cards'
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { useTableFilter } from '@/components/list/table-filter'
@@ -13,7 +12,6 @@ import { deleteRoleAction } from '../server/roles/actions'
 import { RoleDialog } from './role-dialog'
 
 export function RoleTable({ roles }: { roles: RoleRow[] }) {
-  const router = useRouter()
   const [editing, setEditing] = useState<RoleRow | 'new' | null>(null)
   const [deleting, setDeleting] = useState<RoleRow | null>(null)
   const [pending, start] = useTransition()
@@ -35,7 +33,6 @@ export function RoleTable({ roles }: { roles: RoleRow[] }) {
       if (!r.ok) toast.error(r.error)
       else {
         toast.success('Đã xoá vai trò')
-        router.refresh()
       }
     })
 

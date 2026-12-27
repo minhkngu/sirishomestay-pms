@@ -1,5 +1,16 @@
 import { sql } from 'drizzle-orm'
-import { boolean, check, index, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import {
+  boolean,
+  check,
+  index,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core'
 import { facilities } from './facilities'
 
 // Danh sách SQL dùng chung cho hai ràng buộc quyền.
@@ -100,3 +111,50 @@ export const permissionMigrationSnapshots = pgTable('permission_migration_snapsh
   takenAt: timestamp('taken_at', { withTimezone: true }).notNull().defaultNow(),
   data: jsonb('data').notNull(),
 }).enableRLS()
+
+/** Quy tắc phân quyền kiểu Lark Base: 1 dòng = 1 vai trò × 1 bảng menu. Chưa dùng để kiểm quyền lúc chạy. */
+export const roleTablePermissions = pgTable(
+  'role_table_permissions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    roleId: uuid('role_id')
+      .notNull()
+      .references(() => roles.id, { onDelete: 'cascade' }),
+    tableKey: text('table_key').notNull(),
+    tableAccess: text('table_access').notNull(),
+    canAdd: boolean('can_add').notNull().default(false),
+    canDelete: boolean('can_delete').notNull().default(false),
+    editRowScope: text('edit_row_scope').notNull().default('none'),
+    viewRowScope: text('view_row_scope').notNull().default('editable_only'),
+    includeInternal: boolean('include_internal').notNull().default(false),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('role_table_permissions_role_table_idx').on(t.roleId, t.tableKey),
+    check('role_table_permissions_access_check', sql`${t.tableAccess} in ('none','view','edit','manage')`),
+    check('role_table_permissions_edit_scope_check', sql`${t.editRowScope} in ('none','own','facilities','all')`),
+    check(
+      'role_table_permissions_view_scope_check',
+      sql`${t.viewRowScope} in ('editable_only','own','facilities','all')`,
+    ),
+  ],
+).enableRLS()
+
+/** 1 dòng = 1 vai trò × 1 bảng menu × 1 cột chức năng. */
+export const roleFieldPermissions = pgTable(
+  'role_field_permissions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    roleId: uuid('role_id')
+      .notNull()
+      .references(() => roles.id, { onDelete: 'cascade' }),
+    tableKey: text('table_key').notNull(),
+    fieldKey: text('field_key').notNull(),
+    fieldAccess: text('field_access').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('role_field_permissions_role_table_field_idx').on(t.roleId, t.tableKey, t.fieldKey),
+    check('role_field_permissions_access_check', sql`${t.fieldAccess} in ('hidden','view','edit')`),
+  ],
+).enableRLS()

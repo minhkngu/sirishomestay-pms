@@ -97,7 +97,7 @@ function injectRowExtrasButtons(root: Element): boolean {
 
   for (const table of root.querySelectorAll('table')) {
     // Phiếu lương là bảng tính, dòng của nó không phải bản ghi để thao tác.
-    if (table.closest('[role="dialog"]') || table.matches('[data-payslip]')) continue
+    if (table.closest('[role="dialog"]') || table.matches('[data-payslip], [data-no-share]')) continue
     const rows = Array.from(table.querySelectorAll<HTMLTableRowElement>(':scope > tbody > tr'))
 
     for (const tr of rows) {

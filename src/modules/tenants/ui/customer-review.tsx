@@ -1,7 +1,6 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -38,7 +37,6 @@ const DECISION_LABEL: Record<string, string> = {
 
 /** Hàng chờ đối chiếu. Mỗi quyết định cần lý do; máy chủ kiểm lại quyền và trạng thái khi xác nhận. */
 export function CustomerReview({ items }: { items: ReviewItemView[] }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [asking, setAsking] = useState<({ itemId: string } & ReviewAction) | null>(null)
   const [note, setNote] = useState('')
@@ -58,7 +56,6 @@ export function CustomerReview({ items }: { items: ReviewItemView[] }) {
       setAsking(null)
       setNote('')
       setIdNumber('')
-      router.refresh()
     })
   }
 

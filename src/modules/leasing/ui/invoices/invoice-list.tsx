@@ -5,7 +5,6 @@ import { toolbarSelect } from '@/components/list/toolbar-style'
 import { useMemo, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { FileImageIcon as FileImage } from '@phosphor-icons/react/ssr'
-import { useRouter } from 'next/navigation'
 import { RoomPlate } from '@/components/room-plate'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -153,7 +152,6 @@ export function InvoiceList({
   )
 
   // Chọn nhiều: thao tác nhanh áp cho các hoá đơn nháp trong phần đã chọn
-  const router = useRouter()
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [bulkBusy, startBulk] = useTransition()
@@ -183,7 +181,6 @@ export function InvoiceList({
       if (ok) toast.success(`${done} ${ok} hoá đơn`)
       if (failed.length) toast.error(failed.slice(0, 3).join('\n'))
       setPicked(new Set())
-      router.refresh()
     })
 
   const totalStats = useMemo(() => {

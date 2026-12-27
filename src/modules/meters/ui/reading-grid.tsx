@@ -1,7 +1,6 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useRef, useState, useTransition } from 'react'
 import { useTableFilter } from '@/components/list/table-filter'
 import { RowMoreMenu } from '@/components/row-actions'
@@ -55,7 +54,6 @@ export function ReadingGrid({
   clearFiltersHref?: string
   /** Gọi sau khi lưu xong (để nơi chứa tải lại dữ liệu kỳ này). */ onSaved?: () => void
 }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [values, setValues] = useState<Record<string, string>>({})
   // Số đầu kỳ cũng sửa được: lưu vào lần ghi liền trước kỳ (chỉ số tháng trước, chỉ số ban đầu hoặc số lúc lắp)
@@ -223,7 +221,6 @@ export function ReadingGrid({
       setOpeningErrors(openFailed)
       const failCount = Object.keys(failed).length + Object.keys(openFailed).length
       setMsg(`Đã lưu ${savedCount} chỉ số${failCount ? `, ${failCount} dòng lỗi` : ''}`)
-      router.refresh()
       onSaved?.()
     })
   }
@@ -550,7 +547,6 @@ export function ReadingGrid({
           onCancel={() => setReplacing(null)}
           onDone={() => {
             setReplacing(null)
-            router.refresh()
           }}
         />
       )}

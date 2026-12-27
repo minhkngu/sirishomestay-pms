@@ -1,7 +1,6 @@
 'use client'
 
 import { DetailDeleteButton, DetailEditButton } from '@/components/row-actions'
-import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -25,7 +24,6 @@ export function JobDetailDialog({
   jobId,
   facilities,
   rooms,
-  assetOptions = [],
   staff,
   contactOptions,
   userId,
@@ -40,7 +38,6 @@ export function JobDetailDialog({
   jobId: string
   facilities: { id: string; name: string }[]
   rooms: { id: string; code: string; facilityId: string }[]
-  assetOptions?: { id: string; code: string; name: string; facilityId: string }[]
   staff: { id: string; name: string }[]
   contactOptions: ContactOption[] | null
   userId: string
@@ -49,7 +46,6 @@ export function JobDetailDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const router = useRouter()
   const [detail, setDetail] = useState<Detail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
@@ -190,7 +186,6 @@ export function JobDetailDialog({
                     if (!r.ok) return void toast.error(r.error)
                     toast.success(job.isActive ? 'Đã tắt việc' : 'Đã bật lại')
                     load()
-                    router.refresh()
                   })
                 }
               >
@@ -206,7 +201,6 @@ export function JobDetailDialog({
           contactOptions={contactOptions}
           facilities={facilities}
           rooms={rooms}
-          assetOptions={assetOptions}
           open
           onOpenChange={(o) => {
             setEditing(o)
@@ -243,7 +237,6 @@ export function JobDetailDialog({
             toast.success('Đã xoá')
             setDeletingLog(null)
             load()
-            router.refresh()
           })
         }
       />
@@ -261,7 +254,6 @@ export function JobDetailDialog({
             toast.success('Đã xoá việc')
             setDeletingJob(false)
             onOpenChange(false)
-            router.refresh()
           })
         }
       />

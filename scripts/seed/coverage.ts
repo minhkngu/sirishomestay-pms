@@ -73,6 +73,8 @@ import {
   tenantWalletEntries,
   tenants,
   userRoles,
+  roleFieldPermissions,
+  roleTablePermissions,
 } from '@/db'
 import type { AccessContext } from '@/domain/access'
 import { addDays, addMonths } from '@/domain/dates'
@@ -142,6 +144,8 @@ export const COVERAGE_TABLES: PgTable[] = [
   telegramNotificationRules,
   tenantWalletEntries,
   userRoles,
+  roleFieldPermissions,
+  roleTablePermissions,
 ]
 
 async function isEmpty({ db }: SeedCtx, table: PgTable): Promise<boolean> {
@@ -633,6 +637,22 @@ export const coverageSeed: SeedModule = {
       await db.insert(roles).values({ name: '[Mẫu] Không kèm quyền' }).onConflictDoNothing()
       const [role] = await db.select().from(roles).where(eq(roles.name, '[Mẫu] Không kèm quyền'))
       await db.insert(userRoles).values({ userId: staffId, roleId: role.id })
+    })
+    // Quy tắc bảng quyền mẫu gắn vào vai trò không kèm quyền, nên không đổi quyền của ai.
+    const sampleRole = async () => {
+      await db.insert(roles).values({ name: '[Mẫu] Không kèm quyền' }).onConflictDoNothing()
+      const [role] = await db.select().from(roles).where(eq(roles.name, '[Mẫu] Không kèm quyền'))
+      return role.id
+    }
+    await fill(roleTablePermissions, async () => {
+      await db
+        .insert(roleTablePermissions)
+        .values({ roleId: await sampleRole(), tableKey: 'approvals', tableAccess: 'view' })
+    })
+    await fill(roleFieldPermissions, async () => {
+      await db
+        .insert(roleFieldPermissions)
+        .values({ roleId: await sampleRole(), tableKey: 'approvals', fieldKey: 'payment', fieldAccess: 'view' })
     })
 
     // Tệp đính kèm mẫu

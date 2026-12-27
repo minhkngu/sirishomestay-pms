@@ -1,6 +1,5 @@
 'use client'
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
@@ -77,7 +76,6 @@ export function DayDialog({
   const [removing, setRemoving] = useState<{ type: 'shift' | 'attendance' | 'leave'; id: string } | null>(null)
   const [error, setError] = useState('')
   const [pending, transition] = useTransition()
-  const router = useRouter()
   const day = cell.day
   const isShiftBased = employee.group === 'customer_service'
   const dayShifts = isShiftBased ? shifts.filter((s) => s.employeeId === employee.id && dayVN(s.startsAt) === day) : []
@@ -107,7 +105,6 @@ export function DayDialog({
         return
       }
       setError('')
-      router.refresh()
     })
   }
   const rowActions = (onEdit: () => void, onRemove: () => void, editLabel: string, removeLabel = 'Xoá') => (

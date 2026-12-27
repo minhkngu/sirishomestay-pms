@@ -2,7 +2,6 @@
 
 import {} from '@/components/list/toolbar-style'
 import { useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { PackageIcon as PackagePlus, MagnifyingGlassIcon as Search } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -55,7 +54,6 @@ export function StockTable({
   /** Vật tư người dùng có quyền Xoá (theo cơ sở). */
   deletableItemIds?: string[]
 }) {
-  const router = useRouter()
   const [editing, setEditing] = useState<StockRow | null>(null)
   const [deleting, setDeleting] = useState<StockRow | null>(null)
   const [q, setQ] = useState('')
@@ -194,7 +192,6 @@ export function StockTable({
           if (!r.ok) return void toast.error(r.error)
           toast.success('Đã xoá vật tư')
           setDeleting(null)
-          router.refresh()
         }}
       />
       <AddStockItemDialog facilities={facilities} models={models} open={addOpen} onOpenChange={setAddOpen} />

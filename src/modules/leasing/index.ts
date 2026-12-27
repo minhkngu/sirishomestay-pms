@@ -17,6 +17,7 @@ export {
   type IncidentPayment,
   incidentsForAsset,
   listAssignees,
+  countIncidents,
   listIncidents,
   listIncidentLinks,
   incidentBoardExtras,
@@ -40,7 +41,7 @@ export {
 } from './server/incidents/comments'
 export { nextInvoiceCode, previewNewInvoice, tenantBalance } from './server/invoices/service'
 export { leaseWalletBalance, previewPaymentRemoval, removePayment, updatePayment } from './server/invoices/payments'
-export { getInvoiceDetail, listInvoices } from './server/invoices/queries'
+export { countInvoices, getInvoiceDetail, listInvoices } from './server/invoices/queries'
 export { readInvoiceAmounts } from './server/invoices/amounts'
 export { invoiceFeeOptions } from './domain/invoice-fee-options'
 export { computeDueDate } from './domain/due-date'

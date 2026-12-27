@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, like, sql, lt } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, like, lt, or, sql } from 'drizzle-orm'
 import {
   invoices,
   invoiceLines,
@@ -18,6 +18,17 @@ import { assertCan, assertCanView, canView, type AccessContext } from '@/domain/
 import { NotFoundError } from '@/domain/errors'
 import { todayVN } from '@/domain/dates'
 import { settlementState } from '../../domain/invoice-builder'
+
+/** Số hoá đơn trong quyền, để quyết định có rút gọn danh sách không. */
+export async function countInvoices(db: DB, ctx: AccessContext): Promise<number> {
+  const scope = ctx.isAdmin ? null : [...ctx.facilityIds]
+  if (scope && !scope.length) return 0
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(invoices)
+    .where(scope ? inArray(invoices.facilityId, scope) : undefined)
+  return row.n
+}
 
 type InvoiceRow = typeof invoices.$inferSelect
 /** Mặc định kiểm quyền Sửa (dùng cho mọi thao tác ghi); chỉ hàm đọc mới truyền `view` để chấp nhận quyền Xem. */
@@ -64,6 +75,9 @@ export async function listInvoices(
   input: {
     facilityId?: string
     facilityIds?: string[]
+    leaseId?: string
+    /** Chỉ kỳ từ ngày này, cùng mọi hoá đơn nháp hoặc chưa thu đủ. */
+    since?: string
     status?: 'draft' | 'unpaid' | 'overdue' | 'open'
     period?: string
     overdue?: boolean
@@ -98,6 +112,14 @@ export async function listInvoices(
       and(
         facilityIds
           ? inArray(invoices.facilityId, facilityIds.length ? facilityIds : ['00000000-0000-0000-0000-000000000000'])
+          : undefined,
+        input.leaseId ? eq(invoices.leaseId, input.leaseId) : undefined,
+        input.since
+          ? or(
+              gte(invoices.periodStart, input.since),
+              eq(invoices.status, 'draft'),
+              sql`coalesce((select sum(${invoiceLines.amount}) from ${invoiceLines} where ${invoiceLines.invoiceId} = ${invoices.id}), 0) > coalesce((select sum(${payments.amount}) from ${payments} where ${payments.invoiceId} = ${invoices.id}), 0)`,
+            )
           : undefined,
         input.period ? like(invoices.periodStart, `${input.period}%`) : undefined,
       ),

@@ -3,7 +3,8 @@ import Link from 'next/link'
 import { buttonVariants } from '@/components/ui/button'
 import { db } from '@/db/client'
 import { can, canDelete, assertCanView } from '@/domain/access'
-import { getAccessContext, getSettings } from '@/modules/platform'
+import { cachedSettings } from '@/app/(app)/_lib/cached-settings'
+import { getAccessContext } from '@/modules/platform'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import { listDepositContracts, listLeases } from '@/modules/leasing'
 import { countOpenReviewItems, searchTenants } from '@/modules/tenants'
@@ -21,7 +22,7 @@ export default async function TenantsPage() {
   const [facs, list, settings, activeLeases, pendingDeposits, allRooms, reviewCount] = await Promise.all([
     listFacilities(db, ctx),
     searchTenants(db, ctx, { limit: null }),
-    getSettings(db),
+    cachedSettings(),
     listLeases(db, ctx, { status: 'active' }),
     listDepositContracts(db, ctx, { status: 'pending' }),
     listRooms(db, ctx, {}),

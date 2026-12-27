@@ -20,6 +20,7 @@ import { addDays, dayVN, todayVN } from '@/domain/dates'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { assetHistory } from '@/modules/assets/server/assets/service'
 import {
+  countIncidents,
   createIncident,
   deleteIncident,
   incidentsForAsset,
@@ -85,6 +86,18 @@ describe('sự cố và sửa chữa', () => {
       .returning()
     assetId = a.id
   })
+  it('lọc theo mã và theo mốc ngày, vẫn giữ sự cố chưa xong', async () => {
+    const ctx = context(['incidents'], facilityId)
+    const created = await createIncident(db, ctx, { facilityId, title: 'Rò nước', ...mine() })
+    const later = new Date('2099-01-01')
+    expect(await countIncidents(db, ctx)).toBe(1)
+    expect(await listIncidents(db, ctx, { ids: [created.id] })).toHaveLength(1)
+    expect(await listIncidents(db, ctx, { ids: [] })).toHaveLength(0)
+    expect(await listIncidents(db, ctx, { since: later })).toHaveLength(1)
+    await db.update(incidents).set({ status: 'done' }).where(eq(incidents.id, created.id))
+    expect(await listIncidents(db, ctx, { since: later })).toHaveLength(0)
+  })
+
   it('người chỉ xem đọc được liên kết và popup sự cố trong phạm vi', async () => {
     const inc = await createIncident(db, context(['incidents'], facilityId), { ...mine(), roomId, title: 'Hỏng đèn' })
     const viewer = context(['incidents_view'], facilityId)

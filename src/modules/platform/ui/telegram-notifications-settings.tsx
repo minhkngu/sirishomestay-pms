@@ -125,7 +125,6 @@ export function TelegramNotificationsSettings({
   const [runningRuleId, setRunningRuleId] = useState<string | null>(null)
   const refreshRules = () => {
     void queryClient.invalidateQueries({ queryKey: ['telegram-enabled-events'] })
-    router.refresh()
   }
 
   // Group modal state
@@ -233,7 +232,6 @@ export function TelegramNotificationsSettings({
       }
       toast.success(editingGroup ? 'Đã cập nhật nơi nhận' : 'Đã thêm nơi nhận')
       setGroupModalOpen(false)
-      router.refresh()
     })
   }
 
@@ -1316,7 +1314,6 @@ export function TelegramNotificationsSettings({
             if (!res.ok) toast.error(res.error)
             else {
               toast.success('Đã xoá nơi nhận')
-              router.refresh()
             }
           })
         }}

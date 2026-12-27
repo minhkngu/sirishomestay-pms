@@ -1,5 +1,5 @@
 import { dayBounds } from '@/domain/hr-schedule'
-import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, gte, inArray, lt, lte, sql } from 'drizzle-orm'
 import {
   hrAdjustments,
   hrAdvanceRecoveries,
@@ -15,7 +15,7 @@ import {
 } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, assertCanView, NotFoundError, type AccessContext } from '@/domain/access'
-import { addMonths } from '@/domain/dates'
+import { addDays, addMonths, daysInMonth } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit } from '@/modules/platform'
 import { COUNTED_ADVANCE_STATUSES, DEDUCTED_ADVANCE_STATUS } from '../../domain/advance-status'
@@ -52,6 +52,13 @@ export async function calculate(
   const shiftTemplates = await db
     .select({ id: hrShiftTemplates.id, startTime: hrShiftTemplates.startTime, endTime: hrShiftTemplates.endTime })
     .from(hrShiftTemplates)
+  const nextMonth = addMonths(`${month}-01`, 1).slice(0, 7)
+  const monthStart = `${month}-01`
+  const monthEnd = addDays(monthStart, daysInMonth(month) - 1)
+  // Công và ca lấy dư vài ngày hai đầu: ca qua đêm cuối tháng trước, giờ làm lấn sang tháng.
+  const from = addDays(monthStart, -7)
+  const to = addDays(monthEnd, 7)
+  const until = asOf && asOf < to ? asOf : to
   const [employees, terms, shifts, attendance, holidays, adjustments, advances, recoveries, disbursements, finalized] =
     await Promise.all([
       db
@@ -65,16 +72,35 @@ export async function calculate(
       db
         .select()
         .from(hrShifts)
-        .where(employeeId ? eq(hrShifts.employeeId, employeeId) : undefined),
+        // Không lọc ca đã xoá: ngày nghỉ không báo trước vẫn lấy đơn giá theo ca đó.
+        .where(
+          and(
+            lt(hrShifts.startsAt, dayBounds(until)[1]),
+            gt(hrShifts.endsAt, dayBounds(from)[0]),
+            employeeId ? eq(hrShifts.employeeId, employeeId) : undefined,
+          ),
+        ),
       db
         .select()
         .from(hrAttendance)
-        .where(employeeId ? eq(hrAttendance.employeeId, employeeId) : undefined),
+        .where(
+          and(
+            gte(hrAttendance.day, from),
+            lte(hrAttendance.day, until),
+            employeeId ? eq(hrAttendance.employeeId, employeeId) : undefined,
+          ),
+        ),
       db.select().from(hrHolidays),
       db
         .select()
         .from(hrAdjustments)
-        .where(employeeId ? eq(hrAdjustments.employeeId, employeeId) : undefined),
+        .where(
+          and(
+            gte(hrAdjustments.day, monthStart),
+            lte(hrAdjustments.day, until < monthEnd ? until : monthEnd),
+            employeeId ? eq(hrAdjustments.employeeId, employeeId) : undefined,
+          ),
+        ),
       db
         .select()
         .from(hrSalaryAdvances)
@@ -102,24 +128,18 @@ export async function calculate(
         .from(hrPayrollDisbursements)
         .where(
           and(
-            lt(hrPayrollDisbursements.month, addMonths(`${month}-01`, 1).slice(0, 7)),
+            lt(hrPayrollDisbursements.month, nextMonth),
             employeeId ? eq(hrPayrollDisbursements.employeeId, employeeId) : undefined,
           ),
         ),
       db
         .select({
           month: hrPayrollVersions.month,
-          snapshot: employeeId
-            ? sql<PayrollDraft>`jsonb_build_object('employees', coalesce((select jsonb_agg(item) from jsonb_array_elements(${hrPayrollVersions.snapshot}->'employees') item where item->>'employeeId' = ${employeeId}), '[]'::jsonb))`
-            : hrPayrollVersions.snapshot,
+          // Bản chốt rất nặng: chỉ lấy mã nhân viên và khoản trừ ứng, không kéo cả snapshot.
+          snapshot: sql<PayrollDraft>`jsonb_build_object('employees', coalesce((select jsonb_agg(jsonb_build_object('employeeId', item->>'employeeId', 'advanceRecoveries', item->'advanceRecoveries')) from jsonb_array_elements(${hrPayrollVersions.snapshot}->'employees') item${employeeId ? sql` where item->>'employeeId' = ${employeeId}` : sql``}), '[]'::jsonb))`,
         })
         .from(hrPayrollVersions)
-        .where(
-          and(
-            eq(hrPayrollVersions.status, 'finalized'),
-            lt(hrPayrollVersions.month, addMonths(`${month}-01`, 1).slice(0, 7)),
-          ),
-        ),
+        .where(and(eq(hrPayrollVersions.status, 'finalized'), lt(hrPayrollVersions.month, nextMonth))),
     ])
   const finalizedEmployees = new Set(
     finalized.flatMap((row) =>

@@ -2,7 +2,6 @@
 
 import { CardLabels } from '@/components/table-cards'
 import { toolbarSelect } from '@/components/list/toolbar-style'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useMemo, useState } from 'react'
@@ -41,14 +40,12 @@ export function UserTable({
   const [editing, setEditing] = useState<UserRow | null>(null)
   const [viewing, setViewing] = useState<UserRow | null>(null)
   const [deleting, setDeleting] = useState<UserRow | null>(null)
-  const router = useRouter()
   const remove = async (u: UserRow) => {
     const r = await deleteUser(u.id)
     setDeleting(null)
     if (!r.ok) toast.error(r.error)
     else {
       toast.success('Đã xoá người dùng')
-      router.refresh()
     }
   }
   const [q, setQ] = useState('')

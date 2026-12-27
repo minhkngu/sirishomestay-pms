@@ -1,10 +1,8 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 
 export function useRun() {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
@@ -16,7 +14,6 @@ export function useRun() {
       if (!r.ok) setError(r.error ?? 'Có lỗi')
       else {
         setOk(okMsg)
-        router.refresh()
       }
     })
   return { pending, error, ok, run }

@@ -2,7 +2,6 @@
 
 // Hộp thoại thao tác trên một phiếu, dùng chung cho danh sách và trang chi tiết.
 import { useEffect, useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
@@ -37,7 +36,6 @@ import { RequestForm, type EditingRequest } from './request-form'
 
 /** Gọi action, báo kết quả rồi làm mới; lỗi giữ lại để hiện ngay trong hộp thoại. */
 export function useRequestAction() {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState('')
   const run = (action: () => Promise<ActionResult<unknown>>, done: string, after?: () => void, toastError = false) =>
@@ -51,7 +49,6 @@ export function useRequestAction() {
       }
       toast.success(done)
       if (after) after()
-      router.refresh()
     })
   return { pending, error, run }
 }

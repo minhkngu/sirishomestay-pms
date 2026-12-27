@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { CaretDownIcon as ChevronDown, CaretRightIcon as ChevronRight } from '@phosphor-icons/react/ssr'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -42,7 +41,6 @@ const contractOps = (docType: DocType): TemplateOps => ({
 })
 
 export function TemplatesManager({ templates, canEdit = true }: { templates: Tpl[]; canEdit?: boolean }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
@@ -72,7 +70,6 @@ export function TemplatesManager({ templates, canEdit = true }: { templates: Tpl
       setMsg(null)
       const r = await fn()
       if (!r.ok) setError(r.error ?? 'Có lỗi')
-      else router.refresh()
     })
 
   return (
@@ -90,7 +87,6 @@ export function TemplatesManager({ templates, canEdit = true }: { templates: Tpl
                 if (!r.ok) setError(r.error ?? 'Có lỗi')
                 else {
                   setMsg(r.data.created ? `Đã tạo ${r.data.created} mẫu mặc định` : 'Các mẫu mặc định đều đã có')
-                  router.refresh()
                 }
               })
             }
@@ -230,7 +226,6 @@ export function TemplatesManager({ templates, canEdit = true }: { templates: Tpl
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null)
-            router.refresh()
           }}
         />
       )}

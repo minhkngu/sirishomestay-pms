@@ -413,7 +413,6 @@ export function ContractRowActions({
                       setError(
                         `Đã khôi phục; còn ${result.data.pendingFiles} tệp chưa xóa được. Đóng cửa sổ để thử lại trên danh sách.`,
                       )
-                      router.refresh()
                     } else close()
                   })
                 }

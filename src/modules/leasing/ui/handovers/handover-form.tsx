@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { Button } from '@/components/ui/button'
 import { formatVND } from '@/domain/money'
@@ -18,7 +17,6 @@ type Props = {
 }
 
 export function HandoverForm({ id, kind, readOnly, items: initial, checkInConditions, hasTemplate }: Props) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [items, setItems] = useState<ItemState[]>(
     initial.map((i) => ({ ...i, penalty: i.penalty ? String(i.penalty) : '' })),
@@ -40,7 +38,7 @@ export function HandoverForm({ id, kind, readOnly, items: initial, checkInCondit
       penalty: i.penalty === '' ? undefined : Number(i.penalty),
     })),
   })
-  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, ok: string, refresh = true) =>
+  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, ok: string) =>
     start(async () => {
       setError(null)
       setMsg(null)
@@ -48,7 +46,6 @@ export function HandoverForm({ id, kind, readOnly, items: initial, checkInCondit
       if (!r.ok) setError(r.error ?? 'Có lỗi')
       else {
         setMsg(ok)
-        if (refresh) router.refresh()
       }
     })
 

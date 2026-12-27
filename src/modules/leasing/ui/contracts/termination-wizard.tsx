@@ -203,7 +203,8 @@ export function TerminationWizard({
           `${variant?.successMessage ?? 'Đã thanh lý hợp đồng'}, nhưng ${failedPhotos} ảnh kiểm kê chưa tải lên được`,
         )
       else toast.success(variant?.successMessage ?? 'Đã thanh lý hợp đồng')
-      router.refresh()
+      // Ảnh tải lên sau action nên phải làm mới lần nữa.
+      if (assetRows.some((row) => row.photos.length)) router.refresh()
       onCompleted?.()
     })
   }

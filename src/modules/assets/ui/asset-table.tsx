@@ -3,7 +3,6 @@
 import { toolbarSelect } from '@/components/list/toolbar-style'
 import { TAG_SIZE } from '@/components/status-chip'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { PackageIcon as PackagePlus, MagnifyingGlassIcon as Search } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
@@ -108,7 +107,6 @@ export function AssetTable({
   deletableStockIds?: string[]
   canEdit?: boolean
 }) {
-  const router = useRouter()
   const [editing, setEditing] = useState<AssetRow | null>(null)
   const [deleting, setDeleting] = useState<AssetRow | null>(null)
   const [editingStock, setEditingStock] = useState<StockRow | null>(null)
@@ -538,7 +536,6 @@ export function AssetTable({
           if (!r.ok) return void toast.error(r.error)
           toast.success('Đã xoá tài sản')
           setDeleting(null)
-          router.refresh()
         }}
       />
       <InventoryUpdateDialog
@@ -582,7 +579,6 @@ export function AssetTable({
           if (!r.ok) return void toast.error(r.error)
           toast.success('Đã xoá vật tư')
           setDeletingStock(null)
-          router.refresh()
         }}
       />
       {moving && (
@@ -595,7 +591,6 @@ export function AssetTable({
           onDone={() => {
             setMoving(false)
             setChecked([])
-            router.refresh()
           }}
         />
       )}

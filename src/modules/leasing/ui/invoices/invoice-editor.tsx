@@ -429,7 +429,6 @@ export function InvoiceEditor(p: Props) {
         return
       }
       toast.success('Đã lưu hoá đơn')
-      router.refresh()
     })
 
   const isMeterLine = (l: Line) =>
@@ -496,7 +495,6 @@ export function InvoiceEditor(p: Props) {
                       return
                     }
                     toast.success('Đã duyệt hoá đơn')
-                    router.refresh()
                   })
                 }
                 className="gap-1.5 rounded-xl text-xs font-medium"

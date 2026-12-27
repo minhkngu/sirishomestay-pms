@@ -120,7 +120,8 @@ export function TaskFormDialog({
         })
       else toast.success(task ? 'Đã sửa công việc' : 'Đã giao việc')
       onOpenChange(false)
-      router.refresh()
+      // Ảnh tải lên sau action nên phải làm mới lần nữa.
+      if (!task && photos.length) router.refresh()
     })
 
   const facility = facilities.find((f) => f.id === facilityId)

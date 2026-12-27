@@ -136,7 +136,6 @@ export function CashbookList({
       return
     }
     toast.success('Đã xoá khoản cọc')
-    router.refresh()
   }
 
   const actions = (r: FacilityLedgerRow) =>

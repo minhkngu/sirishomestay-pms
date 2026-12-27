@@ -20,7 +20,6 @@ export function FacilityLifecycle({ id, name, isActive }: { id: string; name: st
         setErr(r.error)
         return
       }
-      router.refresh()
     })
   return (
     <div className="space-y-2">

@@ -15,7 +15,8 @@ import { formatVND } from '@/domain/money'
 import { InvoiceFeeQuantities, InvoiceStatus } from '@/modules/leasing/ui'
 import { InvoiceEditorWithFees } from './invoice-editor-with-fees'
 import { can } from '@/domain/access'
-import { getAccessContext, getSettings } from '@/modules/platform'
+import { cachedSettings } from '@/app/(app)/_lib/cached-settings'
+import { getAccessContext } from '@/modules/platform'
 import { listFeeTypePrices, listFeeTypes, listFeeUnits } from '@/modules/facilities'
 
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
@@ -34,7 +35,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const remaining = d.total - d.paid
   // Tổng âm: Siris hoàn trả khách (tiền hoàn ghi là khoản thu âm)
   const isRefund = d.total < 0
-  const settings = await getSettings(db)
+  const settings = await cachedSettings()
   const dueRule = settings.dueRule
   const dueDefaultLabel =
     dueRule.kind === 'day_of_invoice_month'

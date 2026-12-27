@@ -147,7 +147,7 @@ export async function LeaseContractDetail({
 }) {
   const billing = canView(ctx, 'invoices', lease.facilityId)
   const contractInvoices = billing
-    ? (await listInvoices(db, ctx, { facilityId: lease.facilityId })).filter((invoice) => invoice.leaseId === lease.id)
+    ? await listInvoices(db, ctx, { facilityId: lease.facilityId, leaseId: lease.id })
     : []
   const handoverList = await listHandovers(db, ctx, lease.id)
   const addendaList = await listAddenda(db, ctx, lease.id)

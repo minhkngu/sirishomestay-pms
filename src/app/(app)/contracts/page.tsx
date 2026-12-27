@@ -7,7 +7,8 @@ import { db } from '@/db/client'
 import { canDelete, assertCanView, can } from '@/domain/access'
 import { PendingFileCleanup } from '@/modules/leasing/ui'
 import { todayVN } from '@/domain/dates'
-import { getAccessContext, getSettings, countPendingContractFiles } from '@/modules/platform'
+import { cachedSettings } from '@/app/(app)/_lib/cached-settings'
+import { getAccessContext, countPendingContractFiles } from '@/modules/platform'
 import { listDepositContracts, listLeases } from '@/modules/leasing'
 import { ContractListView } from './contract-actions'
 import { NewContract } from './new-contract'
@@ -25,7 +26,7 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
   }
   // Nạp mọi hợp đồng trong quyền một lần; lọc theo tab, cơ sở và phân trang làm ở trình duyệt
   const [settings, facs, leases, deposits, allRooms] = await Promise.all([
-    getSettings(db),
+    cachedSettings(),
     listFacilities(db, ctx),
     listLeases(db, ctx, {}),
     listDepositContracts(db, ctx, { status: 'pending' }),

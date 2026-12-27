@@ -335,6 +335,8 @@ export type AccessContext = {
   /** Nơi cấp từng quyền (cấp riêng, vai trò nào) để hiện trên thẻ quyền hiệu lực; không có khi quyền được chỉnh tạm. */
   permissionSources?: ReadonlyMap<Permission, string[]>
   /** Quyền quản trị toàn hệ thống. */
+  /** Mức ghi đè Quỹ kế toán theo bảng quyền vai trò; bỏ trống thì đi theo quyền Chi tiền. */
+  financeCash?: 'none' | 'view' | 'edit'
   isAdmin: boolean
   /** Có giá trị khi quản trị viên đang xem thử như tài khoản khác (mọi thay đổi bị huỷ, không lưu). */
   sandbox?: { realUserId: string; realName: string }

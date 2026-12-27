@@ -118,7 +118,6 @@ export function TimesheetBoard({
         router.refresh()
         return
       }
-      router.refresh()
     })
   }
   const { workingToday, missingShifts, leaveDays, paidMinutes } = sheet.summary

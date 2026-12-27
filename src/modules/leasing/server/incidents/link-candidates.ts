@@ -12,6 +12,7 @@ type Row = {
   status: string
   facilityId: string
   roomId: string | null
+  assetId?: string | null
   locationArea: string
   createdAt: Date
 }
@@ -29,6 +30,9 @@ export async function toLinkCandidates(db: DB, ctx: AccessContext, rows: Row[]) 
   return rows.map((i) => ({
     id: i.id,
     title: i.title,
+    facilityId: i.facilityId,
+    roomId: i.roomId,
+    assetId: i.assetId ?? null,
     status: INCIDENT_STATUS_LABELS[i.status as IncidentStatus] ?? i.status,
     place: [
       facilities.find((f) => f.id === i.facilityId)?.name,

@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
 import { OptionSelect } from '@/components/option-select'
@@ -52,7 +51,6 @@ export function HrSettings({
     [unit, setUnit] = useState('lần'),
     [error, setError] = useState(''),
     [pending, transition] = useTransition()
-  const router = useRouter()
   const [query, setQuery] = useState(''),
     [typeFilter, setTypeFilter] = useState('all'),
     [statusFilter, setStatusFilter] = useState('all')
@@ -83,7 +81,6 @@ export function HrSettings({
       }
       setPopup(null)
       setError('')
-      router.refresh()
     })
   const create = (kind: 'holiday' | 'rule') => {
     setEditingRule(null)

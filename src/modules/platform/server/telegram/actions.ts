@@ -2,7 +2,7 @@
 
 import '@/modules/registrations'
 
-import { revalidatePath } from 'next/cache'
+import { revalidatePath, updateTag } from 'next/cache'
 import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
 import type { MemberTemplateCode } from '@/lib/telegram/member-messages'
@@ -114,6 +114,7 @@ export async function saveTelegramShareSettingsAction(input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const saved = await saveTelegramShareSettings(db, ctx, input)
+    updateTag('telegram-share-settings')
     revalidatePath('/settings')
     revalidatePath('/', 'layout')
     return saved

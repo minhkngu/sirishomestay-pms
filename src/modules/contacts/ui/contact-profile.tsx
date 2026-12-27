@@ -2,7 +2,6 @@
 
 import { DetailDeleteButton, DetailEditButton } from '@/components/row-actions'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -44,7 +43,6 @@ export function ContactProfileDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const router = useRouter()
   const [tab, setTab] = useState<'history' | 'info'>('history')
   const [history, setHistory] = useState<HistoryItem[] | null>(null)
   const [editing, setEditing] = useState(false)
@@ -68,7 +66,6 @@ export function ContactProfileDialog({
       if (!r.ok) return void toast.error(r.error)
       toast.success(isActive ? 'Đã lưu trữ' : 'Đã bật lại')
       onOpenChange(false)
-      router.refresh()
     })
   const remove = () =>
     start(async () => {
@@ -77,7 +74,6 @@ export function ContactProfileDialog({
       toast.success('Đã xoá liên hệ')
       setConfirmDelete(false)
       onOpenChange(false)
-      router.refresh()
     })
 
   return (

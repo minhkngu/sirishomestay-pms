@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import type { ReactNode } from 'react'
 import { EmptyState } from '@/components/list/empty-state'
 import { FilterChips } from '@/components/list/filter-chips'
 import { PageHeader } from '@/components/list/page-header'
@@ -39,10 +40,13 @@ export function ApprovalList({
   approvals,
   tab,
   kind,
+  actions,
 }: {
   approvals: Approvals
   tab: ApprovalTab
   kind: ApprovalKind | 'all'
+  /** Nút ở đầu trang, ví dụ chọn người duyệt. */
+  actions?: ReactNode
 }) {
   const source = approvals[tab]
   const rows = kind === 'all' ? source : source.filter((i) => i.kind === kind)
@@ -63,7 +67,7 @@ export function ApprovalList({
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Duyệt" />
+      <PageHeader title="Duyệt" action={actions} />
       <FilterChips
         items={tabs.map((t) => ({
           label: TAB_LABELS[t],

@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { CaretDownIcon as ChevronDown, CaretRightIcon as ChevronRight } from '@phosphor-icons/react/ssr'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -47,7 +46,6 @@ const TOGGLE_FROM = 2
 
 /** Danh sách mẫu hoá đơn: bản xem hiện sẵn, soạn HTML như mẫu hợp đồng, đặt mặc định, xoá. */
 export function InvoiceTemplatesManager({ templates, canEdit = true }: { templates: Tpl[]; canEdit?: boolean }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
@@ -65,7 +63,6 @@ export function InvoiceTemplatesManager({ templates, canEdit = true }: { templat
       setMsg(null)
       const r = await fn()
       if (!r.ok) setError(r.error ?? 'Có lỗi')
-      else router.refresh()
     })
   const toggle = (id: string) => {
     setOpen((cur) => {
@@ -92,7 +89,6 @@ export function InvoiceTemplatesManager({ templates, canEdit = true }: { templat
                 if (!r.ok) setError(r.error ?? 'Có lỗi')
                 else {
                   setMsg(r.data.created ? `Đã tạo ${r.data.created} mẫu mặc định` : 'Các mẫu mặc định đều đã có')
-                  router.refresh()
                 }
               })
             }
@@ -238,7 +234,6 @@ export function InvoiceTemplatesManager({ templates, canEdit = true }: { templat
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null)
-            router.refresh()
           }}
         />
       )}

@@ -4,7 +4,6 @@ import { DateTime24 } from './attendance-form'
 import { DateField } from '@/components/date-field'
 import { useConfirm } from '@/components/use-confirm'
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { FormDialog } from '@/components/form-dialog'
 import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
@@ -45,7 +44,6 @@ export function AttendanceList({
     [paidMinutes, setPaidMinutes] = useState('')
   const [error, setError] = useState(''),
     [pending, transition] = useTransition()
-  const router = useRouter()
   const { ask, dialog: confirmDialog } = useConfirm()
   const isHousekeeping = employees.find((employee) => employee.id === employeeId)?.group === 'housekeeping'
   const isLeave = kind === 'paid_leave' || kind === 'unpaid_leave'
@@ -73,7 +71,6 @@ export function AttendanceList({
       }
       setPopup(null)
       setError('')
-      router.refresh()
     })
   return (
     <div className="space-y-4">
@@ -192,7 +189,6 @@ export function AttendanceList({
                                 return
                               }
                               setError('')
-                              router.refresh()
                             }),
                         })
                       }}

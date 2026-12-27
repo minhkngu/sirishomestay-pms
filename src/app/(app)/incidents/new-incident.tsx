@@ -3,13 +3,10 @@ import { db } from '@/db/client'
 import { assertCan, canView } from '@/domain/access'
 import { listContacts } from '@/modules/contacts'
 import { IncidentForm } from '@/modules/leasing/ui'
-import { listAssignees, listIncidents, getRoomDetail } from '@/modules/leasing'
-import { listAssets } from '@/modules/assets'
+import { listAssignees, getRoomDetail } from '@/modules/leasing'
+import { getAsset } from '@/modules/assets'
 import { getAccessContext } from '@/modules/platform'
 import { listFacilities, listRooms } from '@/modules/facilities'
-import { formatDateVN, dayVN } from '@/domain/dates'
-import { INCIDENT_STATUS_LABELS } from '@/domain/incident-labels'
-import type { IncidentStatus } from '@/domain/statuses'
 
 export type NewIncidentSP = { room?: string; asset?: string }
 
@@ -22,19 +19,28 @@ export async function NewIncident({ sp, showHeading = true }: { sp: NewIncidentS
   } catch {
     notFound()
   }
-  const [facilities, rooms, assets, past] = await Promise.all([
+  const [facilities, rooms, found] = await Promise.all([
     listFacilities(db, ctx),
     listRooms(db, ctx, {}),
-    // Người chỉ có quyền Sự cố (không có Tài sản) vẫn báo được, chỉ không chọn được tài sản
-    listAssets(db, ctx, {}).catch(() => []),
-    listIncidents(db, ctx, {}),
+    // Chỉ đọc đúng tài sản được mở sẵn; danh sách tài sản và sự cố cũ form tự tải khi bấm chọn.
+    asset ? getAsset(db, ctx, asset).catch(() => undefined) : undefined,
   ])
   const contactOptions = canView(ctx, 'contacts')
     ? (await listContacts(db, ctx, {})).map((c) => ({ id: c.id, name: c.name, phone: c.phone, group: c.group }))
     : null
   const roomFacility = room ? (await getRoomDetail(db, ctx, room).catch(() => null))?.room.facilityId : undefined
-  const preAsset = asset ? assets.find((a) => a.id === asset) : undefined
-  const initialRoom = room ?? (preAsset?.locationKind === 'room' ? preAsset.locationId : undefined)
+  const preAsset =
+    found && found.status !== 'disposed'
+      ? {
+          id: found.id,
+          code: found.code,
+          name: found.name,
+          category: found.category,
+          facilityId: found.facilityId,
+          roomId: found.locationKind === 'room' ? found.locationId : null,
+        }
+      : undefined
+  const initialRoom = room ?? preAsset?.roomId ?? undefined
   // Người chọn được làm thực hiện hoặc theo dõi, theo từng cơ sở
   const people = Object.fromEntries(
     await Promise.all(facilities.map(async (f) => [f.id, await listAssignees(db, ctx, f.id).catch(() => [])] as const)),
@@ -45,40 +51,13 @@ export async function NewIncident({ sp, showHeading = true }: { sp: NewIncidentS
       <IncidentForm
         facilities={facilities.map((f) => ({ id: f.id, name: f.name, commonLocations: f.commonLocations }))}
         rooms={rooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
-        assets={assets.map((a) => ({
-          id: a.id,
-          code: a.code,
-          name: a.name,
-          category: a.category,
-          facilityId: a.facilityId,
-          roomId: a.locationKind === 'room' ? a.locationId : null,
-        }))}
         peopleByFacility={people}
         currentUserId={ctx.userId}
         contactOptions={contactOptions}
-        pastIncidents={past.slice(0, 300).map((i) => {
-          const status = INCIDENT_STATUS_LABELS[i.status as IncidentStatus] ?? i.status
-          const room = rooms.find((r) => r.id === i.roomId)
-          return {
-            id: i.id,
-            title: i.title,
-            status,
-            place: [
-              facilities.find((f) => f.id === i.facilityId)?.name,
-              room ? `Phòng ${room.code}` : i.locationArea,
-              formatDateVN(dayVN(i.createdAt)),
-            ]
-              .filter(Boolean)
-              .join(' · '),
-            facilityId: i.facilityId,
-            roomId: i.roomId,
-            assetId: i.assetId,
-          }
-        })}
         initial={{
           facilityId: roomFacility ?? preAsset?.facilityId,
           roomId: initialRoom,
-          assetId: preAsset?.id,
+          asset: preAsset,
         }}
       />
     </div>

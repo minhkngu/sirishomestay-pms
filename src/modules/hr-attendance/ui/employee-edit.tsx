@@ -74,7 +74,6 @@ function EditForm({
         const salary = await saveTermsAction(termsInput(employeeId, fields.form.group, draft.values))
         if (!salary.ok) {
           setError(`Đã lưu hồ sơ, chưa lưu được mức lương: ${salary.error}`)
-          router.refresh()
           return
         }
       }
@@ -125,7 +124,6 @@ function EditForm({
                 onEdit={(term) => choose(term.id)}
                 onDeleted={(term) => {
                   if (draft?.termId === term.id) setDraft(null)
-                  router.refresh()
                 }}
               />
               <Button variant="outline" onClick={() => choose('')}>
@@ -146,7 +144,6 @@ function EditForm({
                 onSelect={choose}
                 onDeleted={() => {
                   setDraft(null)
-                  router.refresh()
                 }}
               />
               <p className="font-medium">

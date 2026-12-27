@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState, useTransition, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -18,7 +17,6 @@ export function useArchiveTenant(): {
   pending: boolean
   dialog: ReactNode
 } {
-  const router = useRouter()
   const [ask, setAsk] = useState<ArchiveTarget | null>(null)
   const [pending, start] = useTransition()
 
@@ -30,7 +28,6 @@ export function useArchiveTenant(): {
         return
       }
       toast.success(target.archived ? 'Đã khôi phục hồ sơ' : 'Đã lưu trữ hồ sơ')
-      router.refresh()
     })
   }
 

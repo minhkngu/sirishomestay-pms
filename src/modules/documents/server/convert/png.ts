@@ -2,8 +2,8 @@ import { ValidationError } from '@/domain/errors'
 
 const PNG_ERROR = 'Không chuyển được sang ảnh, thử lại sau'
 
-/** Độ phân giải ảnh xuất: 150 dpi (PDF tính theo 72 điểm/inch). */
-const PNG_SCALE = 150 / 72
+/** Độ phân giải ảnh xuất: 120 dpi (PDF tính theo 72 điểm/inch), đủ đọc trên điện thoại mà đỡ tốn CPU. */
+const PNG_SCALE = 120 / 72
 
 /**
  * PDF → PNG trang đầu, vẽ ngay trên server bằng pdf.js + @napi-rs/canvas (không cần dịch vụ riêng).

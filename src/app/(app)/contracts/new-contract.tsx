@@ -4,7 +4,8 @@ import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
 import { assertCan, can } from '@/domain/access'
 import { ROOM_STATUS_LABELS } from '@/domain/room-status'
-import { getAccessContext, getSettings } from '@/modules/platform'
+import { cachedSettings } from '@/app/(app)/_lib/cached-settings'
+import { getAccessContext } from '@/modules/platform'
 import { listFacilities, listFeeDefaults, listFeeTypes, listFeeUnits, listFeeTypePrices } from '@/modules/facilities'
 import { listRoomsWithStatus, getDepositContract } from '@/modules/leasing'
 import { listContractTenants, displayName } from '@/modules/tenants'
@@ -32,7 +33,7 @@ export async function NewContract({ sp, showHeading = true }: { sp: NewContractS
       listContractTenants(db, ctx, 500),
       listFeeTypes(db, ctx),
       listFeeUnits(db),
-      getSettings(db),
+      cachedSettings(),
       listFeeTypePrices(db, ctx),
       listFeeDefaults(db, ctx),
       listTemplates(db, ctx, 'lease'),

@@ -20,7 +20,7 @@ import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { eq } from 'drizzle-orm'
-import { getInvoiceDetail } from '@/modules/leasing/server/invoices/queries'
+import { countInvoices, getInvoiceDetail } from '@/modules/leasing/server/invoices/queries'
 import { invoiceFeeOptions } from '@/modules/leasing/domain/invoice-fee-options'
 import { addOneOff } from '@/modules/leasing/server/charges/service'
 import {
@@ -346,6 +346,11 @@ describe('hoá đơn và thu tiền', () => {
       paid: 2000000,
       balance: 6500000,
     })
+    // Lọc theo hợp đồng ở SQL; rút gọn theo năm vẫn giữ hoá đơn chưa thu đủ.
+    expect(await listInvoices(db, ctx, { leaseId })).toHaveLength(1)
+    expect(await listInvoices(db, ctx, { leaseId: crypto.randomUUID() })).toHaveLength(0)
+    expect(await listInvoices(db, ctx, { since: '2099-01-01' })).toHaveLength(1)
+    expect(await countInvoices(db, ctx)).toBe(1)
     expect((await listInvoices(db, ctx, { status: 'open' }))[0]).toMatchObject({
       total: 8500000,
       paid: 2000000,

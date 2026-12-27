@@ -1,7 +1,6 @@
 'use client'
 
 import { DateField } from '@/components/date-field'
-import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/components/form-dialog'
@@ -36,7 +35,6 @@ export function CollectPaymentDialog({
   /** Có giá trị = ghi khoản chi cho khách vào hoá đơn tổng âm này (số tiền ghi âm). */
   refundInvoiceId?: string
 }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [amount, setAmount] = useState(String(debt))
   const [paidOn, setPaidOn] = useState(todayVN())
@@ -87,7 +85,6 @@ export function CollectPaymentDialog({
       }
       toast.success(refundInvoiceId ? 'Đã ghi chi hoàn khách' : 'Đã ghi thu')
       onOpenChange(false)
-      router.refresh()
     })
   return (
     <FormDialog

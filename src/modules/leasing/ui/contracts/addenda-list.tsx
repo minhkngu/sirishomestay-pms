@@ -1,5 +1,4 @@
 'use client'
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { useTableFilter } from '@/components/list/table-filter'
@@ -39,7 +38,6 @@ export function AddendaList({
     changes?: { label: string; before: string; after: string }[]
   }[]
 }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [preview, setPreview] = useState<{ url: string; title: string } | null>(null)
   type Removal = {
@@ -129,7 +127,6 @@ export function AddendaList({
                       if (!r.ok) toast.error(r.error)
                       else {
                         await openAppFile(r.data.fileId)
-                        router.refresh()
                       }
                     })
                   }
@@ -158,7 +155,6 @@ export function AddendaList({
                     start(async () => {
                       const r = await setAddendumSignStatusAction(a.id, 'signed', fileId)
                       if (!r.ok) toast.error(r.error)
-                      else router.refresh()
                     })
                   }
                 />
@@ -170,7 +166,6 @@ export function AddendaList({
                     start(async () => {
                       const r = await setAddendumSignStatusAction(a.id, 'signed')
                       if (!r.ok) toast.error(r.error)
-                      else router.refresh()
                     })
                   }
                 >
@@ -219,7 +214,6 @@ export function AddendaList({
                   if (!r.ok) return void toast.error(r.error)
                   toast.success('Đã gỡ phụ lục')
                   setRemoval(null)
-                  router.refresh()
                 })
               }
             >

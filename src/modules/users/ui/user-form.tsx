@@ -113,7 +113,6 @@ export function UserForm({ facilities, roles, user, onSaved, canSandbox, employe
     start(async () => {
       const r = await unlinkUserTelegram(user.id)
       if (!r.ok) setError(r.error)
-      else router.refresh()
     })
   }
   return (

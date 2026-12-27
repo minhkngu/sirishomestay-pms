@@ -2,7 +2,6 @@
 
 import { RowDeleteButton, RowEditButton, RowMoreMenu } from '@/components/row-actions'
 import { useMemo, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { ArchiveIcon as Archive, BuildingsIcon as Building2, CopyIcon as Copy } from '@phosphor-icons/react/ssr'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -58,7 +57,6 @@ export function FeeList({
   defaults: Record<string, string[]>
   prices: Record<string, Record<string, number>>
 }) {
-  const router = useRouter()
   const unitName = new Map(units.map((u) => [u.id, u.name]))
   const known = new Set<string>(GROUPS.map((g) => g.billing))
   const [q, setQ] = useState('')
@@ -119,7 +117,6 @@ export function FeeList({
         `Không ${verb} được ${r.data.skipped.length}: ${r.data.skipped.map((x) => `${x.name} (${x.reason})`).join('; ')}`,
       )
     setPicked(new Set())
-    router.refresh()
   }
 
   const groups = [
@@ -266,7 +263,6 @@ export function FeeList({
           onDone={() => {
             setBulkEdit(false)
             setPicked(new Set())
-            router.refresh()
           }}
         />
       )}

@@ -32,7 +32,6 @@ export function CorrectionInbox({ items, heading }: { items: CorrectionItem[]; h
       // Trong popup thì đóng popup, giữ nguyên tab đang xem ở trang Duyệt.
       if (leaveTo && inModal) router.back()
       else if (leaveTo) router.replace(leaveTo)
-      else router.refresh()
     })
   if (!items.length) return null
   return (

@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/components/form-dialog'
@@ -26,7 +25,6 @@ type Props = {
 }
 
 export function RoomPanels({ amenities, facilities, facilityId, rooms }: Props) {
-  const router = useRouter()
   const [mode, setMode] = useState<'none' | 'one' | 'bulk'>('none')
   const [pending, start] = useTransition()
   const [err, setErr] = useState<string | null>(null)
@@ -159,7 +157,6 @@ export function RoomPanels({ amenities, facilities, facilityId, rooms }: Props) 
                     return
                   }
                   closeDialog()
-                  router.refresh()
                 })
               }
             >
@@ -240,7 +237,6 @@ export function RoomPanels({ amenities, facilities, facilityId, rooms }: Props) 
                     `Đã tạo ${r.data.created} phòng${r.data.skipped.length ? `, bỏ qua (đã có): ${r.data.skipped.join(', ')}` : ''}`,
                   )
                   closeDialog()
-                  router.refresh()
                 })
               }
             >

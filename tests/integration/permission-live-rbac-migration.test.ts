@@ -1,5 +1,6 @@
 import { PGlite } from '@electric-sql/pglite'
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { drizzle } from 'drizzle-orm/pglite'
 import { expect, it } from 'vitest'
 import * as schema from '@/db'
@@ -7,6 +8,9 @@ import { loadAccessContext } from '@/modules/platform/server/load-context'
 import { migrateUntil } from '../helpers/db'
 
 type Row = Record<string, unknown>
+
+/** `loadAccessContext` đọc thêm bảng quyền theo vai trò: tạo riêng hai bảng đó trên schema cũ đang kiểm. */
+const addRuleTables = (db: PGlite) => db.exec(readFileSync('drizzle/0129_bang_quyen_vai_tro.sql', 'utf8'))
 
 async function addUser(db: PGlite, perms: string[], roleId: string | null = null): Promise<string> {
   const id = randomUUID()
@@ -141,6 +145,7 @@ it('sau khi bỏ bản sao quyền, quyền hiệu lực không đổi và sửa
     const before = Object.fromEntries(await Promise.all(users.map(async (id) => [id, await permsOf(db, id)] as const)))
 
     await migrateUntil(db, '0111_bo_ban_sao_quyen_cua_vai_tro')
+    await addRuleTables(db)
     const orm = drizzle(db, { schema })
     const effective = async (id: string) => [...((await loadAccessContext(orm as never, id))?.permissions ?? [])].sort()
 
@@ -168,6 +173,7 @@ it('hai vai trò cùng cấp một quyền: gỡ vai trò này vẫn còn nguồ
   const db = new PGlite()
   try {
     await migrateUntil(db, '0111_bo_ban_sao_quyen_cua_vai_tro')
+    await addRuleTables(db)
     const orm = drizzle(db, { schema })
     const a = await addRole(db, 'A', ['tenants', 'meters'])
     const b = await addRole(db, 'B', ['meters', 'invoices'])
@@ -189,6 +195,7 @@ it('tất cả cơ sở lấy luôn toà mở sau khi đã gán', async () => {
   const db = new PGlite()
   try {
     await migrateUntil(db, '0111_bo_ban_sao_quyen_cua_vai_tro')
+    await addRuleTables(db)
     const orm = drizzle(db, { schema })
     const user = await addUser(db, ['tenants'])
     await db.query("insert into facilities (code, name) values ('TD', 'Thảo Điền')")

@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/components/form-dialog'
@@ -20,7 +19,6 @@ export function RoleDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const router = useRouter()
   const [name, setName] = useState(role?.name ?? '')
   const [permissions, setPermissions] = useState<Permission[]>(role?.permissions ?? [])
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -37,7 +35,6 @@ export function RoleDialog({
       }
       toast.success(role ? 'Đã sửa vai trò' : 'Đã thêm vai trò')
       onOpenChange(false)
-      router.refresh()
     })
 
   return (

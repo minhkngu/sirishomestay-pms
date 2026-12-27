@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { FormDialog } from '@/components/form-dialog'
@@ -218,7 +217,6 @@ export function MeterReadingsPanel({
     ...entries,
     ...(editable ? [{ value: NEW_READING, label: '＋ Chốt chỉ số' }] : []),
   ]
-  const router = useRouter()
   const [saving, startSaving] = useTransition()
   const [initialEdit, setInitialEdit] = useState<{ id: string; readOn: string; text: string } | null>(null)
   const row = panel.rows.find((r) => r.period === period)
@@ -382,7 +380,6 @@ export function MeterReadingsPanel({
                     }
                     toast.success('Đã lưu chỉ số ban đầu')
                     setInitialEdit(null)
-                    router.refresh()
                   })
                 }
               >

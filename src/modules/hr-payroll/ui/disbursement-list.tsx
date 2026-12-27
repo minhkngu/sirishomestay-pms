@@ -1,7 +1,6 @@
 'use client'
 import { CardLabels } from '@/components/table-cards'
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { CalculatorIcon as Calculator } from '@phosphor-icons/react/ssr'
 import { FormDialog } from '@/components/form-dialog'
 import { useTableFilter } from '@/components/list/table-filter'
@@ -55,7 +54,6 @@ export function DisbursementList({
   /** Mở sẵn hộp thực chi của một người (đường dẫn từ bảng lương). */
   initialEmployeeId?: string
 }) {
-  const router = useRouter()
   const linked = records.find((item) => item.employeeId === initialEmployeeId)
   const [selected, setSelected] = useState<string | null>(initialEmployeeId ?? null)
   const [paid, setPaid] = useState(() => toMoneyInputValue(linked?.paidAmount))
@@ -127,7 +125,6 @@ export function DisbursementList({
         return
       }
       setSelected(null)
-      router.refresh()
     })
   return (
     <div className="space-y-4">

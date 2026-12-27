@@ -7,8 +7,8 @@ import { cn } from '@/lib/utils'
 import { getAccessContext } from '@/modules/platform'
 import { listFacilities } from '@/modules/facilities'
 import { listEmployeeBankInfo } from '@/modules/hr'
-import { listRoles, listUsers } from '@/modules/users'
-import { RoleTable, SandboxEnterButton, UserTable } from '@/modules/users/ui'
+import { listRoles, listRoleTableRules, listUsers } from '@/modules/users'
+import { AdvancedPermissions, RoleTable, SandboxEnterButton, UserTable } from '@/modules/users/ui'
 
 export default async function UsersPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const ctx = await getAccessContext()
@@ -19,11 +19,13 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   }
   const { tab } = await searchParams
   const isRoles = tab === 'roles'
+  const isAdvanced = tab === 'advanced-permissions' && ctx.isAdmin
   const [users, roles, facs] = await Promise.all([
     listUsers(db, ctx),
     listRoles(db, ctx),
     listFacilities(db, ctx, { includeInactive: true, orderBy: 'name' }),
   ])
+  const rules = isAdvanced ? await listRoleTableRules(db, ctx) : {}
   const linked = await listEmployeeBankInfo(db, { employeeIds: [], userIds: users.map((u) => u.id) })
   // Chỉ chuyển tên xuống trình duyệt, không chuyển số tài khoản.
   const employeeNames = Object.fromEntries(linked.map((e) => [e.userProfileId!, e.fullName]))
@@ -42,7 +44,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
           {ctx.isAdmin && !ctx.sandbox && sandboxTarget && (
             <SandboxEnterButton targetUserId={sandboxTarget.id} className={buttonVariants({ variant: 'outline' })} />
           )}
-          {!isRoles && ctx.isAdmin && (
+          {!isRoles && !isAdvanced && ctx.isAdmin && (
             <Link prefetch={false} data-fab href="/users/new" className={buttonVariants()}>
               Thêm người dùng
             </Link>
@@ -50,14 +52,29 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         </div>
       </div>
       <nav className="flex gap-1 border-b border-border/70" aria-label="Mục">
-        <Link prefetch={false} href="/users" className={tabClass(!isRoles)}>
+        <Link prefetch={false} href="/users" className={tabClass(!isRoles && !isAdvanced)}>
           Người dùng
         </Link>
         <Link prefetch={false} href="/users?tab=roles" className={tabClass(isRoles)}>
           Vai trò
         </Link>
+        {ctx.isAdmin && (
+          <Link prefetch={false} href="/users?tab=advanced-permissions" className={tabClass(isAdvanced)}>
+            Bảng quyền (dev)
+          </Link>
+        )}
       </nav>
-      {isRoles ? (
+      {isAdvanced ? (
+        <AdvancedPermissions
+          users={users}
+          roles={roles}
+          facilityCount={facs.length}
+          employeeUserIds={Object.keys(employeeNames)}
+          currentUserId={ctx.userId}
+          canSandbox={!ctx.sandbox}
+          rules={rules}
+        />
+      ) : isRoles ? (
         <RoleTable roles={roles} />
       ) : (
         <UserTable

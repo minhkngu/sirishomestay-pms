@@ -5,6 +5,7 @@ import { AppShell } from '@/components/app-shell/app-shell'
 import { navHrefsFor, spaceTabHrefs } from '@/components/app-shell/nav'
 import { readOnlyNotices } from '@/components/app-shell/read-only'
 import { ReadOnlyBanner } from '@/components/read-only-banner'
+import { cachedShareSettings } from './_lib/cached-settings'
 import { listFacilities } from '@/modules/facilities'
 import { getAccessContext, getRealAccessContext, getTelegramShareSettings } from '@/modules/platform'
 import { RecordAuditHistory, TelegramRecordShare } from '@/modules/platform/ui'
@@ -37,7 +38,7 @@ export default async function AppLayout({ children, modal }: { children: React.R
   const ctx = await getAccessContext()
   const [employeeId, shareSettings, sandboxBar] = await Promise.all([
     getMyEmployeeId(db, ctx),
-    getTelegramShareSettings(db),
+    ctx.sandbox ? getTelegramShareSettings(db) : cachedShareSettings(),
     ctx.sandbox ? loadSandboxBar(ctx) : null,
   ])
   // Kiểm quyền để dựng menu không đưa vào Soi quyền: chỉ giữ những lần kiểm của trang đang xem.

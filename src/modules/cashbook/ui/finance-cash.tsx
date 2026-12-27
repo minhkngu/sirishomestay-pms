@@ -33,7 +33,6 @@ const METHOD_OPTIONS = [
 ] as const
 
 function EntryForm({ kind, onClose }: { kind: 'topup' | 'withdraw'; onClose: () => void }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [occurredOn, setOccurredOn] = useState(todayVN())
   const [amount, setAmount] = useState('')
@@ -45,7 +44,6 @@ function EntryForm({ kind, onClose }: { kind: 'topup' | 'withdraw'; onClose: () 
       if (!r.ok) return setError(r.error)
       toast.success(kind === 'topup' ? 'Đã nạp tiền vào sổ' : 'Đã rút tiền khỏi sổ')
       onClose()
-      router.refresh()
     })
   return (
     <div className="space-y-4">
@@ -116,7 +114,6 @@ function EditPaymentForm({
       if (!r.ok) return setError(r.error)
       toast.success('Đã đổi sang chuyển khoản và hoàn tiền về Quỹ kế toán')
       onClose()
-      router.refresh()
     })
   }
 
@@ -203,7 +200,6 @@ export function FinanceCashView({
   onChangeMethodToTransfer?: (requestId: string) => Promise<ActionResult<unknown>>
   onReopenRequest?: (requestId: string) => Promise<ActionResult<unknown>>
 }) {
-  const router = useRouter()
   const [dialog, setDialog] = useState<'topup' | 'withdraw' | null>(null)
   const [editing, setEditing] = useState<FinanceCashRow | null>(null)
   const { ask, dialog: confirmDialog } = useConfirm()
@@ -215,7 +211,6 @@ export function FinanceCashView({
         const r = await deleteFinanceCashEntryAction(row.id)
         if (!r.ok) return toast.error(r.error)
         toast.success('Đã xoá dòng')
-        router.refresh()
       },
     })
   const reopen = (row: FinanceCashRow) => {
@@ -227,7 +222,6 @@ export function FinanceCashView({
         const r = await onReopenRequest(row.requestId!)
         if (!r.ok) return toast.error(r.error)
         toast.success('Đã hoàn tiền về quỹ và mở lại phiếu bên Đề nghị chi')
-        router.refresh()
       },
     })
   }

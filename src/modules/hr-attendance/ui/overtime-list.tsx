@@ -4,7 +4,6 @@ import { dayHref } from '../domain/day-href'
 import { CardLabels } from '@/components/table-cards'
 import { useState, useTransition } from 'react'
 import { TimeField } from '@/components/time-field'
-import { useRouter } from 'next/navigation'
 import { DateField } from '@/components/date-field'
 import { DeleteButton } from '@/components/delete-button'
 import { FormDialog } from '@/components/form-dialog'
@@ -197,7 +196,6 @@ function OvertimeDialog({
   const [note, setNote] = useState(record?.note ?? '')
   const [error, setError] = useState('')
   const [pending, transition] = useTransition()
-  const router = useRouter()
   const submit = () =>
     transition(async () => {
       if (!start || !end) {
@@ -223,7 +221,6 @@ function OvertimeDialog({
         return
       }
       onClose()
-      router.refresh()
     })
   return (
     <FormDialog

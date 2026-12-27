@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { db } from '@/db/client'
-import { assertCanView, can } from '@/domain/access'
+import { canFinanceCash } from '@/domain/table-rules'
 import { FINANCE_CASH_ORPHAN_NOTE, getFinanceCash } from '@/modules/cashbook'
 import { FinanceCashView } from '@/modules/cashbook/ui'
 import { changePaidRequestMethodToTransferAction, reopenPaidRequestAction } from '@/modules/payments/actions'
@@ -8,11 +8,7 @@ import { getAccessContext, listFiles } from '@/modules/platform'
 
 export default async function FinanceCashPage() {
   const ctx = await getAccessContext()
-  try {
-    assertCanView(ctx, 'payments_pay')
-  } catch {
-    notFound()
-  }
+  if (!canFinanceCash(ctx, 'view')) notFound()
   const book = await getFinanceCash(db, ctx)
   const requestIds = [
     ...new Set(
@@ -31,7 +27,7 @@ export default async function FinanceCashPage() {
   return (
     <FinanceCashView
       {...book}
-      canManage={can(ctx, 'payments_pay')}
+      canManage={canFinanceCash(ctx, 'edit')}
       attachmentsByRequestId={attachmentsByRequestId}
       onChangeMethodToTransfer={changePaidRequestMethodToTransferAction}
       onReopenRequest={reopenPaidRequestAction}

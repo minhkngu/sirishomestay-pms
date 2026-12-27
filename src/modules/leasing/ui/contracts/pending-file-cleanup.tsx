@@ -1,14 +1,12 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { retryContractFileCleanupAction, retryRestoredFileCleanupAction } from '../../server/contracts/actions'
 
 export function PendingFileCleanup({ count, restored = false }: { count: number; restored?: boolean }) {
   const [pending, start] = useTransition()
   const [error, setError] = useState('')
-  const router = useRouter()
   return (
     <div
       role="alert"
@@ -30,7 +28,6 @@ export function PendingFileCleanup({ count, restored = false }: { count: number;
               return
             }
             setError(result.data.pendingFiles ? `Còn ${result.data.pendingFiles} tệp chưa xoá được.` : '')
-            router.refresh()
           })
         }
       >

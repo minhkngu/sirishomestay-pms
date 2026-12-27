@@ -1,7 +1,6 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { PhoneIcon } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -42,7 +41,6 @@ export function ContactList({
   const [showArchived, setShowArchived] = useState(false)
   const [adding, setAdding] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
-  const router = useRouter()
   const [editingId, setEditingId] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<ContactRow | null>(null)
 
@@ -218,7 +216,6 @@ export function ContactList({
           if (!r.ok) return void toast.error(r.error)
           toast.success('Đã xoá liên hệ')
           setDeleting(null)
-          router.refresh()
         }}
       />
       {adding && <ContactFormDialog facilities={facilities} open onOpenChange={setAdding} />}

@@ -1,7 +1,6 @@
 'use client'
 
 import { CardLabels } from '@/components/table-cards'
-import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -51,7 +50,6 @@ export function TenantTable({
   archiveFacilityIds?: string[]
   canArchiveGlobal?: boolean
 }) {
-  const router = useRouter()
   const today = todayVN()
   const [checked, setChecked] = useState<string[]>([])
   const [editing, setEditing] = useState<Tenant | null>(null)
@@ -108,7 +106,6 @@ export function TenantTable({
       const count = r.data.count
       toast.success(count > 1 ? `Đã xoá ${count} khách` : 'Đã xoá khách')
       setChecked((prev) => prev.filter((id) => !ids.includes(id)))
-      router.refresh()
     })
 
   return (

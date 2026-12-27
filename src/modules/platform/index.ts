@@ -88,3 +88,11 @@ export {
   type TelegramNotificationRuleRow,
   type TelegramRecipient,
 } from './server/telegram-notifications'
+export {
+  devTableNames,
+  devTableSchema,
+  readDevTable,
+  insertDevRow,
+  updateDevRow,
+  deleteDevRow,
+} from './server/dev-tables/service'

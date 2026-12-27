@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
@@ -44,7 +43,6 @@ export function PayAdvanceDialog({
   payAction: PayAdvanceAction
   onClose: () => void
 }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [source, setSource] = useState<AdvancePaySource>(defaultPaySource(advance.method))
   const [paidOn, setPaidOn] = useState(todayVN())
@@ -67,7 +65,6 @@ export function PayAdvanceDialog({
       if (res.data.notifyError)
         toast.warning(`Đã đánh dấu đã chi, nhưng chưa báo được vào nhóm: ${res.data.notifyError}`)
       else toast.success(alsoNotify ? `Đã chi và báo ${res.data.sent} nhóm Telegram` : 'Đã đánh dấu đã chi')
-      router.refresh()
       onClose()
     })
 

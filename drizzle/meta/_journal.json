@@ -904,6 +904,13 @@
       "when": 1798096668404,
       "tag": "0128_chuyen_trang_thai_su_co",
       "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1798299005794,
+      "tag": "0129_bang_quyen_vai_tro",
+      "breakpoints": true
     }
   ]
 }

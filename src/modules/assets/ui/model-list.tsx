@@ -3,7 +3,6 @@
 import { CardLabels } from '@/components/table-cards'
 import { toolbarSelect } from '@/components/list/toolbar-style'
 import { useMemo, useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { PlusIcon as Plus, MagnifyingGlassIcon as Search } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { useTableFilter } from '@/components/list/table-filter'
@@ -53,7 +52,6 @@ export function ModelList({
   canEdit?: boolean
   canDelete?: boolean
 }) {
-  const router = useRouter()
   const [q, setQ] = useState('')
   const [categoryId, setCategoryId] = useState<string>('')
   const [adding, setAdding] = useState(false)
@@ -219,7 +217,6 @@ export function ModelList({
           if (!r.ok) return void toast.error(r.error)
           toast.success('Đã xoá mẫu chuẩn')
           setDeleting(null)
-          router.refresh()
         }}
       />
     </div>
@@ -239,7 +236,6 @@ export function ModelFormDialog({
   onCreated?: (m: AssetModelItem) => void
   onClose: () => void
 }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [categoryId, setCategoryId] = useState(edit?.categoryId ?? '')
   const [categoryName, setCategoryName] = useState(edit?.categoryName ?? '')
@@ -273,7 +269,6 @@ export function ModelFormDialog({
         if (!r.ok) return void setError(r.error)
         toast.success('Đã lưu sản phẩm')
         onClose()
-        router.refresh()
         return
       }
       const r = await createAssetModelAction(payload)
@@ -297,7 +292,6 @@ export function ModelFormDialog({
         isActive: true,
       })
       onClose()
-      router.refresh()
     })
   }
 
