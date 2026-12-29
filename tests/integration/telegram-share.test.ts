@@ -1,5 +1,6 @@
+import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { appSettings, telegramGroups, userProfiles } from '@/db'
+import { appSettings, auditLogs, telegramGroups, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { listEntityAuditLogs, listShareDestinations, recordAudit, shareRecordToTelegram } from '@/modules/platform'
@@ -172,6 +173,11 @@ describe('chia sẻ nhanh bản ghi qua Telegram', () => {
       summary: 'Tạo sản phẩm PCCC',
       after: { name: 'Bình PCCC', defaultPrice: 500000 },
     })
+    // Đồng hồ PGlite chỉ tới mili-giây: lùi giờ dòng tạo để hai dòng không trùng giờ, thứ tự luôn xác định.
+    await db
+      .update(auditLogs)
+      .set({ createdAt: new Date(Date.now() - 60_000) })
+      .where(eq(auditLogs.entityId, entityId))
     await recordAudit(db, staff, {
       action: 'update',
       entity: 'asset_model',
