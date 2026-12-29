@@ -9,8 +9,8 @@ import { getIncidentPeek } from '@/modules/leasing'
 import { listPayableLogs } from '@/modules/maintenance'
 import { listPurchases } from '@/modules/purchasing'
 import { listAdvancesByIds } from '@/modules/short-term'
-import { canSeeRequest, SOURCE_STATE_NOTES, type RequestLine } from '../../domain/payment-request'
-import type { PaymentRequestRow } from './service'
+import { SOURCE_STATE_NOTES, type RequestLine } from '../../domain/payment-request'
+import { mayOpen, type PaymentRequestRow } from './service'
 import { getSourceStates } from './source-states'
 import { advanceDetails, incidentDetails, logDetails, purchaseDetails, type SourceDetail } from './source-details'
 
@@ -31,7 +31,7 @@ async function incidentOrNone(db: DB, ctx: AccessContext, id: string): Promise<S
 export async function getRequestLineDetails(db: DB, ctx: AccessContext, id: string): Promise<SourceDetail[][]> {
   const [found] = await db.select().from(paymentRequests).where(eq(paymentRequests.id, id))
   const row = found as PaymentRequestRow | undefined
-  if (!row || !canSeeRequest(ctx, row)) throw new NotFoundError('Không tìm thấy phiếu')
+  if (!row || !(await mayOpen(db, ctx, row))) throw new NotFoundError('Không tìm thấy phiếu')
   const { lines } = row.data
   const idsOf = (type: RequestLine['type']) => lines.flatMap((l) => (l.type === type && l.sourceId ? [l.sourceId] : []))
 

@@ -1,3 +1,4 @@
+import { assertColumn } from '@/domain/table-rules'
 import { and, asc, eq, sql } from 'drizzle-orm'
 import { MAX_MONEY } from '@/domain/money'
 import { z } from 'zod'
@@ -52,6 +53,7 @@ async function facilityForLease(
   return row.facilityId
 }
 export async function addOneOff(db: DB, ctx: AccessContext, leaseId: string, input: unknown) {
+  assertColumn(ctx, 'invoices', 'charges')
   const facilityId = await facilityForLease(db, ctx, leaseId)
   const data = parse(chargeInput, input)
   return db.transaction(async (tx) => {
@@ -79,6 +81,7 @@ export async function listOneOffs(db: DB, ctx: AccessContext, leaseId: string) {
     .orderBy(asc(oneOffCharges.date), asc(oneOffCharges.createdAt))
 }
 export async function removeOneOff(db: DB, ctx: AccessContext, id: string): Promise<void> {
+  assertColumn(ctx, 'invoices', 'charges')
   await db.transaction(async (tx) => {
     const [row] = await tx.select().from(oneOffCharges).where(eq(oneOffCharges.id, id))
     if (!row) throw new NotFoundError()
@@ -112,6 +115,7 @@ export async function listDepositEntries(db: DB, ctx: AccessContext, leaseId: st
     .orderBy(asc(depositEntries.date), asc(depositEntries.createdAt))
 }
 export async function addDepositEntry(db: DB, ctx: AccessContext, leaseId: string, input: unknown) {
+  assertColumn(ctx, 'invoices', 'charges')
   const facilityId = await facilityForLease(db, ctx, leaseId)
   const data = parse(depositInput, input)
   return db.transaction(async (tx) => {
@@ -172,6 +176,7 @@ async function loadEditableDeposit(tx: DB, ctx: AccessContext, id: string) {
   return { before, facilityId }
 }
 export async function updateDepositEntry(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<void> {
+  assertColumn(ctx, 'invoices', 'charges')
   const data = parse(depositEditInput, input)
   await db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB

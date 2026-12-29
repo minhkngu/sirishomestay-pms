@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Manrope } from 'next/font/google'
 import { Providers } from '@/components/providers'
 import './globals.css'
+import { TELEGRAM_SDK_LOADER } from '@/lib/telegram/sdk-loader'
 
 // Phông duy nhất của giao diện; PDF vẫn dùng Be Vietnam Pro riêng trong module documents.
 const manrope = Manrope({
@@ -26,8 +27,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             __html: `try{if(localStorage.getItem('siris-theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}`,
           }}
         />
-        {/* eslint-disable-next-line @next/next/no-sync-scripts -- Telegram WebApp SDK cần chạy trước khi React hydrate để đọc initData ngay */}
-        <script src="https://telegram.org/js/telegram-web-app.js" />
+        {/* SDK Telegram chỉ nạp khi mở trong Telegram, để trình duyệt thường không phải chờ telegram.org.
+            document.write giữ đúng thứ tự: SDK chạy trước khi React hydrate để đọc initData ngay. */}
+        <script dangerouslySetInnerHTML={{ __html: TELEGRAM_SDK_LOADER }} />
       </head>
       <body className="flex min-h-full flex-col pb-[var(--tg-safe-bottom,0px)] font-sans">
         <Providers>{children}</Providers>

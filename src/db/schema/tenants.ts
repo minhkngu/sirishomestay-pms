@@ -1,20 +1,7 @@
 import { sql } from 'drizzle-orm'
-import {
-  boolean,
-  check,
-  date,
-  index,
-  jsonb,
-  pgEnum,
-  pgTable,
-  text,
-  timestamp,
-  uniqueIndex,
-  uuid,
-} from 'drizzle-orm/pg-core'
+import { boolean, check, date, index, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import type { ContactChannel } from '@/domain/contact-channel'
 import { facilities } from './facilities'
-import { userProfiles } from './users'
 
 export const tenantKind = pgEnum('tenant_kind', ['foreign', 'vietnamese', 'company', 'unclassified'])
 
@@ -88,86 +75,3 @@ export const tenants = pgTable(
       .where(sql`${t.kind} = 'company'`),
   ],
 ).enableRLS()
-
-/** Bản đồ nguồn–đích khi nối dòng cũ về hồ sơ khách chung; khoá duy nhất làm việc chạy lại an toàn. */
-export const customerLinkMap = pgTable(
-  'customer_link_map',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    sourceTable: text('source_table').$type<'short_term_guests'>().notNull(),
-    sourceId: uuid('source_id').notNull(),
-    tenantId: uuid('tenant_id')
-      .notNull()
-      .references(() => tenants.id, { onDelete: 'restrict' }),
-    method: text('method').$type<'strong_id' | 'new_profile' | 'manual' | 'existing_link'>().notNull(),
-    batchId: uuid('batch_id').notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [
-    uniqueIndex('customer_link_map_source_unique').on(t.sourceTable, t.sourceId),
-    index('customer_link_map_tenant_idx').on(t.tenantId),
-  ],
-).enableRLS()
-
-/** Hàng chờ đối chiếu: người có thẩm quyền quyết gộp hay giữ riêng. */
-export const customerReviewItems = pgTable(
-  'customer_review_items',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    /** Lý do vào hàng chờ. `out_of_scope`: khớp hồ sơ ngoài phạm vi người nhập; `duplicate_in_stay`: hai dòng một người trong một lượt; `map_mismatch`: lệch bản đồ nối. */
-    kind: text('kind')
-      .$type<
-        'possible_duplicate' | 'id_conflict' | 'missing_info' | 'out_of_scope' | 'duplicate_in_stay' | 'map_mismatch'
-      >()
-      .notNull(),
-    /** Nguồn của mục chờ (khi bắt đầu từ một dòng người ở, chưa có hồ sơ thứ hai). Không có khoá ngoại để tránh vòng phụ thuộc giữa các schema. */
-    sourceTable: text('source_table').$type<'short_term_guests'>(),
-    sourceId: uuid('source_id'),
-    stayId: uuid('stay_id'),
-    tenantAId: uuid('tenant_a_id').references(() => tenants.id, { onDelete: 'restrict' }),
-    tenantBId: uuid('tenant_b_id').references(() => tenants.id, { onDelete: 'restrict' }),
-    evidence: jsonb('evidence').$type<Record<string, unknown>>().notNull().default({}),
-    status: text('status').$type<'open' | 'resolved'>().notNull().default('open'),
-    decision: text('decision').$type<
-      'merged' | 'kept_separate' | 'same_person' | 'two_people' | 'linked' | 'rejected' | 'completed'
-    >(),
-    decidedBy: uuid('decided_by').references(() => userProfiles.id, { onDelete: 'set null' }),
-    decidedAt: timestamp('decided_at', { withTimezone: true }),
-    note: text('note').notNull().default(''),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [
-    check('customer_review_items_status_check', sql`${t.status} in ('open','resolved')`),
-    check('customer_review_items_subject_check', sql`${t.tenantAId} is not null or ${t.sourceId} is not null`),
-    uniqueIndex('customer_review_items_open_pair_unique')
-      .on(t.kind, t.tenantAId, sql`coalesce(${t.tenantBId}, ${t.tenantAId})`)
-      .where(sql`${t.status} = 'open' and ${t.sourceId} is null`),
-    uniqueIndex('customer_review_items_open_source_unique')
-      .on(t.kind, t.sourceTable, t.sourceId)
-      .where(sql`${t.status} = 'open' and ${t.sourceId} is not null`),
-    index('customer_review_items_source_idx').on(t.sourceTable, t.sourceId),
-    index('customer_review_items_status_idx').on(t.status),
-  ],
-).enableRLS()
-
-/** Mỗi lần gộp hồ sơ, đủ để hoàn tác. */
-export const customerMerges = pgTable('customer_merges', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  fromTenantId: uuid('from_tenant_id')
-    .notNull()
-    .references(() => tenants.id, { onDelete: 'restrict' }),
-  toTenantId: uuid('to_tenant_id')
-    .notNull()
-    .references(() => tenants.id, { onDelete: 'restrict' }),
-  moved: jsonb('moved')
-    .$type<{
-      shortTermGuestIds: string[]
-      housekeepingTaskIds?: string[]
-      guestCreditIds?: string[]
-      filled?: Record<string, unknown>
-    }>()
-    .notNull(),
-  mergedBy: uuid('merged_by').references(() => userProfiles.id, { onDelete: 'set null' }),
-  mergedAt: timestamp('merged_at', { withTimezone: true }).notNull().defaultNow(),
-  revertedAt: timestamp('reverted_at', { withTimezone: true }),
-}).enableRLS()

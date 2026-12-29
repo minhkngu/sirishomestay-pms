@@ -17,7 +17,7 @@ const ctx: AccessContext = {
   userId: crypto.randomUUID(),
   email: 'test@example.com',
   fullName: 'Quản lý',
-  permissions: new Set(['settings', 'hr_schedule', 'hr']),
+  permissions: new Set(['settings', 'hr_timesheet.schedule', 'hr_staff']),
   facilityIds: new Set(),
   isAdmin: true,
 }
@@ -49,7 +49,7 @@ describe('mẫu ca làm việc', () => {
     ])
   })
   it('chặn người không có quyền sửa cài đặt và giờ không hợp lệ', async () => {
-    const viewer: AccessContext = { ...ctx, isAdmin: false, permissions: new Set(['hr_schedule']) }
+    const viewer: AccessContext = { ...ctx, isAdmin: false, permissions: new Set(['hr_timesheet.schedule']) }
     await expect(
       saveShiftTemplate(db, viewer, { name: 'Ca sáng', startTime: '08:00', endTime: '17:00', active: true }),
     ).rejects.toThrow()
@@ -59,7 +59,7 @@ describe('mẫu ca làm việc', () => {
   })
   it('quyền xem lịch chỉ nhận tên và giờ, không được quản lý mẫu', async () => {
     await saveShiftTemplate(db, ctx, { name: 'Ca sáng', startTime: '08:00', endTime: '17:00', active: true })
-    const viewer: AccessContext = { ...ctx, isAdmin: false, permissions: new Set(['hr_schedule_view']) }
+    const viewer: AccessContext = { ...ctx, isAdmin: false, permissions: new Set(['hr_timesheet.schedule:view']) }
     const options = await listShiftTemplateOptions(db, viewer)
     expect(options).toHaveLength(1)
     expect(Object.keys(options[0]).sort()).toEqual(['endTime', 'id', 'name', 'startTime'])

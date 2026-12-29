@@ -4,20 +4,23 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { FormDialog } from '@/components/form-dialog'
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { useInRouteModal } from '@/components/route-modal-context'
+import { Timeline, TimelineItem } from '@/components/timeline'
 import { Button } from '@/components/ui/button'
 import { RowMoreMenu, type RowMenuItem } from '@/components/row-actions'
 import { useConfirm } from '@/components/use-confirm'
-import { formatTimeVN, VN_TIME_ZONE } from '@/domain/dates'
+import { VN_TIME_ZONE } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
-import { AttachmentPhotos, FileUpload } from '@/modules/platform/ui'
-import { approvePaymentRequestAction, deletePaymentRequestAction, resendPaymentRequestAction } from '../actions'
+import { decideWorkflowAction } from '@/modules/platform/actions'
+import { ApprovalTimeline, AttachmentPhotos, FileUpload } from '@/modules/platform/ui'
+import { deletePaymentRequestAction, reopenPaidRequestAction } from '../actions'
 import {
   INTERNAL_TAG,
   bankText,
   canAdjustAmount,
   groupLabels,
+  isAwaitingApproval,
   isLump,
   surchargeText,
   requestTotalBeforeAdjustment,
@@ -30,7 +33,7 @@ import {
 import type { PaymentRequestDetail } from '../server/requests/service'
 import type { RequestFormData } from '../server/requests/sources'
 import { AdjustDialog } from './adjust-dialog'
-import { DeletePaidDialog, PayDialog, ReturnDialog, useRequestAction } from './request-dialogs'
+import { DeletePaidDialog, PayDialog, RejectDialog, useRequestAction } from './request-dialogs'
 import { RequestForm } from './request-form'
 import { StatusChip } from '@/components/status-chip'
 import { RequestStatusChip } from './status'
@@ -47,6 +50,9 @@ const when = (date: Date) =>
     month: '2-digit',
     year: 'numeric',
   }).format(date)
+
+/** Chấm của dòng lịch sử: xanh là bước thường, đậm là khoản chi, đỏ là bị từ chối. */
+const EVENT_DOTS: Record<string, string> = { paid: 'bg-foreground/60', returned: 'bg-destructive' }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -67,77 +73,73 @@ export function RequestDetail({
   attachments: RequestAttachment[]
   /** null khi người xem không sửa được phiếu. */
   formData: RequestFormData | null
-  /** Mở từ trang Duyệt: chỉ duyệt, không có nút chi. Mở từ Đề nghị chi thì ngược lại: không duyệt. */
+  /** Mở từ trang Duyệt: duyệt, từ chối; phiếu chưa duyệt xong thì sửa, gửi lại, rút ngay tại đây. */
   approvalOnly?: boolean
 }) {
   const router = useRouter()
   const inModal = useInRouteModal()
-  const listHref = approvalOnly ? '/approvals' : '/payments'
-  const [dialog, setDialog] = useState<'return' | 'pay' | 'edit' | 'deletePaid' | null>(null)
+  // Phiếu chưa duyệt xong sống ở trang Duyệt; duyệt xong mới sang Đề nghị chi.
+  const blocked = isAwaitingApproval(request)
+  const listHref = approvalOnly || blocked ? '/approvals' : '/payments'
+  const [dialog, setDialog] = useState<'reject' | 'pay' | 'edit' | 'deletePaid' | null>(null)
   const [adjusting, setAdjusting] = useState<number | 'total' | null>(null)
   const { lines } = request.data
   const lump = isLump(request.data)
   const { pending, run } = useRequestAction()
   const { ask, dialog: confirmDialog } = useConfirm()
   const version = { id: request.id, revision: request.revision }
-  const { allowed } = request
+  const { allowed, approvalId } = request
+  const decision = approvalId ? { approvalId, amount: request.amount } : null
   const open = setDialog
-  // Phiếu chờ duyệt chỉ được quyết định (duyệt, từ chối, sửa giá) ở trang Duyệt.
-  const decidable = approvalOnly || request.status !== 'pending'
-
   const general = attachments.filter((a) => !a.lineId)
   const images = general.filter((a) => a.isImage)
   const documents = general.filter((a) => !a.isImage)
   const linePhotos = (lineId: string | undefined) => (lineId ? attachments.filter((a) => a.lineId === lineId) : [])
   const photoCounts = Object.fromEntries(lines.flatMap((l) => (l.id ? [[l.id, linePhotos(l.id).length] as const] : [])))
 
-  // Giống cột thao tác ở danh sách: một nút việc chính, còn lại gom vào ⋯.
-  // Đề nghị chi chỉ theo dõi chi tiền: sửa phiếu, gửi lại, thêm ảnh làm ở trang Duyệt. Người không cần duyệt
-  // (và quản trị viên) thì làm được ngay ở đây.
-  const direct = !!formData?.selfApproves
-  const waiting = request.status === 'pending' || request.status === 'returned'
-  const toApprovals = !approvalOnly && (allowed.approve || (waiting && allowed.edit))
-  const canEdit = allowed.edit && !!formData && (approvalOnly || (direct && request.status !== 'returned'))
-  const resubmit = request.status === 'returned' && canEdit
-  // Phiếu đang chờ mở ở Đề nghị chi thì không đính thêm ở đây; đã duyệt hoặc đã chi thì đính chứng từ chi.
-  const attach = allowed.attach && (approvalOnly || !waiting || canEdit)
-  // Người gửi mở phiếu đang chờ ở trang Duyệt: Sửa là nút hiện sẵn, không giấu trong ⋯.
-  const editUpFront = canEdit && !resubmit && approvalOnly && !allowed.approve
+  // Duyệt, từ chối, chỉnh giá làm ở trang Duyệt; chi và hoàn lại làm ở Đề nghị chi.
+  const manage = !approvalOnly || blocked
+  const canEdit = manage && allowed.edit && !!formData
+  const rejected = request.status === 'open' && request.workflowState === 'rejected'
+  const resubmit = rejected && canEdit
+  const attach = manage && allowed.attach
+  const remove = () =>
+    request.status === 'paid'
+      ? setDialog('deletePaid')
+      : ask({
+          title: blocked && request.mine ? 'Rút phiếu này?' : 'Xoá phiếu này?',
+          description: `${request.code}, ${formatVND(request.amount)} ₫. Chứng từ đính kèm cũng bị xoá, phiếu mất khỏi cả trang Duyệt.`,
+          onConfirm: () =>
+            run(
+              () => deletePaymentRequestAction(request.id),
+              'Đã xoá phiếu',
+              () => (inModal ? router.back() : router.push(listHref)),
+              true,
+            ),
+        })
   const menuItems: RowMenuItem[] = []
-  if (allowed.resend && (approvalOnly || direct))
-    menuItems.push({
-      key: 'resend',
-      label: request.resendAt ? `Gửi lại được từ ${formatTimeVN(request.resendAt)}` : 'Gửi duyệt lại',
-      disabled: pending || !!request.resendAt,
-      onSelect: () => run(() => resendPaymentRequestAction(request.id), 'Đã gửi duyệt lại', undefined, true),
-    })
-  if (canEdit && !resubmit && !editUpFront)
-    menuItems.push({
-      key: 'edit',
-      label: 'Sửa',
-      onSelect: () => open('edit'),
-    })
-  if (allowed.reject && decidable) menuItems.push({ key: 'reject', label: 'Từ chối', onSelect: () => open('return') })
-  if (allowed.remove)
-    menuItems.push({
-      key: 'delete',
-      label: 'Xoá',
-      disabled: pending,
-      onSelect: () =>
-        request.status === 'paid'
-          ? setDialog('deletePaid')
-          : ask({
-              title: 'Xoá phiếu này?',
-              description: `${request.code}, ${formatVND(request.amount)} ₫. Chứng từ đính kèm cũng bị xoá, phiếu mất khỏi cả trang Duyệt.`,
-              onConfirm: () =>
-                run(
-                  () => deletePaymentRequestAction(request.id),
-                  'Đã xoá phiếu',
-                  () => (inModal ? router.back() : router.push(listHref)),
-                  true,
-                ),
-            }),
-    })
+  if (manage) {
+    if (allowed.managePaid)
+      menuItems.push({
+        key: 'reopen',
+        label: 'Hoàn lại để chi lại',
+        disabled: pending,
+        onSelect: () =>
+          ask({
+            title: 'Hoàn lại phiếu này?',
+            description: `${request.code}, ${formatVND(request.amount)} ₫. Các khoản đã ghi được gỡ, tiền mặt về lại Quỹ kế toán, phiếu về Chờ chi.`,
+            confirmLabel: 'Hoàn lại',
+            onConfirm: () => run(() => reopenPaidRequestAction(request.id), 'Đã đưa phiếu về Chờ chi', undefined, true),
+          }),
+      })
+    if (allowed.remove)
+      menuItems.push({
+        key: 'delete',
+        label: blocked && request.mine ? 'Rút phiếu' : 'Xoá',
+        disabled: pending,
+        onSelect: remove,
+      })
+  }
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
@@ -148,53 +150,57 @@ export function RequestDetail({
       )}
       <PageHeader
         title={`${request.code} · ${request.title}`}
-        action={
-          allowed.approve || allowed.reject || allowed.pay || allowed.edit || allowed.remove || allowed.resend ? (
-            <>
-              {toApprovals && (
-                // Người duyệt và người gửi có thể tới đây từ nút "Mở phiếu" trên Telegram.
-                <Button
-                  variant="outline"
-                  nativeButton={false}
-                  render={<Link prefetch={false} href={`/approvals/payments/${request.id}`} />}
-                >
-                  Mở ở trang Duyệt
+        actions={
+          <>
+            {approvalOnly && !blocked && (allowed.edit || allowed.remove) && (
+              // Phiếu đã duyệt xong: sửa, xoá, chi ở trang Đề nghị chi.
+              <Button
+                variant="outline"
+                nativeButton={false}
+                render={<Link prefetch={false} href={`/payments/${request.id}`} />}
+              >
+                Mở ở Đề nghị chi
+              </Button>
+            )}
+            {/* Sửa được thì nút Sửa luôn đứng ngoài, không nằm trong ⋯. */}
+            {canEdit && !resubmit && (
+              <Button variant="outline" onClick={() => open('edit')}>
+                Sửa
+              </Button>
+            )}
+            {resubmit && <Button onClick={() => open('edit')}>Sửa và gửi lại</Button>}
+            {!approvalOnly && allowed.pay && <Button onClick={() => open('pay')}>Xác nhận đã chi</Button>}
+            {approvalOnly && decision && (
+              <>
+                <Button variant="outline" onClick={() => open('reject')}>
+                  Từ chối
                 </Button>
-              )}
-              {allowed.approve && approvalOnly && (
                 <Button
                   disabled={pending}
-                  onClick={() => run(() => approvePaymentRequestAction(version), 'Đã duyệt', undefined, true)}
+                  onClick={() =>
+                    run(
+                      () => decideWorkflowAction({ id: decision.approvalId, approve: true, amount: decision.amount }),
+                      'Đã duyệt',
+                      () => router.refresh(),
+                      true,
+                    )
+                  }
                 >
                   Duyệt
                 </Button>
-              )}
-              {allowed.pay && !approvalOnly && <Button onClick={() => open('pay')}>Đã chi</Button>}
-              {resubmit && <Button onClick={() => open('edit')}>Sửa và gửi lại</Button>}
-              {editUpFront && <Button onClick={() => open('edit')}>Sửa</Button>}
-              {menuItems.length > 0 && <RowMoreMenu label={`Thao tác khác ${request.code}`} items={menuItems} />}
-            </>
-          ) : undefined
+              </>
+            )}
+            {menuItems.length > 0 && <RowMoreMenu label={`Thao tác khác ${request.code}`} items={menuItems} />}
+          </>
         }
       />
 
-      {!approvalOnly && !direct && allowed.edit && request.status === 'pending' && (
-        <p className="rounded-xl bg-muted/60 px-3 py-2 text-[13px] text-muted-foreground">
-          Phiếu đang chờ duyệt. Ở đây không sửa được, chỉ xoá; cần sửa thì mở ở trang Duyệt.
-        </p>
-      )}
-      {!direct && request.status === 'approved' && allowed.remove && (
-        <p className="rounded-xl bg-muted/60 px-3 py-2 text-[13px] text-muted-foreground">
-          Phiếu đã duyệt không sửa được. Sai thì xoá rồi lập lại, phiếu mới duyệt lại từ đầu.
-        </p>
-      )}
-
-      {request.status === 'returned' && (
+      {rejected && (
         <p
           role="alert"
           className="rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 text-[13px] text-[var(--status-danger-fg)]"
         >
-          Bị từ chối: {request.returnReason}
+          Bị từ chối: {request.rejectReason}
         </p>
       )}
 
@@ -209,7 +215,7 @@ export function RequestDetail({
             <span className="text-base tabular-nums">{formatVND(request.amount)} ₫</span>
           </Row>
           <Row label="Trạng thái">
-            <RequestStatusChip status={request.status} />
+            <RequestStatusChip status={request.status} workflowState={request.workflowState} step={request.stepName} />
           </Row>
           <Row label="Loại">{groupLabels(lines)}</Row>
           {request.data.internal && (
@@ -229,6 +235,8 @@ export function RequestDetail({
           {request.note && <Row label="Ghi chú">{request.note}</Row>}
         </dl>
       </section>
+
+      {request.steps.length > 0 && <ApprovalTimeline steps={request.steps} />}
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold">{lines.length} khoản chi</h2>
@@ -286,7 +294,9 @@ export function RequestDetail({
                       <AttachmentPhotos photos={linePhotos(line.id)} readOnly={!attach} />
                     ) : (
                       line.type === 'manual_refund' && (
-                        <p className="font-medium text-destructive">Chưa có hình ảnh, phiếu chưa duyệt được.</p>
+                        <p className="font-medium text-destructive">
+                          Chưa có hình ảnh, phiếu chưa duyệt, chưa chi được.
+                        </p>
                       )
                     )}
                     {attach && line.id && (
@@ -303,7 +313,7 @@ export function RequestDetail({
                     )}
                   </div>
                 )}
-                {allowed.adjust && decidable && !lump && canAdjustAmount(line.type) && (
+                {approvalOnly && allowed.adjust && !lump && canAdjustAmount(line.type) && (
                   <Button variant="outline" size="sm" onClick={() => setAdjusting(index)}>
                     Điều chỉnh giá
                   </Button>
@@ -340,7 +350,7 @@ export function RequestDetail({
                 </span>
               </p>
             )}
-            {allowed.adjust && decidable && (
+            {approvalOnly && allowed.adjust && (
               <Button variant="outline" size="sm" onClick={() => setAdjusting('total')}>
                 Điều chỉnh tổng
               </Button>
@@ -377,22 +387,19 @@ export function RequestDetail({
         )}
       </section>
 
-      <section className="space-y-2">
-        <h2 className="text-sm font-semibold">Lịch sử</h2>
-        <ol className="space-y-2 border-l border-border pl-4">
-          {[...request.events].reverse().map((event) => (
-            <li key={event.id} className="text-[13px]">
-              <p className="font-medium">{REQUEST_EVENT_LABELS[event.action] ?? event.action}</p>
-              <p className="text-muted-foreground">
-                {event.actorName}, {when(event.createdAt)}
-              </p>
-              {event.note && <p className="whitespace-pre-line">{event.note}</p>}
-            </li>
-          ))}
-        </ol>
-      </section>
+      <Timeline title="Lịch sử">
+        {[...request.events].reverse().map((event) => (
+          <TimelineItem key={event.id} dot={EVENT_DOTS[event.action] ?? 'bg-primary'}>
+            <p className="font-medium">{REQUEST_EVENT_LABELS[event.action] ?? event.action}</p>
+            <p className="text-muted-foreground">
+              {event.actorName}, {when(event.createdAt)}
+            </p>
+            {event.note && <p className="whitespace-pre-line">{event.note}</p>}
+          </TimelineItem>
+        ))}
+      </Timeline>
 
-      <ReturnDialog target={dialog === 'return' ? version : null} onClose={() => setDialog(null)} />
+      <RejectDialog target={dialog === 'reject' ? decision : null} onClose={() => setDialog(null)} />
       <PayDialog target={dialog === 'pay' ? request : null} onClose={() => setDialog(null)} />
       <DeletePaidDialog
         target={dialog === 'deletePaid' ? request : null}

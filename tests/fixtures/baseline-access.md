@@ -8,17 +8,17 @@ Tệp này sinh từ `tests/integration/baseline-access.test.ts` bằng đúng h
 | Mã | Hồ sơ | Toà được gán | Quyền cấp riêng | Ghi chú |
 |---|---|---|---|---|
 | admin | Quản trị | Tất cả (quản trị) | — | Quản trị toàn hệ thống |
-| letan | Lễ tân một toà | TD | tenants, contracts, meters | Thảo Điền: khách hàng (dài hạn và ngắn hạn), hợp đồng, chỉ số |
+| letan | Lễ tân một toà | TD | customers, contracts, meters | Thảo Điền: khách hàng (dài hạn và ngắn hạn), hợp đồng, chỉ số |
 | buongphong | Buồng phòng | TD | housekeeping | Thảo Điền: chỉ dọn phòng, không thấy hồ sơ khách |
-| ketoan_chi | Kế toán chỉ chi | TD, BT | payments_pay | Cả hai toà đang mở: chỉ có quyền Chi tiền |
-| nguoiduyet | Người duyệt | TD | payments, payments_approve | Thảo Điền: duyệt đề nghị chi |
-| chixem | Người chỉ xem | TD | tenants_view, contracts_view, invoices_view, cashbook_view, rooms_view | Thảo Điền: chỉ các quyền Xem |
-| chimau | Chỉ quản lý mẫu | TD | catalog | Thảo Điền: chỉ có Danh mục (mẫu sản phẩm) |
+| ketoan_chi | Kế toán chỉ chi | TD, BT | payment_requests.pay, finance_cash | Cả hai toà đang mở: chỉ có quyền Chi tiền |
+| nguoiduyet | Người duyệt | TD | payment_requests | Thảo Điền: đề nghị chi; việc duyệt khai ở quy trình, không còn mã quyền riêng |
+| chixem | Người chỉ xem | TD | customers:view, contracts:view, invoices:view, cashbook:view, rooms:view | Thảo Điền: chỉ các quyền Xem |
+| chimau | Chỉ quản lý mẫu | TD | assets.catalog | Thảo Điền: chỉ có Danh mục (mẫu sản phẩm) |
 | nhanvien | Nhân viên đã liên kết | TD | — | Không quyền menu; có hồ sơ nhân sự nên thấy 6 trang Của tôi |
-| khongcoso | Không gắn cơ sở | — | tenants, contracts, invoices, cashbook, purchasing | Có quyền nghiệp vụ nhưng chưa được gán toà nào |
-| rutquyen | Từng bị rút quyền | TD | tenants, contracts | Vai trò Lễ tân có Chỉ số, nhưng đã rút riêng quyền Chỉ số khỏi tài khoản |
-| quanly2 | Quản lý hai toà mở | TD, BT | tenants, contracts, invoices, cashbook, purchasing, assets, short_term_cash, payments | Gán Thảo Điền và Bình Thạnh; hệ thống còn một toà đã đóng |
-| tatca | Quản lý đủ mọi toà | TD, BT, DONG | tenants, contracts, invoices, cashbook, purchasing, assets, short_term_cash, payments | Gán cả ba toà (kể cả toà đã đóng) nên được tính là Tất cả cơ sở |
+| khongcoso | Không gắn cơ sở | — | customers, contracts, invoices, cashbook, purchasing | Có quyền nghiệp vụ nhưng chưa được gán toà nào |
+| rutquyen | Từng bị rút quyền | TD | customers, contracts | Vai trò Lễ tân có Chỉ số, nhưng đã rút riêng quyền Chỉ số khỏi tài khoản |
+| quanly2 | Quản lý hai toà mở | TD, BT | customers, contracts, invoices, cashbook, purchasing, assets, operating_cash, payment_requests | Gán Thảo Điền và Bình Thạnh; hệ thống còn một toà đã đóng |
+| tatca | Quản lý đủ mọi toà | TD, BT, DONG | customers, contracts, invoices, cashbook, purchasing, assets, operating_cash, payment_requests | Gán cả ba toà (kể cả toà đã đóng) nên được tính là Tất cả cơ sở |
 
 Hệ thống thử có 3 toà (một toà đã đóng). Quyền "tất cả cơ sở" hiện được tính bằng số toà gán ≥ số toà đang có, kể cả toà đã đóng.
 
@@ -52,18 +52,20 @@ Hệ thống thử có 3 toà (một toà đã đóng). Quyền "tất cả cơ 
 | Lương của tôi | `/my-payroll` | — | — | — | — | — | — | — | ✓ | — | — | — | — |
 | Ứng lương của tôi | `/my-advances` | — | — | — | — | — | — | — | ✓ | — | — | — | — |
 | Người dùng | `/users` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
+| Quy trình duyệt | `/workflows` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
 | Cài đặt | `/settings` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
 | Mẫu giấy tờ | `/templates` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
 | Nhập dữ liệu | `/import` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
 | Nhật ký | `/audit` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
+| Bảng dữ liệu (dev) | `/dev/tables` | ✓ | — | — | — | — | — | — | — | — | — | — | — |
 
-Số mục thấy: Quản trị 27 · Lễ tân một toà 8 · Buồng phòng 5 · Kế toán chỉ chi 5 · Người duyệt 4 · Người chỉ xem 10 · Chỉ quản lý mẫu 5 · Nhân viên đã liên kết 7 · Không gắn cơ sở 10 · Từng bị rút quyền 7 · Quản lý hai toà mở 12 · Quản lý đủ mọi toà 12
+Số mục thấy: Quản trị 29 · Lễ tân một toà 8 · Buồng phòng 5 · Kế toán chỉ chi 5 · Người duyệt 4 · Người chỉ xem 10 · Chỉ quản lý mẫu 5 · Nhân viên đã liên kết 7 · Không gắn cơ sở 10 · Từng bị rút quyền 7 · Quản lý hai toà mở 12 · Quản lý đủ mọi toà 12
 
 ## 3. Thao tác theo phạm vi bản ghi
 
 Ô ✓ khi `can()` cho phép trên toà đó; khoản Chung cần thêm `seesAllFacilities`; "Mất cơ sở" là hồ sơ không thuộc toà nào (chỉ quản trị). Mỗi service còn có điều kiện riêng (trạng thái, người gửi), được kiểm ở đầu việc 04.
 
-### Sửa hồ sơ khách thuê (`tenants`)
+### Sửa hồ sơ khách thuê (`customers`)
 
 | Hồ sơ | Thảo Điền | Bình Thạnh | Toà đã đóng | Khoản Chung | Mất cơ sở |
 |---|:-:|:-:|:-:|:-:|:-:|
@@ -165,7 +167,7 @@ Số mục thấy: Quản trị 27 · Lễ tân một toà 8 · Buồng phòng 5
 | Quản lý hai toà mở | ✓ | ✓ | — | — | — |
 | Quản lý đủ mọi toà | ✓ | ✓ | ✓ | ✓ | — |
 
-### Ghi quỹ tiền mặt vận hành (`short_term_cash`)
+### Ghi quỹ tiền mặt vận hành (`operating_cash`)
 
 | Hồ sơ | Thảo Điền | Bình Thạnh | Toà đã đóng | Khoản Chung | Mất cơ sở |
 |---|:-:|:-:|:-:|:-:|:-:|
@@ -182,24 +184,7 @@ Số mục thấy: Quản trị 27 · Lễ tân một toà 8 · Buồng phòng 5
 | Quản lý hai toà mở | ✓ | ✓ | — | — | — |
 | Quản lý đủ mọi toà | ✓ | ✓ | ✓ | ✓ | — |
 
-### Duyệt đề nghị chi (`payments_approve`)
-
-| Hồ sơ | Thảo Điền | Bình Thạnh | Toà đã đóng | Khoản Chung | Mất cơ sở |
-|---|:-:|:-:|:-:|:-:|:-:|
-| Quản trị | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Lễ tân một toà | — | — | — | — | — |
-| Buồng phòng | — | — | — | — | — |
-| Kế toán chỉ chi | — | — | — | — | — |
-| Người duyệt | ✓ | — | — | — | — |
-| Người chỉ xem | — | — | — | — | — |
-| Chỉ quản lý mẫu | — | — | — | — | — |
-| Nhân viên đã liên kết | — | — | — | — | — |
-| Không gắn cơ sở | — | — | — | — | — |
-| Từng bị rút quyền | — | — | — | — | — |
-| Quản lý hai toà mở | — | — | — | — | — |
-| Quản lý đủ mọi toà | — | — | — | — | — |
-
-### Chi tiền (`payments_pay`)
+### Chi tiền (`payment_requests.pay`)
 
 | Hồ sơ | Thảo Điền | Bình Thạnh | Toà đã đóng | Khoản Chung | Mất cơ sở |
 |---|:-:|:-:|:-:|:-:|:-:|

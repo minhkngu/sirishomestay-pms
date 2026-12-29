@@ -1,31 +1,34 @@
 import { PGlite } from '@electric-sql/pglite'
 import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
-import { PERMISSIONS } from '@/domain/access'
 import { migrateUntil } from '../helpers/db'
 
-/** Quyền thêm sau migration này (Liên hệ, Bảo trì, Xoá tài sản, Cơ sở, Phòng, các quyền xem…): vai trò Admin được tạo lúc đó chưa có. */
-const AFTER_MIGRATION = (p: string) =>
-  p.endsWith('_view') ||
-  p === 'hr' ||
-  p.startsWith('hr_') ||
-  p.startsWith('payments') ||
-  p.startsWith('finance_') ||
-  [
-    'contacts',
-    'maintenance',
-    'assets_delete',
-    'purchasing',
-    'purchasing_delete',
-    'catalog',
-    'catalog_delete',
-    'contacts_delete',
-    'maintenance_delete',
-    'tasks',
-    'facilities',
-    'rooms',
-    'rooms_delete',
-  ].includes(p)
+/** Quyền vai trò Admin được tạo ở mốc 0053 (mã cũ; lớp mã này đã bỏ từ 0138). */
+const ADMIN_CODES_0053 = [
+  'assets',
+  'audit',
+  'cashbook',
+  'cashbook_delete',
+  'contracts',
+  'contracts_delete',
+  'housekeeping',
+  'housekeeping_delete',
+  'import',
+  'incidents',
+  'invoices',
+  'invoices_delete',
+  'meters',
+  'meters_delete',
+  'settings',
+  'short_term_cash',
+  'short_term_cash_delete',
+  'short_term_guests',
+  'short_term_guests_delete',
+  'templates',
+  'tenants',
+  'tenants_delete',
+  'users',
+]
 
 it('chuyển đủ quyền cũ sang quyền theo menu và tạo vai trò Admin', async () => {
   const db = new PGlite()
@@ -79,13 +82,9 @@ it('chuyển đủ quyền cũ sang quyền theo menu và tạo vai trò Admin',
       is_system: boolean
       permissions: string[]
     }>('select name, is_system, permissions from roles')
-    // Mốc 0053 còn ba quyền ngắn hạn tên cũ; từ 0116 chúng đã gộp vào tenants*
-    const legacy = ['short_term_guests', 'short_term_guests_delete']
     expect(roles).toHaveLength(1)
     expect(roles[0]).toMatchObject({ name: 'Admin', is_system: true })
-    expect([...roles[0].permissions].sort()).toEqual(
-      [...PERMISSIONS.filter((p) => !AFTER_MIGRATION(p)), ...legacy].sort(),
-    )
+    expect([...roles[0].permissions].sort()).toEqual(ADMIN_CODES_0053)
   } finally {
     await db.close()
   }

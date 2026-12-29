@@ -1,3 +1,4 @@
+import { assertAdd } from '@/domain/table-rules'
 import { and, desc, eq, ilike, inArray, isNull, like, ne, or, sql, type SQL } from 'drizzle-orm'
 import { assetCategories, assetModels, assetMoves, assets, facilities, purchaseEvents, purchases } from '@/db'
 import type { DB } from '@/db/client'
@@ -12,9 +13,11 @@ import {
   NotFoundError,
   type AccessContext,
 } from '@/domain/access'
+import type { z } from 'zod'
+import type { WorkflowState } from '@/core/workflow-rules'
 import type { AssetGroup } from '@/domain/asset-labels'
 import { todayVN } from '@/domain/dates'
-import { ValidationError } from '@/domain/errors'
+import { ForbiddenError, ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
 import {
   createAssetsBatchInTransaction,
@@ -32,7 +35,24 @@ import {
   setContactLinks,
   type ContactChipData,
 } from '@/modules/contacts'
-import { recordAudit } from '@/modules/platform'
+import {
+  announceWorkflowStep,
+  assertNoWorkflow,
+  loadAccessContext,
+  needsWorkflow,
+  recordAudit,
+  registerWorkflowHandler,
+  requireEntry,
+  waitingStep,
+  withdrawRecord,
+} from '@/modules/platform'
+import {
+  askPurchaseApproval,
+  assertPurchaseApproved,
+  purchaseApprovalState,
+  purchaseApprovalStates,
+  requireSpendApproval,
+} from './approval'
 import {
   deleteAssetPurchaseCash,
   listPurchaseAdvances,
@@ -85,6 +105,8 @@ export type PurchaseItem = {
   status: PurchaseStatus
   receivedOn: string | null
   stockItemId: string | null
+  /** `null` là lô không cần duyệt. */
+  approvalStatus: Exclude<WorkflowState, 'none'> | null
   assetCount: number
   allocatedCount: number
   locations: PurchaseLocationSummary[]
@@ -115,9 +137,17 @@ export type PurchaseDetailData = {
 
 const labelOf = (p: { code: string; name: string }) => `${p.code} · ${p.name}`
 
-async function loadPurchase(tx: Pick<DB, 'select'>, ctx: AccessContext, purchaseId: string, view = false) {
+async function loadPurchase(
+  tx: Pick<DB, 'select'>,
+  ctx: AccessContext,
+  purchaseId: string,
+  view = false,
+  /** Người gọi đã kiểm quyền ở màn của mình (Đề nghị chi). */
+  skipPermission = false,
+) {
   const [row] = await tx.select().from(purchases).where(eq(purchases.id, purchaseId))
   if (!row) throw new NotFoundError()
+  if (skipPermission) return row
   // Lô không thuộc cơ sở nào (Chung): xem như trước, nhưng chỉ người có phạm vi tất cả cơ sở mới sửa được.
   if (view) assertCanView(ctx, 'purchasing', row.facilityId ?? undefined)
   else assertCanOnRecord(ctx, 'purchasing', row.facilityId, 'all_facilities')
@@ -159,11 +189,54 @@ async function addEvent(
   })
 }
 
+const CREATE = { tableKey: 'purchasing', actionKey: 'create' } as const
+
+/** Lô mới phải duyệt trước khi ghi: huỷ giao dịch rồi gửi đơn bên ngoài với số tiền đã tính. */
+class NeedsApproval extends Error {
+  constructor(
+    readonly request: { name: string; quantity: number; amount: number; facilityId: string | null; note: string },
+  ) {
+    super('needs approval')
+  }
+}
+
 /** Tạo lô mua hàng 1-N: chọn từ mẫu chuẩn, gắn tài sản lẻ sẵn có, hoặc nhập tên thủ công. */
 export async function createPurchase(db: DB, ctx: AccessContext, input: unknown): Promise<{ purchaseId: string }> {
-  const data = parseInput(createPurchaseSchema, input)
+  // Bỏ khoá không có giá trị để hai lần gửi giống nhau khớp với đơn đã lưu.
+  const data = JSON.parse(JSON.stringify(parseInput(createPurchaseSchema, input))) as CreateData
+  try {
+    const { purchaseId, requestId } = await insertPurchase(db, ctx, data, true)
+    if (requestId) await announceWorkflowStep(db, requestId)
+    return { purchaseId }
+  } catch (error) {
+    if (!(error instanceof NeedsApproval)) throw error
+    const { name, quantity, amount, facilityId, note } = error.request
+    await requireEntry(db, ctx, {
+      ...CREATE,
+      amount,
+      facilityId,
+      title: `Lô mua mới · ${name} (SL ${quantity})`,
+      summary: [
+        { label: 'Món hàng', value: name },
+        { label: 'Số lượng', value: String(quantity) },
+        { label: 'Ghi chú', value: note },
+      ].filter((s) => s.value),
+      payload: data,
+    })
+    // Quy tắc vừa bị tắt giữa chừng: ghi như thường.
+    const created = await insertPurchase(db, ctx, data, false)
+    if (created.requestId) await announceWorkflowStep(db, created.requestId)
+    return { purchaseId: created.purchaseId }
+  }
+}
+
+type CreateData = z.infer<typeof createPurchaseSchema>
+
+async function insertPurchase(db: DB, ctx: AccessContext, data: CreateData, gate: boolean) {
+  assertAdd(ctx, 'purchasing')
   assertCanOnRecord(ctx, 'purchasing', data.facilityId ?? null, 'all_facilities')
-  return db.transaction(async (tx) => {
+  let requestId: string | null = null
+  const purchaseId = await db.transaction(async (tx) => {
     let facilityId = data.facilityId ?? null
     if (facilityId) {
       await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, facilityId)).for('update')
@@ -214,6 +287,9 @@ export async function createPurchase(db: DB, ctx: AccessContext, input: unknown)
     }
 
     if (!name) throw new ValidationError('Nhập tên món hàng')
+    const subject = { ...CREATE, amount: expectedPrice ?? 0, facilityId }
+    if (gate && (await needsWorkflow(tx, ctx.userId, subject)))
+      throw new NeedsApproval({ name, quantity: data.quantity, amount: subject.amount, facilityId, note: data.note })
 
     await tx.execute(sql`select pg_advisory_xact_lock(71002)`)
     const [created] = await tx
@@ -257,9 +333,31 @@ export async function createPurchase(db: DB, ctx: AccessContext, input: unknown)
       summary: `Tạo lô mua hàng ${created.code} — ${created.name} (SL ${created.quantity})`,
       after: created,
     })
-    return { purchaseId: created.id }
+    requestId = await askPurchaseApproval(tx as unknown as DB, ctx, created)
+    return created.id
   })
+  return { purchaseId, requestId: requestId as string | null }
 }
+
+async function requesterOf(db: DB, userId: string) {
+  const ctx = await loadAccessContext(db, userId)
+  if (!ctx) throw new ForbiddenError('Tài khoản không còn hoạt động')
+  return ctx
+}
+
+registerWorkflowHandler(CREATE.tableKey, CREATE.actionKey, {
+  apply: async (tx, row) => {
+    const data = parseInput(createPurchaseSchema, row.payload)
+    return (await insertPurchase(tx, await requesterOf(tx, row.requesterId), data, false)).purchaseId
+  },
+  // Lô vừa ghi có thể còn phải duyệt bước chi: báo sau khi giao dịch đã xong.
+  decided: async (db, row) => {
+    if (row.status !== 'approved' || !row.recordId) return
+    const waiting = await waitingStep(db, 'purchasing', 'spend', row.recordId)
+    if (waiting) await announceWorkflowStep(db, waiting.row.id)
+  },
+  detail: async (_db, _ctx, row) => (row.recordId ? { href: `/purchasing?open=${row.recordId}` } : {}),
+})
 
 export async function setPurchaseContacts(
   db: DB,
@@ -279,6 +377,7 @@ export async function setPurchaseContacts(
 /** Sửa thông tin lô mua hàng (khi đã nhập kho vẫn cho sửa giá dự kiến/ghi chú/nhà cung cấp; không cho đổi sản phẩm hoặc số lượng khi đã nhập kho). */
 export async function updatePurchase(db: DB, ctx: AccessContext, purchaseId: string, input: unknown): Promise<void> {
   const data = parseInput(updatePurchaseSchema, input)
+  let requestId: string | null = null
   await db.transaction(async (tx) => {
     const before = await loadPurchase(tx, ctx, purchaseId)
     if (before.state === 'received' && data.quantity !== before.quantity) {
@@ -313,6 +412,14 @@ export async function updatePurchase(db: DB, ctx: AccessContext, purchaseId: str
       }
     }
 
+    if (data.expectedPrice > before.expectedPrice)
+      await assertNoWorkflow(
+        tx as unknown as DB,
+        ctx,
+        { ...CREATE, amount: data.expectedPrice, facilityId: before.facilityId },
+        'Giá mới phải duyệt: xoá lô này rồi tạo lại để gửi duyệt',
+      )
+
     await tx
       .update(purchases)
       .set({
@@ -323,6 +430,13 @@ export async function updatePurchase(db: DB, ctx: AccessContext, purchaseId: str
         updatedAt: new Date(),
       })
       .where(eq(purchases.id, purchaseId))
+    // Lô từng bị từ chối hoặc tăng giá thì hỏi duyệt lại theo giá mới.
+    const price = data.expectedPrice ?? before.expectedPrice
+    const rejected = (await purchaseApprovalState(tx, purchaseId)) === 'rejected'
+    if (rejected || price > before.expectedPrice) {
+      const [updated] = await tx.select().from(purchases).where(eq(purchases.id, purchaseId))
+      requestId = await askPurchaseApproval(tx as unknown as DB, ctx, updated)
+    }
     if (data.contactIds !== undefined)
       await setContactLinks(tx as unknown as DB, ctx, {
         entityType: 'asset_purchase',
@@ -331,6 +445,7 @@ export async function updatePurchase(db: DB, ctx: AccessContext, purchaseId: str
         role: 'Nhà cung cấp',
       })
   })
+  if (requestId) await announceWorkflowStep(db, requestId)
 }
 
 /**
@@ -339,8 +454,11 @@ export async function updatePurchase(db: DB, ctx: AccessContext, purchaseId: str
  */
 export async function spendOnPurchase(db: DB, ctx: AccessContext, input: unknown) {
   const data = parseInput(spendSchema, input)
+  // Gửi đơn duyệt nằm ngoài giao dịch chi; nạp lô trước để người không có quyền không gửi được đơn.
+  await requireSpendApproval(db, ctx, await loadPurchase(db, ctx, data.purchaseId))
   return db.transaction(async (tx) => {
     const purchase = await loadPurchase(tx, ctx, data.purchaseId)
+    await assertPurchaseApproved(tx, purchase.id)
     const cash = await recordAssetPurchaseCash(tx as unknown as DB, ctx, {
       purchaseId: purchase.id,
       facilityId: purchase.facilityId,
@@ -369,10 +487,16 @@ export async function spendOnPurchase(db: DB, ctx: AccessContext, input: unknown
  * Ghi nhận thanh toán / đặt cọc không qua Quỹ tiền mặt tại toà. Chỉ Đề nghị chi gọi, khi chi phiếu đã duyệt
  * (không có action riêng ở Mua hàng).
  */
-export async function recordPurchasePayment(db: DB, ctx: AccessContext, input: unknown) {
+export async function recordPurchasePayment(
+  db: DB,
+  ctx: AccessContext,
+  input: unknown,
+  options?: { skipPermission?: boolean },
+) {
   const data = parseInput(spendSchema, input)
   return db.transaction(async (tx) => {
-    const purchase = await loadPurchase(tx, ctx, data.purchaseId)
+    const purchase = await loadPurchase(tx, ctx, data.purchaseId, false, options?.skipPermission)
+    await assertPurchaseApproved(tx, purchase.id)
     const note = data.note.trim() || 'Thanh toán ngoài quỹ tiền mặt'
     await addEvent(tx, {
       purchaseId: purchase.id,
@@ -402,8 +526,9 @@ export async function removePurchasePayment(
   tx: DB,
   ctx: AccessContext,
   input: { purchaseId: string; purchaseKind: 'deposit' | 'payment'; amount: number; code: string },
+  options?: { skipPermission?: boolean },
 ): Promise<boolean> {
-  const purchase = await loadPurchase(tx, ctx, input.purchaseId)
+  const purchase = await loadPurchase(tx, ctx, input.purchaseId, false, options?.skipPermission)
   const [exact] = await tx
     .select()
     .from(purchaseEvents)
@@ -475,6 +600,7 @@ export async function receivePurchase(db: DB, ctx: AccessContext, input: unknown
     assertCan(ctx, 'purchasing', targetFacilityId)
     assertCan(ctx, 'assets', targetFacilityId)
     if (locked.state !== 'ordered') throw new ValidationError('Lô hàng đã nhận')
+    await assertPurchaseApproved(tx, locked.id)
 
     const receiver = data.receivedBy ?? ctx.userId
     let stockItemId: string | null = locked.stockItemId
@@ -714,7 +840,7 @@ export async function listPurchases(
 ): Promise<PurchaseItem[]> {
   if (!inRequest) assertCanView(ctx, 'purchasing')
   const f = parseInput(purchaseFilterSchema, filter)
-  const scope = inRequest ? 'all' : facilityScope(ctx)
+  const scope = inRequest ? 'all' : facilityScope(ctx, 'purchasing')
   const conds: (SQL | undefined)[] = inRequest ? [inArray(purchases.id, inRequest)] : []
   if (scope !== 'all') {
     conds.push(
@@ -753,7 +879,7 @@ export async function listPurchases(
     .orderBy(desc(purchases.createdAt))
 
   const ids = rows.map((r) => r.p.id)
-  const [events, linkedAssets, contacts] = await Promise.all([
+  const [events, linkedAssets, contacts, approvals] = await Promise.all([
     ids.length
       ? db
           .select()
@@ -772,6 +898,7 @@ export async function listPurchases(
           .where(inArray(assets.purchaseId, ids))
       : Promise.resolve([]),
     listContactLinks(db, 'asset_purchase', ids),
+    purchaseApprovalStates(db, ids),
   ])
 
   const items = rows.map(({ p, categoryName, unit, modelName, modelBrand, modelModel }): PurchaseItem => {
@@ -806,6 +933,7 @@ export async function listPurchases(
       status: purchaseStatus(p.state, p.trackingGroup, assetCount, allocatedCount),
       receivedOn: p.receivedOn,
       stockItemId: p.stockItemId,
+      approvalStatus: approvals.get(p.id) ?? null,
       assetCount,
       allocatedCount,
       locations: [...locMap.values()],
@@ -909,7 +1037,7 @@ export async function listPurchaseHoverMap(
   const uniqueIds = [...new Set(purchaseIds.filter(Boolean))]
   if (uniqueIds.length === 0) return {}
 
-  const scope = facilityScope(ctx)
+  const scope = facilityScope(ctx, 'purchasing')
   const conds: (SQL | undefined)[] = [inArray(purchases.id, uniqueIds)]
   if (scope !== 'all') {
     conds.push(
@@ -1005,6 +1133,7 @@ export async function deletePurchase(db: DB, ctx: AccessContext, purchaseId: str
       before: p,
     })
   })
+  await withdrawRecord(db, ctx, 'purchasing', 'spend', purchaseId)
 }
 
 registerContactEntityResolver('asset_purchase', async (db, ids, ctx) => {

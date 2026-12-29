@@ -45,7 +45,8 @@ export async function listAssetModels(
   opts: { includeInactive?: boolean; categoryId?: string; group?: AssetGroup } = {},
 ): Promise<AssetModelRow[]> {
   // Danh mục là nơi chọn mẫu: người xem Tài sản hoặc Mua hàng cũng cần đọc.
-  if (!canView(ctx, 'catalog') && !canView(ctx, 'assets') && !canView(ctx, 'purchasing')) throw new ForbiddenError()
+  if (!canView(ctx, 'assets.catalog') && !canView(ctx, 'assets') && !canView(ctx, 'purchasing'))
+    throw new ForbiddenError()
   const conds = []
   if (!opts.includeInactive) conds.push(eq(assetModels.isActive, true))
   if (opts.categoryId) conds.push(eq(assetModels.categoryId, opts.categoryId))
@@ -71,7 +72,7 @@ export async function listAssetModels(
 
 export async function createAssetModel(db: DB, ctx: AccessContext, input: unknown): Promise<AssetModel> {
   // Phiếu mua hàng được thêm sản phẩm mới ngay khi lập lô, nên Mua hàng cũng tạo được mẫu.
-  if (!can(ctx, 'catalog') && !can(ctx, 'purchasing')) throw new ForbiddenError()
+  if (!can(ctx, 'assets.catalog') && !can(ctx, 'purchasing')) throw new ForbiddenError()
   const data = parseInput(modelInput, input)
   return db.transaction(async (tx) => {
     let categoryId = data.categoryId
@@ -112,7 +113,7 @@ export async function createAssetModel(db: DB, ctx: AccessContext, input: unknow
 }
 
 export async function updateAssetModel(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<AssetModel> {
-  assertCan(ctx, 'catalog')
+  assertCan(ctx, 'assets.catalog')
   const data = parseInput(modelPatch, input)
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(assetModels).where(eq(assetModels.id, id))
@@ -157,7 +158,7 @@ export async function updateAssetModel(db: DB, ctx: AccessContext, id: string, i
 
 /** Số tài sản, dòng vật tư, lô mua đang gắn mẫu. Chỉ đếm để không lộ danh sách ngoài phạm vi cơ sở. */
 export async function getAssetModelUsage(db: DB, ctx: AccessContext, id: string) {
-  if (!canView(ctx, 'catalog')) throw new ForbiddenError()
+  if (!canView(ctx, 'assets.catalog')) throw new ForbiddenError()
   const [[asset], [stock], [purchase]] = await Promise.all([
     db.select({ n: count() }).from(assets).where(eq(assets.modelId, id)),
     db.select({ n: count() }).from(stockItems).where(eq(stockItems.modelId, id)),
@@ -167,7 +168,7 @@ export async function getAssetModelUsage(db: DB, ctx: AccessContext, id: string)
 }
 
 export async function deleteAssetModel(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  assertCanDelete(ctx, 'catalog')
+  assertCanDelete(ctx, 'assets.catalog')
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(assetModels).where(eq(assetModels.id, id))
     if (!before) throw new NotFoundError()
@@ -195,7 +196,7 @@ export async function syncAssetsToCatalog(
   db: DB,
   ctx: AccessContext,
 ): Promise<{ modelsCreated: number; assetsLinked: number; stockLinked: number }> {
-  assertCan(ctx, 'catalog')
+  assertCan(ctx, 'assets.catalog')
   const scope = facilityScope(ctx)
   if (scope !== 'all' && scope.length === 0) return { modelsCreated: 0, assetsLinked: 0, stockLinked: 0 }
 

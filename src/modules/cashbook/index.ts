@@ -22,3 +22,4 @@ export {
 } from './server/finance-cash/service'
 export type { FinanceCashRow } from './server/finance-cash/service'
 export { FINANCE_CASH_ORPHAN_NOTE } from './domain/finance-cash'
+export { FINANCE_CASH_KIND_LABELS } from './domain/finance-cash'

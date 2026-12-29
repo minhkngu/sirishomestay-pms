@@ -1,7 +1,6 @@
 'use client'
 
 import { RowRemoveButton } from '@/components/row-actions'
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { PlusIcon as Plus } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
@@ -14,7 +13,6 @@ import { BankAccountFields, emptyBankAccount } from '@/components/bank-account/b
 import type { BankAccount } from '@/domain/types'
 
 export function NewFacilityButton() {
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [pending, start] = useTransition()
   const [v, setV] = useState({ code: '', name: '', address: '' })
@@ -68,7 +66,6 @@ export function NewFacilityButton() {
                     return
                   }
                   close()
-                  router.refresh()
                 })
               }
             >
@@ -82,7 +79,6 @@ export function NewFacilityButton() {
 }
 
 export function FacilityBankAccount({ id, account }: { id: string; account: BankAccount | null }) {
-  const router = useRouter()
   const [enabled, setEnabled] = useState(account !== null)
   const [value, setValue] = useState(account ?? emptyBankAccount)
   const [pending, start] = useTransition()
@@ -104,7 +100,6 @@ export function FacilityBankAccount({ id, account }: { id: string; account: Bank
           start(async () => {
             const result = await updateFacilityAction(id, { bankAccount: enabled ? value : null })
             setMessage(result.ok ? 'Đã lưu tài khoản' : result.error)
-            if (result.ok) router.refresh()
           })
         }
       >
@@ -117,7 +112,6 @@ export function FacilityBankAccount({ id, account }: { id: string; account: Bank
 const LOCATION_SUGGESTIONS = ['Tầng 1', 'Tầng 2', 'Tầng 3', 'Sân thượng', 'Hầm xe', 'Hành lang']
 
 export function FacilityCommonLocations({ id, initial }: { id: string; initial: string[] }) {
-  const router = useRouter()
   const [items, setItems] = useState<string[]>(initial)
   const [draft, setDraft] = useState('')
   const [pending, start] = useTransition()
@@ -131,7 +125,6 @@ export function FacilityCommonLocations({ id, initial }: { id: string; initial: 
         return
       }
       toast.success('Đã lưu vị trí cơ sở')
-      router.refresh()
     })
   }
 

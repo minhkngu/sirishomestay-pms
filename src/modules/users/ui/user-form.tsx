@@ -1,17 +1,20 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useState, useTransition } from 'react'
+import { useState, useTransition, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { roleSourceLabel, type Permission } from '@/domain/access'
+import { overrideCodes, type StoredTableRule } from '@/domain/table-rules'
+import { cn } from '@/lib/utils'
+import type { TableRule } from '../domain/advanced-permissions'
 import { generatePassword } from '../domain/password'
 import { startSandbox } from '../server/sandbox/actions'
 import { createUser, unlinkUserTelegram, updateUser } from '../server/users/actions'
 import { EffectiveAccessCard } from './effective-access-card'
 import { PasswordDialog } from './password-dialog'
-import { PermissionGrid } from './permission-grid'
 
 type RoleOption = { id: string; name: string; permissions: Permission[]; isSystem: boolean }
 
@@ -24,6 +27,14 @@ type Props = {
   canSandbox?: boolean
   /** Tên hồ sơ nhân viên gắn với tài khoản, nếu có. */
   employeeName?: string | null
+  /** Quy tắc chỉnh riêng của tài khoản đang sửa (gồm cả phần chưa lưu): thay quyền từ vai trò ở các bảng đó. */
+  ownRules?: StoredTableRule[]
+  /** Quyền theo bảng đã đổi mà chưa lưu, gửi cùng nút Lưu; null là đặt lại theo vai trò. */
+  tableRules?: Record<string, TableRule | null>
+  /** Dòng nhắc cạnh nút Lưu. */
+  saveNote?: string
+  /** Phần nằm giữa biểu mẫu và thanh nút; nhận việc đang chọn vai trò quản trị hay không. */
+  extra?: (isAdmin: boolean) => ReactNode
   user?: {
     id: string
     email: string
@@ -35,12 +46,21 @@ type Props = {
     telegramUserId?: string | null
     telegramUsername?: string | null
     facilityIds: string[]
-    /** Chỉ quyền cấp riêng; quyền theo vai trò đến từ `roleIds`. */
-    ownPermissions: Permission[]
   }
 }
 
-export function UserForm({ facilities, roles, user, onSaved, canSandbox, employeeName }: Props) {
+export function UserForm({
+  facilities,
+  roles,
+  user,
+  onSaved,
+  canSandbox,
+  employeeName,
+  ownRules = [],
+  tableRules,
+  saveNote,
+  extra,
+}: Props) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [email, setEmail] = useState(user?.email ?? '')
@@ -48,10 +68,14 @@ export function UserForm({ facilities, roles, user, onSaved, canSandbox, employe
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [isActive, setIsActive] = useState(user?.isActive ?? true)
-  const [roleIds, setRoleIds] = useState<string[]>(user?.roleIds ?? [])
+  const [roleIds, setRoleIds] = useState<string[]>(() => {
+    const held = user?.roleIds ?? []
+    // Quản trị viên không giữ dòng vai trò: chọn sẵn vai trò hệ thống để bấm Lưu không làm mất quyền quản trị.
+    const system = user?.isAdmin ? roles.find((r) => r.isSystem) : undefined
+    return system && !held.includes(system.id) ? [system.id, ...held] : held
+  })
   const [allFacilities, setAllFacilities] = useState(user?.allFacilities ?? false)
   const [facilityIds, setFacilityIds] = useState<string[]>(user?.facilityIds ?? [])
-  const [permissions, setPermissions] = useState<Permission[]>(user?.ownPermissions ?? [])
   const [settingPassword, setSettingPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -62,7 +86,10 @@ export function UserForm({ facilities, roles, user, onSaved, canSandbox, employe
   const fromRoles: Record<string, string[]> = {}
   for (const r of chosenRoles) for (const p of r.permissions) (fromRoles[p] ??= []).push(roleSourceLabel(r.name))
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
-  const effective = [...new Set([...permissions, ...(Object.keys(fromRoles) as Permission[])])]
+  const roleCodes = Object.keys(fromRoles) as Permission[]
+  const effective = isAdmin ? roleCodes : overrideCodes(roleCodes, ownRules)
+  /** Vai trò chưa đổi thì xem thử bằng quyền thật, giữ cả cột bị chặn và phạm vi "Tất cả dòng". */
+  const sameRoles = !!user && user.roleIds.length === roleIds.length && user.roleIds.every((id) => roleIds.includes(id))
 
   /** Xem thử như người này với đúng quyền và cơ sở đang chọn trên form (chưa cần lưu). */
   function preview() {
@@ -71,7 +98,7 @@ export function UserForm({ facilities, roles, user, onSaved, canSandbox, employe
     start(async () => {
       const r = await startSandbox({
         targetUserId: user.id,
-        permissions: effective,
+        permissions: sameRoles && !tableRules ? undefined : effective,
         facilityIds: allFacilities ? facilities.map((f) => f.id) : facilityIds,
         allFacilities,
       })
@@ -89,12 +116,11 @@ export function UserForm({ facilities, roles, user, onSaved, canSandbox, employe
         fullName,
         facilityIds: isAdmin || allFacilities ? [] : facilityIds,
         allFacilities: !isAdmin && allFacilities,
-        permissions: isAdmin ? [] : permissions,
         isAdmin,
         roleIds,
       }
       const r = user
-        ? await updateUser(user.id, { ...access, isActive })
+        ? await updateUser(user.id, { ...access, isActive, tableRules })
         : await createUser({ ...access, email, password })
       if (!r.ok) {
         setError(r.error)
@@ -113,12 +139,11 @@ export function UserForm({ facilities, roles, user, onSaved, canSandbox, employe
     start(async () => {
       const r = await unlinkUserTelegram(user.id)
       if (!r.ok) setError(r.error)
-      else router.refresh()
     })
   }
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="space-y-1.5">
           <Label htmlFor="email">Email</Label>
           <Input id="email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={!!user} />
@@ -129,31 +154,29 @@ export function UserForm({ facilities, roles, user, onSaved, canSandbox, employe
           <Input id="fullName" value={fullName} onChange={(e) => setFullName(e.target.value)} />
           {fieldErrors.fullName && <p className="text-sm text-destructive">{fieldErrors.fullName}</p>}
         </div>
+        <div className="min-w-0 space-y-1.5">
+          <Label htmlFor="roles">Vai trò</Label>
+          <Select
+            multiple
+            value={roleIds}
+            onValueChange={(v) => setRoleIds(v as string[])}
+            items={roles.map((r) => ({ value: r.id, label: r.name }))}
+          >
+            <SelectTrigger id="roles" className="h-9 w-full justify-between">
+              <SelectValue placeholder="Chọn vai trò" className="block min-w-0 truncate" />
+            </SelectTrigger>
+            <SelectContent>
+              {roles.map((r) => (
+                <SelectItem key={r.id} value={r.id}>
+                  {r.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">Sửa vai trò thì mọi người đang mang vai trò đổi theo.</p>
+          {fieldErrors.roleIds && <p className="text-sm text-destructive">{fieldErrors.roleIds}</p>}
+        </div>
       </div>
-      <fieldset className="space-y-1.5">
-        <legend className="text-sm font-medium">Vai trò</legend>
-        {roles.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Chưa có vai trò nào.</p>
-        ) : (
-          <div className="flex flex-wrap gap-x-5 gap-y-1.5">
-            {roles.map((r) => (
-              <label key={r.id} className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={roleIds.includes(r.id)}
-                  onChange={() => setRoleIds(toggle(roleIds, r.id))}
-                />
-                {r.name}
-              </label>
-            ))}
-          </div>
-        )}
-        <p className="text-xs text-muted-foreground">
-          Quyền của vai trò cập nhật theo vai trò: sửa vai trò thì mọi người đang mang vai trò đổi theo. Quyền cấp riêng
-          bên dưới chỉ thêm cho người này.
-        </p>
-        {fieldErrors.roleIds && <p className="text-sm text-destructive">{fieldErrors.roleIds}</p>}
-      </fieldset>
       {!user && (
         <div className="space-y-1.5 sm:max-w-md">
           <Label htmlFor="password">Mật khẩu</Label>
@@ -225,10 +248,9 @@ export function UserForm({ facilities, roles, user, onSaved, canSandbox, employe
           </>
         )}
       </fieldset>
-      <div className="space-y-2">
-        <PermissionGrid value={permissions} inherited={fromRoles} disabled={isAdmin} onChange={setPermissions} />
-        {fieldErrors.permissions && <p className="text-sm text-destructive">{fieldErrors.permissions}</p>}
-      </div>
+      {!user && (
+        <p className="text-sm text-muted-foreground">Quyền đi theo vai trò. Tạo xong, mở Sửa để chỉnh riêng nếu cần.</p>
+      )}
       {user && (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={isActive} onChange={() => setIsActive(!isActive)} /> Tài khoản đang hoạt động
@@ -255,21 +277,35 @@ export function UserForm({ facilities, roles, user, onSaved, canSandbox, employe
           </div>
         </div>
       )}
-      {error && <p className="text-sm text-destructive">{error}</p>}
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={submit} disabled={pending}>
-          {user ? 'Lưu' : 'Tạo người dùng'}
-        </Button>
-        {user && (
-          <Button variant="outline" onClick={() => setSettingPassword(true)} disabled={pending}>
-            Đặt lại mật khẩu
-          </Button>
+      {extra?.(isAdmin)}
+      <div
+        className={cn(
+          'space-y-2',
+          // Trang sửa dài: thanh nút luôn nằm trong tầm tay. Ở trang đầy đủ, chừa thanh menu đáy của điện thoại.
+          user && [
+            'sticky bottom-0 z-10 border-t border-border/70 py-3',
+            onSaved ? 'bg-popover' : 'bg-background max-md:bottom-[calc(5.5rem+env(safe-area-inset-bottom))]',
+          ],
         )}
-        {user && canSandbox && user.isActive && !isAdmin && (
-          <Button variant="outline" onClick={preview} disabled={pending}>
-            Bật thử như người này
+      >
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        {saveNote && !isAdmin && <p className="text-xs text-muted-foreground">{saveNote}</p>}
+        {/* Điện thoại: đệm nhỏ lại và chia đều bề ngang để thanh dính đáy chỉ chiếm một hàng. */}
+        <div className="flex flex-wrap gap-2 max-md:gap-1.5 max-md:[&>button]:grow max-md:[&>button]:px-1.5">
+          <Button onClick={submit} disabled={pending}>
+            {user ? 'Lưu' : 'Tạo người dùng'}
           </Button>
-        )}
+          {user && (
+            <Button variant="outline" onClick={() => setSettingPassword(true)} disabled={pending}>
+              Đặt lại mật khẩu
+            </Button>
+          )}
+          {user && canSandbox && user.isActive && !isAdmin && (
+            <Button variant="outline" onClick={preview} disabled={pending}>
+              Bật thử như người này
+            </Button>
+          )}
+        </div>
       </div>
       {user && (
         <PasswordDialog

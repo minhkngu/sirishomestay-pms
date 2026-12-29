@@ -2,7 +2,7 @@ import { and, asc, eq, gt, gte, inArray, isNull, lt, lte, ne } from 'drizzle-orm
 import { hrAttendance, hrEmployees, hrShifts, hrShiftTemplates } from '@/db'
 import type { DB } from '@/db/client'
 import { assertCan, assertCanView, NotFoundError, type AccessContext } from '@/domain/access'
-import { addDays, daysInMonth, VN_TIME_ZONE } from '@/domain/dates'
+import { calendarRange, addDays, daysInMonth, VN_TIME_ZONE } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
 import { recordAudit } from '@/modules/platform'
@@ -24,6 +24,13 @@ export type ShiftView = {
   note: string
 }
 export type MyShiftView = Omit<ShiftView, 'employeeId' | 'employeeName'>
+
+/** Ca của tháng; `fullWeeks` lấy thêm ngày tháng trước và sau cho đủ tuần trên lịch. */
+function listMonthRows(db: DB, month: string, fullWeeks?: boolean, employeeId?: string): Promise<ShiftView[]> {
+  if (!fullWeeks) return listShifts(db, `${month}-01`, employeeId, daysInMonth(month))
+  const { from, to } = calendarRange(month)
+  return listShifts(db, from, employeeId, (Date.parse(to) - Date.parse(from)) / 86_400_000)
+}
 
 async function listShifts(db: DB, weekStart: string, employeeId?: string, days = 7): Promise<ShiftView[]> {
   const day = parseInput(daySchema, weekStart)
@@ -53,7 +60,7 @@ async function listShifts(db: DB, weekStart: string, employeeId?: string, days =
   }))
 }
 export async function listWeekShifts(db: DB, ctx: AccessContext, weekStart: string): Promise<ShiftView[]> {
-  assertCanView(ctx, 'hr_schedule')
+  assertCanView(ctx, 'hr_timesheet.schedule')
   return listShifts(db, weekStart)
 }
 export async function listMyWeekShifts(db: DB, ctx: AccessContext, weekStart: string): Promise<MyShiftView[]> {
@@ -66,27 +73,45 @@ export async function listMyWeekShifts(db: DB, ctx: AccessContext, weekStart: st
     note,
   }))
 }
-export async function listMonthShifts(db: DB, ctx: AccessContext, month: string): Promise<ShiftView[]> {
-  assertCanView(ctx, 'hr_schedule')
+export async function listMonthShifts(
+  db: DB,
+  ctx: AccessContext,
+  month: string,
+  opts: { fullWeeks?: boolean } = {},
+): Promise<ShiftView[]> {
+  assertCanView(ctx, 'hr_timesheet.schedule')
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new ValidationError('Tháng không hợp lệ')
-  return listShifts(db, `${month}-01`, undefined, daysInMonth(month))
+  return listMonthRows(db, month, opts.fullWeeks)
 }
 /** Dữ liệu ca dùng cho nhập công, không cấp quyền quản lý lịch. */
-export async function listAttendanceMonthShifts(db: DB, ctx: AccessContext, month: string): Promise<ShiftView[]> {
-  assertCanView(ctx, 'hr_attendance')
+export async function listAttendanceMonthShifts(
+  db: DB,
+  ctx: AccessContext,
+  month: string,
+  opts: { fullWeeks?: boolean } = {},
+): Promise<ShiftView[]> {
+  assertCanView(ctx, 'hr_timesheet.attendance')
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new ValidationError('Tháng không hợp lệ')
-  return listShifts(db, `${month}-01`, undefined, daysInMonth(month))
+  return listMonthRows(db, month, opts.fullWeeks)
 }
-export async function listMyMonthShifts(db: DB, ctx: AccessContext, month: string): Promise<MyShiftView[]> {
+export async function listMyMonthShifts(
+  db: DB,
+  ctx: AccessContext,
+  month: string,
+  opts: { fullWeeks?: boolean } = {},
+): Promise<MyShiftView[]> {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new ValidationError('Tháng không hợp lệ')
   const employeeId = await getMyEmployeeId(db, ctx)
   if (!employeeId) return []
-  return (await listShifts(db, `${month}-01`, employeeId, daysInMonth(month))).map(
-    ({ id, startsAt, endsAt, note }) => ({ id, startsAt, endsAt, note }),
-  )
+  return (await listMonthRows(db, month, opts.fullWeeks, employeeId)).map(({ id, startsAt, endsAt, note }) => ({
+    id,
+    startsAt,
+    endsAt,
+    note,
+  }))
 }
 export async function saveShift(db: DB, ctx: AccessContext, input: unknown): Promise<ShiftView> {
-  assertCan(ctx, 'hr_schedule')
+  assertCan(ctx, 'hr_timesheet.schedule')
   const { id, startsAt, endsAt, ...data } = parseInput(shiftSchema, input)
   const start = new Date(startsAt),
     end = new Date(endsAt)
@@ -242,7 +267,7 @@ export async function saveShift(db: DB, ctx: AccessContext, input: unknown): Pro
 }
 /** Chuyển ca hoặc đổi nhân viên, từ chối nếu ca đã thay đổi sau khi tải lịch. */
 export async function moveShift(db: DB, ctx: AccessContext, input: unknown): Promise<ShiftView> {
-  assertCan(ctx, 'hr_schedule')
+  assertCan(ctx, 'hr_timesheet.schedule')
   const data = parseInput(moveShiftSchema, input)
   return db.transaction(async (tx) => {
     await lockPayroll(tx)
@@ -289,7 +314,7 @@ export async function moveShift(db: DB, ctx: AccessContext, input: unknown): Pro
   })
 }
 export async function deleteShift(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  assertCan(ctx, 'hr_schedule')
+  assertCan(ctx, 'hr_timesheet.schedule')
   await db.transaction(async (tx) => {
     await lockPayroll(tx)
     const [before] = await tx.select().from(hrShifts).where(eq(hrShifts.id, id)).for('update')

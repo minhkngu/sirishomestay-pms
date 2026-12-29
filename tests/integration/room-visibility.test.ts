@@ -108,7 +108,7 @@ describe('phân quyền thông tin phòng', () => {
       monthlyRent: 9000000,
       depositAmount: 18000000,
     })
-    const detail = await getRoomDetail(db, context(['tenants', 'contracts'], facility.id), room.id)
+    const detail = await getRoomDetail(db, context(['customers', 'contracts'], facility.id), room.id)
     expect(detail.lease?.terms).toMatchObject({ monthlyRent: 9000000, depositAmount: 18000000, endDate: '2027-12-31' })
     expect(detail.lease?.terms.fees).toEqual([])
     expect(await getRoomDetail(db, context(['invoices'], facility.id), room.id)).not.toHaveProperty('lease')
@@ -177,7 +177,7 @@ describe('phân quyền thông tin phòng', () => {
 
     it('người có quyền hợp đồng thấy cả khách, ngày hết hạn và tiền', async () => {
       const { facility, rented, row } = await setup()
-      const r = await row(context(['tenants', 'contracts'], facility.id), rented.id)
+      const r = await row(context(['customers', 'contracts'], facility.id), rented.id)
       expect(r.tenantName).toBe('Khách riêng tư')
       expect(r.leaseEndDate).toBe('2027-12-31')
       expect(r.monthlyRent).toBe(9000000)

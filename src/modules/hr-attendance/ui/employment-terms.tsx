@@ -1,6 +1,5 @@
 'use client'
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { FormDialog } from '@/components/form-dialog'
 import { DeleteButton } from '@/components/delete-button'
 import { RowActions, RowEditButton } from '@/components/row-actions'
@@ -37,7 +36,6 @@ export function EmploymentTermsPanel({
     [error, setError] = useState(''),
     [pending, start] = useTransition()
   const [values, setValues] = useState(emptyTerms)
-  const router = useRouter()
   const openEdit = (term: EmploymentTerms) => {
     setEditing(true)
     setValues(toTermsValues(term))
@@ -52,7 +50,6 @@ export function EmploymentTermsPanel({
         return
       }
       setOpen(false)
-      router.refresh()
     })
   return (
     <section className="space-y-3 border-t pt-4">

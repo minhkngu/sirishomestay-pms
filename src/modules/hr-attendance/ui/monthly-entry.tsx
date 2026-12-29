@@ -117,7 +117,6 @@ export function MonthlyEntry({
           setError(result.error)
           return
         }
-        router.refresh()
         onClose()
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Không thể lưu')

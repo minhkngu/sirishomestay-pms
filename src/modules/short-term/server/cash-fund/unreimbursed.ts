@@ -49,10 +49,10 @@ async function selectAdvances(
     .where(eq(hrEmployees.userProfileId, ctx.userId))
   const t = shortTermCashTransactions
   const own = or(eq(t.advancedByUserId, ctx.userId), me ? eq(t.advancedByEmployeeId, me.id) : undefined)
-  const scope = facilityScope(ctx)
+  const scope = facilityScope(ctx, 'operating_cash')
   const visible = inRequest
     ? undefined
-    : canView(ctx, 'short_term_cash')
+    : canView(ctx, 'operating_cash')
       ? scope === 'all'
         ? undefined
         : or(own, isNull(t.facilityId), scope.length ? inArray(t.facilityId, scope) : undefined)

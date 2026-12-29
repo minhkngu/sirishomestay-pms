@@ -74,7 +74,7 @@ describe('phạm vi đọc hồ sơ khách dùng chung (P10)', () => {
   })
 
   it('người cơ sở B: bộ chọn thấy khách (qua lần tham gia) nhưng danh sách, chi tiết và giấy tờ thì không', async () => {
-    const staffB = ctxOf(['tenants', 'contracts'], [fb])
+    const staffB = ctxOf(['customers', 'contracts'], [fb])
     const picks = await searchCustomers(db, staffB, { q: 'Kim', purpose: 'stay', facilityId: fb })
     expect(picks.map((p) => p.id)).toEqual([t.id])
     expect(Object.keys(picks[0]).sort()).not.toContain('visaExpiry')
@@ -84,7 +84,7 @@ describe('phạm vi đọc hồ sơ khách dùng chung (P10)', () => {
   })
 
   it('người cơ sở nhà A vẫn thấy đủ hồ sơ và giấy tờ', async () => {
-    const staffA = ctxOf(['tenants', 'contracts'], [fa])
+    const staffA = ctxOf(['customers', 'contracts'], [fa])
     expect((await searchTenants(db, staffA, { limit: null })).map((x) => x.id)).toEqual([t.id])
     expect((await getTenant(db, staffA, t.id)).passportNumber).toBe('P9')
     expect(await listFiles(db, staffA, 'tenant_document', t.id)).toHaveLength(1)
@@ -102,15 +102,15 @@ describe('phạm vi đọc hồ sơ khách dùng chung (P10)', () => {
       depositAmount: 0,
       status: 'active',
     } as never)
-    const staffB = ctxOf(['tenants', 'contracts'], [fb])
+    const staffB = ctxOf(['customers', 'contracts'], [fb])
     expect(await getExpiringVisas(db, staffB, '2026-12-23')).toEqual([])
-    const staffA = ctxOf(['tenants', 'contracts'], [fa])
+    const staffA = ctxOf(['customers', 'contracts'], [fa])
     expect((await getExpiringVisas(db, staffA, '2026-12-23')).map((v) => v.tenantId)).toEqual([t.id])
   })
 
   it('cơ sở đã đóng: người dùng thường không còn thấy khách qua lần tham gia, người xem tất cả cơ sở vẫn thấy', async () => {
     await db.update(facilities).set({ isActive: false }).where(eq(facilities.id, fb))
-    const staffB = ctxOf(['tenants'], [fb])
+    const staffB = ctxOf(['customers'], [fb])
     expect(await searchCustomers(db, staffB, { q: 'Kim', purpose: 'stay', facilityId: fb })).toEqual([])
     expect((await searchCustomers(db, admin, { q: 'Kim', purpose: 'stay' })).map((p) => p.id)).toEqual([t.id])
   })

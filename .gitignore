@@ -45,3 +45,10 @@ test-results/
 
 # design-taste working files
 .taste-skill/
+
+# graphify local knowledge graph
+graphify-out/
+src/graphify-out/
+
+# supabase local CLI temp files
+supabase/.temp/

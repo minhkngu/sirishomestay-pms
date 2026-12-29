@@ -1,9 +1,11 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { facilities, userProfiles, userFacilities, userPermissions } from '@/db'
-import { loadAccessContext } from '@/modules/platform'
+import { facilities, userProfiles, userFacilities } from '@/db'
+import { isActiveUser, loadAccessContext } from '@/modules/platform'
+import { loadAccessContexts } from '@/modules/platform/server/load-context'
 import { createTestDb } from '../helpers/db'
 import type { DB } from '@/db/client'
+import { grantPermissions } from '../../scripts/seed/grant'
 
 describe('loadAccessContext', () => {
   let db: DB
@@ -17,10 +19,7 @@ describe('loadAccessContext', () => {
       { userId: uid, facilityId: fa.id },
       { userId: uid, facilityId: fb.id },
     ])
-    await db.insert(userPermissions).values([
-      { userId: uid, permission: 'invoices' },
-      { userId: uid, permission: 'meters' },
-    ])
+    await grantPermissions(db, uid, ['invoices', 'meters'])
   })
 
   it('trả đúng tập quyền và cơ sở', async () => {
@@ -32,14 +31,27 @@ describe('loadAccessContext', () => {
     expect(ctx!.isAdmin).toBe(false)
   })
   it('quyền cài đặt không cấp quyền quản trị', async () => {
-    await db.insert(userPermissions).values({ userId: uid, permission: 'settings' })
+    await grantPermissions(db, uid, ['settings'])
     expect((await loadAccessContext(db, uid))!.isAdmin).toBe(false)
-    await db.delete(userPermissions).where(eq(userPermissions.permission, 'settings'))
   })
   it('quản trị viên không cần quyền lẻ', async () => {
     const id = crypto.randomUUID()
     await db.insert(userProfiles).values({ id, email: 'admin@x.com', fullName: 'Admin', isAdmin: true })
     expect(await loadAccessContext(db, id)).toMatchObject({ isAdmin: true, permissions: new Set() })
+  })
+  it('nạp theo lô cho cùng kết quả từng người, bỏ người bị khoá hoặc không có hồ sơ', async () => {
+    const boss = crypto.randomUUID()
+    const locked = crypto.randomUUID()
+    await db.insert(userProfiles).values([
+      { id: boss, email: 'boss@x.com', fullName: 'Sếp', isAdmin: true, allFacilities: true },
+      { id: locked, email: 'khoa@x.com', fullName: 'Đã khoá', isActive: false },
+    ])
+    const batch = await loadAccessContexts(db, [uid, boss, locked, crypto.randomUUID()])
+    expect([...batch.keys()].sort()).toEqual([uid, boss].sort())
+    for (const id of [uid, boss]) expect(batch.get(id)).toEqual(await loadAccessContext(db, id))
+    expect(batch.get(boss)!.facilityIds.size).toBe(2)
+    expect(await isActiveUser(db, uid)).toBe(true)
+    expect(await isActiveUser(db, locked)).toBe(false)
   })
   it('null khi tài khoản bị khoá', async () => {
     await db.update(userProfiles).set({ isActive: false }).where(eq(userProfiles.id, uid))

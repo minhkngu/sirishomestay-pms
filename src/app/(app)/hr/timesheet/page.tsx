@@ -15,19 +15,21 @@ import { getAccessContext } from '@/modules/platform'
 
 export default async function TimesheetPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const ctx = await getAccessContext()
-  const canAttendance = canView(ctx, 'hr_attendance')
-  if (!canAttendance && !canView(ctx, 'hr_schedule')) notFound()
+  const canAttendance = canView(ctx, 'hr_timesheet.attendance')
+  if (!canAttendance && !canView(ctx, 'hr_timesheet.schedule')) notFound()
   const params = await searchParams
   const today = todayVN()
   const month = params.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month) ? params.month : today.slice(0, 7)
+  const full = { fullWeeks: true }
   // Người không có quyền công không gọi truy vấn công: chỉ biết ai nghỉ, không biết loại hay giờ.
   const [employees, shifts, records, leaves, workWeekdays, shiftTemplates] = await Promise.all([
-    listEmployeeOptions(db, ctx, canAttendance ? 'hr_attendance' : 'hr_schedule'),
-    canAttendance ? listAttendanceMonthShifts(db, ctx, month) : listMonthShifts(db, ctx, month),
-    canAttendance ? listAttendanceMonth(db, ctx, month) : null,
-    canAttendance ? [] : listScheduleLeaves(db, ctx, month),
-    listWorkWeekdays(db, ctx, month),
-    canView(ctx, 'hr_schedule') ? listShiftTemplateOptions(db, ctx) : [],
+    listEmployeeOptions(db, ctx, canAttendance ? 'hr_timesheet.attendance' : 'hr_timesheet.schedule'),
+    // Lấy cả ngày tháng trước và sau cho đủ tuần trên lịch.
+    canAttendance ? listAttendanceMonthShifts(db, ctx, month, full) : listMonthShifts(db, ctx, month, full),
+    canAttendance ? listAttendanceMonth(db, ctx, month, full) : null,
+    canAttendance ? [] : listScheduleLeaves(db, ctx, month, full),
+    listWorkWeekdays(db, ctx, month, full),
+    canView(ctx, 'hr_timesheet.schedule') ? listShiftTemplateOptions(db, ctx) : [],
   ])
   const corrections = await listPendingCorrections(db, ctx)
   return (
@@ -43,9 +45,9 @@ export default async function TimesheetPage({ searchParams }: { searchParams: Pr
         leaves={leaves.map(({ employeeId, day }) => ({ employeeId, day }))}
         workWeekdays={workWeekdays}
         shiftTemplates={shiftTemplates}
-        canEditSchedule={can(ctx, 'hr_schedule')}
-        canEditAttendance={can(ctx, 'hr_attendance')}
-        canAddEmployees={can(ctx, 'hr')}
+        canEditSchedule={can(ctx, 'hr_timesheet.schedule')}
+        canEditAttendance={can(ctx, 'hr_timesheet.attendance')}
+        canAddEmployees={can(ctx, 'hr_staff')}
       />
     </div>
   )

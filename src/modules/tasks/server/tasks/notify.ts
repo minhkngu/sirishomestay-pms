@@ -24,6 +24,7 @@ async function taskWithMembers(db: DB, taskId: string) {
 
 const send = async (
   db: DB,
+  actorId: string,
   task: Task,
   userIds: string[],
   notice: MemberNotice,
@@ -40,6 +41,7 @@ const send = async (
       startParam: 'tasks',
     }),
     ...media,
+    web: { eventType: `task_${notice.kind}`, href: `/tasks?open=${task.id}`, tableKey: 'tasks', actorId },
   })
 
 const actorName = (ctx: AccessContext) => ctx.fullName || ctx.email
@@ -53,6 +55,7 @@ export async function notifyTaskAdded(db: DB, ctx: AccessContext, taskId: string
   for (const role of ['assignee', 'follower'] as const)
     sent += await send(
       db,
+      ctx.userId,
       found.task,
       added.filter((a) => a.role === role).map((a) => a.userId),
       { kind: 'added', role, actor: actorName(ctx), dueOn: found.task.dueOn, note },
@@ -71,6 +74,7 @@ export async function notifyTaskStatus(
   if (!found) return 0
   return send(
     db,
+    ctx.userId,
     found.task,
     found.memberIds.filter((id) => id !== ctx.userId),
     { kind: 'status', from: TASK_STATUS_LABELS[change.from], to: TASK_STATUS_LABELS[change.to], actor: actorName(ctx) },
@@ -102,6 +106,7 @@ export async function notifyTaskComment(db: DB, ctx: AccessContext, commentId: s
   for (const mentioned of [true, false])
     sent += await send(
       db,
+      comment.authorId,
       found.task,
       ids.filter((id) => comment.mentionIds.includes(id) === mentioned),
       { kind: 'comment', author: author?.name ?? 'Một nhân viên', body, mentioned },

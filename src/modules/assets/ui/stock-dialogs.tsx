@@ -2,7 +2,6 @@
 
 import Link from 'next/link'
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -58,7 +57,6 @@ function AddStockItemBody({
   models: AssetModelItem[]
   onClose: () => void
 }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const stockModels = models.filter((m) => m.isActive && m.group === 'stock')
   const firstFacId = facilities[0]?.id ?? ''
@@ -90,7 +88,6 @@ function AddStockItemBody({
         return
       }
       onClose()
-      router.refresh()
     })
   }
 
@@ -227,7 +224,6 @@ function StockMoveBody({
   initialRow?: StockRow
   onClose: () => void
 }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const initialLoc =
     initialRow?.locationKind && initialRow?.locationId ? `${initialRow.locationKind}:${initialRow.locationId}` : ''
@@ -270,7 +266,6 @@ function StockMoveBody({
         return
       }
       onClose()
-      router.refresh()
     })
   }
 
@@ -416,7 +411,6 @@ export function EditStockItemDialog({
   categories?: AssetCategoryRow[]
   onClose: () => void
 }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [name, setName] = useState(item.name)
   const [unit, setUnit] = useState(item.unit)
@@ -438,7 +432,6 @@ export function EditStockItemDialog({
       })
       if (!result.ok) return void setError(result.error)
       onClose()
-      router.refresh()
     })
 
   return (

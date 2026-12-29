@@ -4,6 +4,7 @@ import {
   NAV_SECTION_LABELS,
   NAV_SECTION_ORDER,
   MY_HR_PAGES,
+  menuHrefsFor,
   navHrefsFor,
   spaceTabHrefs,
 } from '@/components/app-shell/nav'
@@ -48,6 +49,11 @@ describe('khung tám nhóm điều hướng', () => {
     for (const r of NAV_ROUTES) expect(NAV_ITEMS.find((i) => i.href === r.href)?.label).toBe(r.label)
   })
 
+  it('bảng dữ liệu (dev) chỉ hiện với quản trị viên', () => {
+    expect(navHrefsFor(ctxOf([]), false)).not.toContain('/dev/tables')
+    expect(navHrefsFor({ ...ctxOf([]), isAdmin: true }, false)).toContain('/dev/tables')
+  })
+
   it('các mục cùng một nhóm đứng liền nhau', () => {
     const sequence = NAV_ITEMS.map((i) => i.section).filter((s, idx, all) => idx === 0 || all[idx - 1] !== s)
     expect(new Set(sequence).size).toBe(sequence.length)
@@ -61,7 +67,7 @@ describe('khung tám nhóm điều hướng', () => {
   })
 
   it('có quyền thì nhóm xuất hiện đúng; sáu trang Của tôi chỉ hiện khi đã liên kết hồ sơ nhân viên', () => {
-    const lettan = ctxOf(['rooms_view', 'tenants_view', 'contracts_view'])
+    const lettan = ctxOf(['rooms:view', 'customers:view', 'contracts:view'])
     // quyền Khách hàng cũng mở Dọn phòng nên nhóm Vận hành hiện
     expect(visibleGroups(navHrefsFor(lettan, false))).toEqual(['today', 'rooms', 'guests', 'operations', 'finance'])
     expect(visibleGroups(navHrefsFor(lettan, true))).toEqual([
@@ -89,7 +95,7 @@ describe('khung tám nhóm điều hướng', () => {
     ])
     const customers = NAV_ITEMS.filter((i) => i.id === 'customers')
     expect(customers).toHaveLength(1)
-    expect(customers[0]).toMatchObject({ href: '/tenants', label: 'Khách hàng', requires: 'tenants' })
+    expect(customers[0]).toMatchObject({ href: '/tenants', label: 'Khách hàng', requires: 'customers' })
     // không còn mục nào dùng nhãn cũ cho danh bạ
     expect(NAV_ITEMS.filter((i) => ['Khách thuê', 'Khách ngắn hạn'].includes(i.label))).toEqual([])
     expect(NAV_ROUTES.filter((r) => ['Khách thuê', 'Khách ngắn hạn'].includes(r.label))).toEqual([])
@@ -117,29 +123,59 @@ describe('khung tám nhóm điều hướng', () => {
   })
 
   it('09: người chỉ có quyền lịch không thấy tab Ngày nghỉ, Tăng ca', () => {
-    const scheduler = ctxOf(['hr_schedule'])
+    const scheduler = ctxOf(['hr_timesheet.schedule'])
     expect(spaceTabHrefs(scheduler, navHrefsFor(scheduler, false))).toEqual(['/hr/timesheet'])
-    const payroll = ctxOf(['hr_payroll_view'])
+    const payroll = ctxOf(['hr_payroll:view'])
     expect(spaceTabHrefs(payroll, navHrefsFor(payroll, false))).toContain('/hr/violations')
   })
 
   it('07: Danh mục gộp vào Tài sản; người chỉ quản lý mẫu vẫn mở được, đường cũ quy về Tài sản', () => {
     expect(NAV_ITEMS.some((i) => i.href === '/catalog')).toBe(false)
     expect(currentHref('/catalog')).toBe('/assets')
-    expect(navHrefsFor(ctxOf(['catalog_view']), false)).toContain('/assets')
+    expect(navHrefsFor(ctxOf(['assets.catalog:view']), false)).toContain('/assets')
     expect(navHrefsFor(ctxOf(['purchasing']), false)).not.toContain('/assets')
   })
 
   it('08: một quyền Khách hàng mở một mục; người chỉ có Dọn phòng không thấy hồ sơ, người có Khách hàng vẫn mở được Dọn phòng', () => {
-    const onlyTenants = navHrefsFor(ctxOf(['tenants_view']), false)
+    const onlyTenants = navHrefsFor(ctxOf(['customers:view']), false)
     expect(onlyTenants).toContain('/tenants')
     expect(onlyTenants).toContain('/housekeeping')
     expect(onlyTenants).not.toContain('/short-term-guests')
     const onlyHousekeeping = navHrefsFor(ctxOf(['housekeeping']), false)
     expect(onlyHousekeeping).toContain('/housekeeping')
     expect(onlyHousekeeping).not.toContain('/tenants')
-    const onlyMeters = navHrefsFor(ctxOf(['meters_view']), false)
+    const onlyMeters = navHrefsFor(ctxOf(['meters:view']), false)
     expect(onlyMeters).toContain('/meters')
     expect(onlyMeters).not.toContain('/tenants')
+  })
+
+  const adminMenu = (ctx: AccessContext) => {
+    const menu = menuHrefsFor(ctx, navHrefsFor(ctx, false))
+    const admin = NAV_ITEMS.filter((i) => i.section === 'admin' && menu.includes(i.href)).map((i) => i.href)
+    return { admin, tabs: spaceTabHrefs(ctx, menu) }
+  }
+
+  it('Quản trị gom còn bốn mục; quản trị viên thấy đủ tab', () => {
+    const { admin, tabs } = adminMenu(ctxOf([], true))
+    expect(admin).toEqual(['/users', '/workflows', '/settings', '/audit'])
+    expect(tabs).toEqual(
+      expect.arrayContaining(['/workflows', '/workflows/telegram', '/templates', '/import', '/dev/tables']),
+    )
+  })
+
+  it('chỉ có một quyền của tab phụ thì vẫn thấy mục nhóm, và chỉ thấy tab của mình', () => {
+    expect(adminMenu(ctxOf(['templates']))).toEqual({ admin: ['/settings'], tabs: ['/templates'] })
+    expect(adminMenu(ctxOf(['import']))).toEqual({ admin: ['/audit'], tabs: ['/import'] })
+    const settings = adminMenu(ctxOf(['settings']))
+    expect(settings.admin).toEqual(['/workflows', '/settings'])
+    expect(settings.tabs).not.toContain('/workflows')
+    expect(settings.tabs).not.toContain('/dev/tables')
+  })
+
+  it('trang đã gom vào tab: menu tô mục nhóm, ghim cũ quy về mục nhóm', () => {
+    expect(menuPathOf('/templates/abc')).toBe('/settings')
+    expect(menuPathOf('/workflows/telegram')).toBe('/workflows')
+    expect(currentHref('/dev/tables')).toBe('/audit')
+    expect(currentHref('/settings')).toBe('/settings')
   })
 })

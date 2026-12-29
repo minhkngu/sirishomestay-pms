@@ -7,7 +7,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-manrope), -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: var(--font-manrope), 'Manrope', 'Manrope Fallback', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -54,73 +54,73 @@
 }
 
 :root {
-  --background: #f6f8f7;
-  --foreground: #111815;
+  --background: #eef1f5;
+  --foreground: #0b1118;
   --card: #ffffff;
-  --card-foreground: #111815;
+  --card-foreground: #0b1118;
   --popover: #ffffff;
-  --popover-foreground: #111815;
-  --primary: #0f7652;
-  --primary-strong: #0a5339;
+  --popover-foreground: #0b1118;
+  --primary: #007d52;
+  --primary-strong: #00623f;
   --primary-foreground: #ffffff;
-  --secondary: #eef1ef;
-  --secondary-foreground: #111815;
-  --muted: #f1f3f2;
-  --muted-foreground: #526058;
-  --accent: #ebf5f0;
-  --accent-foreground: #0a5339;
-  --destructive: #dc2626;
-  --border: #e3e7e5;
-  --input: #d4dbd7;
-  --ring: #0f7652;
-  --chart-1: #0f7652;
-  --chart-2: #0d9488;
-  --chart-3: #0284c7;
-  --chart-4: #d97706;
-  --chart-5: #64748b;
+  --secondary: #e4e8ef;
+  --secondary-foreground: #0b1118;
+  --muted: #e4e8ef;
+  --muted-foreground: #374151;
+  --accent: #c9f7e0;
+  --accent-foreground: #00623f;
+  --destructive: #d11a1a;
+  --border: #bcc5d3;
+  --input: #778397;
+  --ring: #00a96b;
+  --chart-1: #009a63;
+  --chart-2: #0891b2;
+  --chart-3: #2563eb;
+  --chart-4: #ea580c;
+  --chart-5: #7c3aed;
   --radius: 0.5rem;
   --sidebar: #ffffff;
-  --sidebar-foreground: #111815;
-  --sidebar-primary: #0f7652;
+  --sidebar-foreground: #0b1118;
+  --sidebar-primary: #007d52;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #ebf5f0;
-  --sidebar-accent-foreground: #0a5339;
-  --sidebar-border: #e3e7e5;
-  --sidebar-ring: #0f7652;
+  --sidebar-accent: #c9f7e0;
+  --sidebar-accent-foreground: #00623f;
+  --sidebar-border: #bcc5d3;
+  --sidebar-ring: #00a96b;
 }
 .dark {
-  --background: #111815;
-  --foreground: #edf5f0;
-  --card: #18221d;
-  --card-foreground: #edf5f0;
-  --popover: #18221d;
-  --popover-foreground: #edf5f0;
-  --primary: #22c58b;
+  --background: #060a08;
+  --foreground: #ffffff;
+  --card: #1a2520;
+  --card-foreground: #ffffff;
+  --popover: #1a2520;
+  --popover-foreground: #ffffff;
+  --primary: #34d89d;
   --primary-strong: #15805d;
   --primary-foreground: #0b2018;
-  --secondary: #213028;
-  --secondary-foreground: #edf5f0;
-  --muted: #213028;
-  --muted-foreground: #9db4a7;
-  --accent: #223a2f;
-  --accent-foreground: #edf5f0;
+  --secondary: #26372e;
+  --secondary-foreground: #ffffff;
+  --muted: #26372e;
+  --muted-foreground: #d4e5db;
+  --accent: #264739;
+  --accent-foreground: #ffffff;
   --destructive: #f87171;
-  --border: #2c3e34;
-  --input: #364c40;
-  --ring: #22c58b;
-  --chart-1: #22c58b;
+  --border: #5b7a69;
+  --input: #76998a;
+  --ring: #34d89d;
+  --chart-1: #34d89d;
   --chart-2: #2dd4bf;
   --chart-3: #38bdf8;
   --chart-4: #fbbf24;
   --chart-5: #9db4a7;
   --sidebar: #141e19;
-  --sidebar-foreground: #edf5f0;
-  --sidebar-primary: #22c58b;
+  --sidebar-foreground: #ffffff;
+  --sidebar-primary: #34d89d;
   --sidebar-primary-foreground: #0b2018;
-  --sidebar-accent: #213028;
-  --sidebar-accent-foreground: #edf5f0;
-  --sidebar-border: #27382f;
-  --sidebar-ring: #22c58b;
+  --sidebar-accent: #26372e;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #4f6b5c;
+  --sidebar-ring: #34d89d;
 }
 
 @layer base {
@@ -490,42 +490,42 @@ html[data-tg='1'] body {
 
 /* Màu trạng thái dùng chung (xem docs/front-end-design.md, mục "Màu trạng thái"). Dùng qua StatusChip, không viết cứng rose/amber/emerald. */
 :root {
-  --status-ok-bg: #e6f4ee;
-  --status-ok-fg: #0a5339;
-  --status-ok-border: #b7dfcd;
-  --status-warn-bg: #fdf3dc;
-  --status-warn-fg: #8a5a00;
-  --status-warn-border: #f1d79a;
-  --status-danger-bg: #fbe9e6;
-  --status-danger-fg: #a12a1c;
-  --status-danger-border: #f1bdb5;
-  --status-muted-bg: #f1f3f2;
-  --status-muted-fg: #526058;
-  --status-muted-border: #dfe4e1;
+  --status-ok-bg: #c9f7e0;
+  --status-ok-fg: #006b45;
+  --status-ok-border: #2fc98a;
+  --status-warn-bg: #ffefb8;
+  --status-warn-fg: #9a4d00;
+  --status-warn-border: #f5a300;
+  --status-danger-bg: #ffdcdc;
+  --status-danger-fg: #bb1111;
+  --status-danger-border: #f76b6b;
+  --status-muted-bg: #e4e8ef;
+  --status-muted-fg: #374151;
+  --status-muted-border: #bcc5d3;
   /* Màu phân loại (loại đơn…), tránh trùng màu trạng thái xanh lá, vàng, đỏ. */
-  --tag-blue-bg: #e5f0fd;
-  --tag-blue-fg: #1d4f91;
-  --tag-blue-border: #bcd5f5;
-  --tag-violet-bg: #efeafd;
-  --tag-violet-fg: #5433a8;
-  --tag-violet-border: #d5c9f5;
-  --tag-pink-bg: #fce8f3;
-  --tag-pink-fg: #96215f;
-  --tag-pink-border: #f3c2dc;
+  --tag-blue-bg: #d8e8ff;
+  --tag-blue-fg: #1247c4;
+  --tag-blue-border: #5a9bff;
+  --tag-violet-bg: #eae2ff;
+  --tag-violet-fg: #5b21c9;
+  --tag-violet-border: #a580ff;
+  --tag-pink-bg: #ffdcee;
+  --tag-pink-fg: #b0105c;
+  --tag-pink-border: #f765ad;
 }
 .dark {
   --status-ok-bg: #12382a;
   --status-ok-fg: #7fe0b6;
-  --status-ok-border: #1d5a43;
+  --status-ok-border: #2f8564;
   --status-warn-bg: #3a2c0b;
   --status-warn-fg: #f3c969;
-  --status-warn-border: #5c4513;
+  --status-warn-border: #8a681d;
   --status-danger-bg: #40191a;
   --status-danger-fg: #ff9d92;
-  --status-danger-border: #6b2a2a;
-  --status-muted-bg: #1d2a23;
-  --status-muted-fg: #9db4a7;
-  --status-muted-border: #2c3e34;
+  --status-danger-border: #9c4040;
+  --status-muted-bg: #233229;
+  --status-muted-fg: #d4e5db;
+  --status-muted-border: #5b7a69;
   --tag-blue-bg: #132a47;
   --tag-blue-fg: #9cc5ff;
   --tag-blue-border: #244a7a;
@@ -777,13 +777,24 @@ p {
 
 /*
  * Thanh nút trên điện thoại:
- * - một thao tác chính (data-fab, hoặc data-actions chỉ có một nút) nằm trên thanh tiêu đề, cạnh ảnh đại diện;
+ * - một thao tác chính (data-fab, hoặc data-actions chỉ có một nút) nằm trên thanh tiêu đề, cạnh chuông và ảnh đại diện;
  *   riêng nút thêm mới (data-fab, data-add) là vòng tròn + nổi ở góc dưới phải;
  * - nhiều việc "thêm" (AddMenu) gom vào một nút +, bấm mới hiện menu; thao tác khác chia đều một hàng;
  * - bộ lọc (data-filters) nằm một hàng chip vuốt ngang, ô tìm kiếm ở hàng riêng;
  * - mọi hàng chuyển mục (tab, chip trạng thái, data-tabrow) cùng kiểu chữ gạch chân.
  */
 @media (max-width: 767px) {
+  /* Trang có nút trên thanh tiêu đề thì tên trang nhường chỗ cho nút. */
+  body:has(
+      main
+        :is(
+          [data-actions] > :is(button, a):only-child,
+          [data-actions] > div:only-child > :is(button, a):only-child
+        ):not([data-add], [data-fab])
+    )
+    [data-topbar-title] {
+    max-width: 7rem;
+  }
   main
     :is(
       [data-fab],
@@ -792,7 +803,7 @@ p {
     ) {
     position: fixed;
     top: calc(0.5rem + var(--tg-safe-top, 0px));
-    right: 3.75rem;
+    right: 6.5rem; /* chừa ảnh đại diện và chuông thông báo */
     z-index: 31;
     width: auto;
     height: 2.5rem;
@@ -1303,10 +1314,6 @@ p {
     margin-left: auto;
     padding: 0;
   }
-}
-
-html[data-telegram-share='off'] [data-row-share] {
-  display: none !important;
 }
 
 html[data-row-history='off'] [data-row-history] {

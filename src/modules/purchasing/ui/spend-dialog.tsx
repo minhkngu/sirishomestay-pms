@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
+import { approvalSent } from '@/components/approval-sent'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
@@ -87,6 +88,7 @@ export function SpendDialog({
             ...input,
             ...(advancing ? { advancedByUserId: who.userId, advancedByEmployeeId: who.employeeId } : {}),
           })
+      if (approvalSent(r)) return onOpenChange(false)
       if (!r.ok) return void setError(r.error)
       toast.success(edit ? 'Đã sửa khoản chi' : advancing ? 'Đã ghi khoản ứng' : 'Đã chi')
       onOpenChange(false)

@@ -1,21 +1,19 @@
 import { z } from 'zod'
-import { PERMISSIONS } from '@/domain/access'
+import { userTableChanges } from '../table-permissions/schemas'
 
 const accessFields = {
   fullName: z.string().trim().min(1, 'Nhập họ tên'),
   facilityIds: z.array(z.string().uuid()),
-  permissions: z.array(z.enum(PERMISSIONS)),
   isAdmin: z.boolean().default(false),
-  /** Vai trò đang gắn (vai trò sống: sửa vai trò là đổi quyền của người mang). `permissions` chỉ là quyền cấp riêng. */
+  /** Vai trò đang gắn (vai trò sống: sửa vai trò là đổi quyền của người mang). */
   roleIds: z.array(z.string().uuid()).default([]),
   /** Phạm vi tất cả cơ sở, gồm cả cơ sở mở sau này; không dùng danh sách `facilityIds`. */
   allFacilities: z.boolean().default(false),
 }
 
-/** Người không phải admin phải có ít nhất một quyền riêng hoặc một vai trò. */
-const needsPermission = (v: { isAdmin: boolean; permissions: unknown[]; roleIds: unknown[] }) =>
-  v.isAdmin || v.permissions.length > 0 || v.roleIds.length > 0
-const needsPermissionMessage = { message: 'Chọn ít nhất một quyền hoặc một vai trò', path: ['permissions'] }
+/** Người không phải admin phải có ít nhất một vai trò. */
+const needsRole = (v: { isAdmin: boolean; roleIds: unknown[] }) => v.isAdmin || v.roleIds.length > 0
+const needsRoleMessage = { message: 'Chọn ít nhất một vai trò', path: ['roleIds'] }
 
 const passwordField = z.string().min(8, 'Mật khẩu tối thiểu 8 ký tự')
 
@@ -29,7 +27,7 @@ export const userInput = z
     password: passwordField,
     ...accessFields,
   })
-  .refine(needsPermission, needsPermissionMessage)
+  .refine(needsRole, needsRoleMessage)
 
 /** Hồ sơ người dùng mới (không có mật khẩu: mật khẩu chỉ đi vào tài khoản đăng nhập, không vào hồ sơ hay nhật ký). */
 export const userProfileInput = z
@@ -37,12 +35,12 @@ export const userProfileInput = z
     email: z.string().trim().toLowerCase().email('Email không hợp lệ'),
     ...accessFields,
   })
-  .refine(needsPermission, needsPermissionMessage)
+  .refine(needsRole, needsRoleMessage)
 
 /** Dữ liệu lưu quyền truy cập của người dùng đã có. */
 export const userAccessInput = z
-  .object({ ...accessFields, isActive: z.boolean() })
-  .refine(needsPermission, needsPermissionMessage)
+  .object({ ...accessFields, isActive: z.boolean(), tableRules: userTableChanges.optional() })
+  .refine(needsRole, needsRoleMessage)
 
 export const userUpdateInput = userAccessInput
 

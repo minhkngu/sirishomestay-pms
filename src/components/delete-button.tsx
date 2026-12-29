@@ -1,6 +1,5 @@
 'use client'
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { DetailDeleteButton, RowDeleteButton } from '@/components/row-actions'
@@ -25,7 +24,6 @@ export function DeleteButton({
 }) {
   const [confirming, setConfirming] = useState(false)
   const [pending, start] = useTransition()
-  const router = useRouter()
   const run = () =>
     start(async () => {
       const result = await action()
@@ -35,8 +33,8 @@ export function DeleteButton({
       }
       const message = (result.data as { message?: string } | undefined)?.message
       toast.success(message ?? 'Đã xoá')
-      if (onDeleted) onDeleted()
-      else router.refresh()
+      // Action đã revalidate nên trang tự cập nhật.
+      onDeleted?.()
     })
   return (
     <>

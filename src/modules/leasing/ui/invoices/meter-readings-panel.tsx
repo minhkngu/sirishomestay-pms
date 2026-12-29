@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { FormDialog } from '@/components/form-dialog'
@@ -218,7 +217,6 @@ export function MeterReadingsPanel({
     ...entries,
     ...(editable ? [{ value: NEW_READING, label: '＋ Chốt chỉ số' }] : []),
   ]
-  const router = useRouter()
   const [saving, startSaving] = useTransition()
   const [initialEdit, setInitialEdit] = useState<{ id: string; readOn: string; text: string } | null>(null)
   const row = panel.rows.find((r) => r.period === period)
@@ -270,7 +268,7 @@ export function MeterReadingsPanel({
   // Hợp đồng mới bắt đầu, chưa có tháng nào để chốt: chỉ hiện chỉ số ban đầu ghi ở hợp đồng làm số đầu và số cuối kỳ
   if (panel.rows.length === 0) {
     const snap = snapshot ?? (panel.initial ? { opening: panel.initial.value, closing: panel.initial.value } : null)
-    if (!snap) return <span className="text-muted-foreground/60">—</span>
+    if (!snap) return <span className="text-muted-foreground">—</span>
     return (
       <FirstInvoiceReadings
         snap={snap}
@@ -323,7 +321,7 @@ export function MeterReadingsPanel({
             <p className="mt-1.5 tabular-nums">
               Số đầu kỳ <span className="font-medium text-foreground">{v}</span> · Số cuối kỳ{' '}
               <span className="font-medium text-foreground">{v}</span>{' '}
-              <span className="text-muted-foreground/80">
+              <span className="text-muted-foreground">
                 (chỉ số ban đầu {formatDateVN(panel.initial.readOn)}, chưa phát sinh)
               </span>
             </p>
@@ -382,7 +380,6 @@ export function MeterReadingsPanel({
                     }
                     toast.success('Đã lưu chỉ số ban đầu')
                     setInitialEdit(null)
-                    router.refresh()
                   })
                 }
               >

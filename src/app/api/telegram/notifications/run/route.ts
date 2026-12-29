@@ -12,7 +12,12 @@ import {
   type TelegramNotificationEventType,
 } from '@/lib/telegram/notifications'
 import { buildScheduledTelegramDigest } from '@/modules/dashboard'
-import { getAccessContext, listNotificationRules, markScheduledRuleResult, sendToRuleTargets } from '@/modules/platform'
+import {
+  dispatchRuleNotification,
+  getAccessContext,
+  listNotificationRules,
+  markScheduledRuleResult,
+} from '@/modules/platform'
 
 const bodySchema = z.object({ ruleId: z.string().uuid() })
 
@@ -67,20 +72,23 @@ export async function POST(req: Request) {
         )?.text ?? 'Không có dữ liệu hôm nay.')
       : renderSamplePreview(rule.eventType as TelegramNotificationEventType, rule.messageTemplate)
 
-  const res = await sendToRuleTargets(
-    db,
-    {
+  const res = await dispatchRuleNotification(db, {
+    rule,
+    target: {
       chatId: rule.groupChatId,
       threadId: rule.groupThreadId,
       allowForward: rule.groupAllowForward,
       userIds: rule.userIds ?? [],
     },
-    { text },
-  )
-  if (res.attempted === 0) {
-    return NextResponse.json({ error: 'Quy tắc chưa có nơi nhận dùng được' }, { status: 400 })
+    text,
+    actorId: ctx.userId,
+    // "Gửi thử" của sự kiện tức thời chỉ là tin mẫu, không đưa lên chuông web.
+    ...(customText || isScheduledEventType(rule.eventType) ? {} : { web: false as const }),
+  })
+  if (!res.web && res.attempted === 0) {
+    return NextResponse.json({ error: res.errors[0] ?? 'Quy tắc chưa có nơi nhận dùng được' }, { status: 400 })
   }
-  const ok = res.sent > 0
+  const ok = res.attempted > 0 ? res.sent > 0 : res.web
   await markScheduledRuleResult(db, rule.id, ok, ok ? undefined : res.errors[0])
   if (!ok) {
     return NextResponse.json({ error: res.errors[0] ?? 'Gửi thất bại' }, { status: 502 })

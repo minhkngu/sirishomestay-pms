@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -55,7 +54,6 @@ export function RoomQuickActions({
   manage: RoomManage
   presentation?: 'menu' | 'row'
 }) {
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [pending, start] = useTransition()
   const [err, setErr] = useState<string | null>(null)
@@ -84,7 +82,6 @@ export function RoomQuickActions({
         toast.error(r.error ?? 'Không thực hiện được')
         return
       }
-      router.refresh()
     })
 
   return (
@@ -192,7 +189,6 @@ export function RoomQuickActions({
                     return
                   }
                   setOpen(false)
-                  router.refresh()
                 })
               }
             >

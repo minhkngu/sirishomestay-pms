@@ -5,14 +5,13 @@ import { buildTelegramDeepLink } from './inline'
 
 export type TelegramNotificationEventType =
   | 'invoice_payment'
-  | 'cashbook_expense'
   | 'finance_cash'
   | 'short_term_cash'
   | 'short_term_cash_report'
   | 'payroll_disbursed'
   | 'schedule_published'
-  | 'salary_advance_paid'
-  | 'payment_request'
+  | 'payment_approved'
+  | 'payment_paid'
   | 'attendance_request'
   | 'salary_advance_request'
   | 'leave_created'
@@ -25,14 +24,13 @@ export type TelegramNotificationEventType =
 
 export type TelegramRealtimeEventType =
   | 'invoice_payment'
-  | 'cashbook_expense'
   | 'finance_cash'
   | 'short_term_cash'
   | 'short_term_cash_report'
   | 'payroll_disbursed'
   | 'schedule_published'
-  | 'salary_advance_paid'
-  | 'payment_request'
+  | 'payment_approved'
+  | 'payment_paid'
   | 'attendance_request'
   | 'salary_advance_request'
   | 'leave_created'
@@ -58,13 +56,16 @@ export type TelegramEventMeta = {
   variables: TelegramTemplateVar[]
 }
 
-const PAYMENT_REQUEST_TEMPLATE =
-  '💳 <b>{{tieu_de_tin}}</b>\n📌 {{ma}} · <b>{{noi_dung}}</b>\n🏷 {{loai}} · {{co_so}}\n\n{{cac_khoan}}\n\n💰 Tổng: <b>{{so_tien}}</b>\n👥 Người nhận: {{nguoi_nhan}}\n👤 Người gửi: {{nguoi_gui}}\n📝 {{ghi_chu}}'
+/** Đề nghị chi và ứng lương dùng chung hai tin tiền nên hai nơi gửi cùng một bộ biến. */
+const MONEY_TEMPLATE_HEAD =
+  '<b>{{tieu_de_tin}}</b>\n📌 {{ma}} · <b>{{noi_dung}}</b>\n🏷 {{loai}} · {{co_so}}\n\n{{cac_khoan}}\n\n💰 Tổng: <b>{{so_tien}}</b>'
+const PAYMENT_APPROVED_TEMPLATE = `✅ ${MONEY_TEMPLATE_HEAD}\n👥 Người nhận: {{nguoi_nhan}}\n👤 Người gửi: {{nguoi_gui}}\n🖊 Người duyệt: {{nguoi_duyet}}\n📝 {{ghi_chu}}`
+const PAYMENT_PAID_TEMPLATE = `💸 ${MONEY_TEMPLATE_HEAD} · {{hinh_thuc}}\n👥 Người nhận: {{nguoi_nhan}}\n👤 Người gửi: {{nguoi_gui}}\n🧑‍💼 Người chi: {{nguoi_chi}}\n📝 {{ghi_chu}}`
 
-const PAYMENT_REQUEST_VARS: TelegramTemplateVar[] = [
-  { key: 'tieu_de_tin', label: 'Dòng đầu theo từng lúc', sample: 'CHỜ DUYỆT CHI' },
-  { key: 'ma', label: 'Mã phiếu', sample: 'YC-0001' },
-  { key: 'noi_dung', label: 'Nội dung', sample: 'Sửa chữa: Rò nước điều hoà' },
+const moneyVars = (heading: string): TelegramTemplateVar[] => [
+  { key: 'tieu_de_tin', label: 'Dòng đầu', sample: heading },
+  { key: 'ma', label: 'Mã phiếu (ứng lương ghi “Ứng lương”)', sample: 'YC-0001' },
+  { key: 'noi_dung', label: 'Nội dung (ứng lương ghi tên nhân viên)', sample: 'Sửa chữa: Rò nước điều hoà' },
   { key: 'loai', label: 'Loại khoản', sample: 'Sửa chữa, Mua hàng' },
   {
     key: 'cac_khoan',
@@ -98,23 +99,6 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
       { key: 'trang_thai_no', label: 'Trạng thái công nợ', sample: '✅ Đã thu đủ hoá đơn' },
       { key: 'nguoi_ghi', label: 'Người ghi nhận', sample: 'Kế toán Lan' },
       { key: 'ghi_chu', label: 'Ghi chú', sample: 'Thu tiền tháng 12' },
-    ],
-  },
-  {
-    code: 'cashbook_expense',
-    label: 'Phiếu chi dài hạn',
-    description: 'Không còn gửi: khoản chi nay lập qua Đề nghị chi (tin "Đã chi" của phiếu)',
-    mode: 'realtime',
-    category: 'finance',
-    defaultTemplate:
-      '💸 <b>PHIẾU CHI DÀI HẠN</b>\n🏢 Cơ sở: {{co_so}}\n🏷 Hạng mục: <b>{{hang_muc}}</b>\n💵 Số tiền: <b>{{so_tien}}</b>\n📅 Ngày chi: {{ngay_chi}}\n🧑‍💼 Người ghi: {{nguoi_ghi}}\n📝 {{ghi_chu}}',
-    variables: [
-      { key: 'co_so', label: 'Cơ sở', sample: 'Thảo Điền' },
-      { key: 'hang_muc', label: 'Hạng mục chi', sample: 'Sửa chữa điện nước' },
-      { key: 'so_tien', label: 'Số tiền chi', sample: '450.000 ₫' },
-      { key: 'ngay_chi', label: 'Ngày chi', sample: '07/12/2026' },
-      { key: 'nguoi_ghi', label: 'Người ghi', sample: 'Kế toán Lan' },
-      { key: 'ghi_chu', label: 'Ghi chú', sample: 'Thay van nước P.302' },
     ],
   },
   {
@@ -173,19 +157,35 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
     ],
   },
   {
-    code: 'payment_request',
-    label: 'Yêu cầu thanh toán',
+    code: 'payment_approved',
+    label: 'Đã duyệt · Chờ chi',
     description:
-      'Đợt thanh toán sửa chữa, mua hàng, hoàn ứng. Người nhận và mẫu tin từng lúc chỉnh ở Cài đặt, Telegram & Duyệt, Duyệt đề nghị chi',
+      'Đề nghị chi và ứng lương vừa duyệt xong, hoặc vào thẳng Chờ chi vì không cần duyệt. Tin chờ duyệt cài ở bước duyệt, trang Quy trình duyệt',
     mode: 'realtime',
     category: 'finance',
-    defaultTemplate: PAYMENT_REQUEST_TEMPLATE,
-    variables: PAYMENT_REQUEST_VARS,
+    defaultTemplate: PAYMENT_APPROVED_TEMPLATE,
+    variables: [
+      ...moneyVars('ĐÃ DUYỆT · CHỜ CHI'),
+      { key: 'nguoi_duyet', label: 'Người duyệt', sample: 'Quản lý Lan' },
+    ],
+  },
+  {
+    code: 'payment_paid',
+    label: 'Đã chi tiền',
+    description: 'Đề nghị chi và ứng lương vừa được xác nhận đã chi, kèm ảnh biên nhận',
+    mode: 'realtime',
+    category: 'finance',
+    defaultTemplate: PAYMENT_PAID_TEMPLATE,
+    variables: [
+      ...moneyVars('ĐÃ CHI'),
+      { key: 'hinh_thuc', label: 'Hình thức chi', sample: 'Chuyển khoản' },
+      { key: 'nguoi_chi', label: 'Người chi', sample: 'Kế toán Lan' },
+    ],
   },
   {
     code: 'attendance_request',
     label: 'Yêu cầu sửa chấm công',
-    description: 'Nhân viên xin sửa hoặc bổ sung chấm công, kèm ảnh và nút Duyệt, Từ chối',
+    description: 'Nhóm dự phòng khi bước duyệt ở Quy trình duyệt không chọn nhóm riêng',
     mode: 'realtime',
     category: 'general',
     defaultTemplate:
@@ -202,7 +202,7 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
   {
     code: 'salary_advance_request',
     label: 'Yêu cầu ứng lương',
-    description: 'Nhân viên gửi yêu cầu ứng lương, kèm nút Duyệt, Từ chối cho người duyệt',
+    description: 'Nhóm dự phòng khi bước duyệt ở Quy trình duyệt không chọn nhóm riêng',
     mode: 'realtime',
     category: 'finance',
     defaultTemplate:
@@ -274,30 +274,6 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
       },
       { key: 'nguoi_bao', label: 'Người báo', sample: 'Admin' },
       { key: 'ghi_chu', label: 'Ghi chú', sample: 'Đã chuyển khoản lương đợt 1' },
-    ],
-  },
-  {
-    code: 'salary_advance_paid',
-    label: 'Nút Đã chi ứng lương (trang Ứng lương và Duyệt)',
-    description: 'Nút Đã chi từng khoản ở trang Ứng lương và trang Duyệt báo khoản đã chi vào nhóm đã chọn ở đây',
-    mode: 'manual',
-    category: 'finance',
-    defaultTemplate:
-      '💸 <b>{{tieu_de}}</b>\n🧾 Số khoản: <b>{{so_khoan}}</b>\n💰 {{nhan_tong}}: <b>{{tong_chi}}</b>\n\n<b>📋 Chi tiết:</b>\n{{chi_tiet}}\n🧑‍💼 Người báo: {{nguoi_bao}}\n📝 {{ghi_chu}}',
-    variables: [
-      { key: 'tieu_de', label: 'Tiêu đề tin', sample: 'ỨNG LƯƠNG THÁNG 12/2026 · CẦN CHI' },
-      { key: 'thang', label: 'Tháng', sample: '12/2026' },
-      { key: 'nhan_tong', label: 'Nhãn tổng tiền', sample: 'Tổng cần chi' },
-      { key: 'so_khoan', label: 'Số khoản ứng', sample: '2' },
-      { key: 'tong_chi', label: 'Tổng tiền các khoản ứng', sample: '5.000.000 ₫' },
-      {
-        key: 'chi_tiet',
-        label: 'Danh sách khoản ứng',
-        sample:
-          '• 05/12/2026 · Trần Thị Mai: 3.000.000 ₫ (Tiền mặt)\n• 08/12/2026 · Lê Thị Hoa: 2.000.000 ₫ (Chuyển khoản)',
-      },
-      { key: 'nguoi_bao', label: 'Người báo', sample: 'Admin' },
-      { key: 'ghi_chu', label: 'Ghi chú', sample: 'Đã chi ứng đợt 1' },
     ],
   },
   {
@@ -397,8 +373,7 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
   {
     code: 'custom_button',
     label: 'Nút gửi tay do bạn tạo',
-    description:
-      'Nút tạo ở Cài đặt, Telegram & Duyệt, Nhóm nhận tin: soạn sẵn nội dung và nơi nhận, khi cần thì bấm Gửi',
+    description: 'Nút tạo ở Quy trình & Telegram: soạn sẵn nội dung và nơi nhận, khi cần thì bấm Gửi',
     mode: 'manual',
     category: 'general',
     defaultTemplate: '📢 <b>THÔNG BÁO</b> ({{ngay}})\n\nNhập nội dung thông báo...',
@@ -419,13 +394,10 @@ export function isCustomMessageEvent(eventType: string): boolean {
 }
 
 /**
- * Loại tin có trang cấu hình riêng (nhóm nhận, người nhận, mẫu tin) ở Cài đặt, Telegram & Duyệt:
+ * Loại tin có mục cấu hình riêng (nhóm nhận, mẫu tin) ở trang Telegram:
  * không hiện ở danh sách quy tắc chung để khỏi có hai nơi chỉnh cùng một loại tin.
  */
-export const TELEGRAM_EVENTS_WITH_OWN_SETTINGS: readonly TelegramNotificationEventType[] = [
-  'payment_request',
-  'attendance_request',
-]
+export const TELEGRAM_EVENTS_WITH_OWN_SETTINGS: readonly TelegramNotificationEventType[] = ['attendance_request']
 
 export const TELEGRAM_EVENT_META = Object.fromEntries(TELEGRAM_NOTIFICATION_EVENTS.map((e) => [e.code, e])) as Record<
   TelegramNotificationEventType,
@@ -957,53 +929,6 @@ export function formatSchedulePublishedMessage(input: {
       danh_sach: lines.join('\n') || '—',
       nguoi_bao: input.actorName || '—',
       ghi_chu: note,
-    },
-    replyMarkup: url ? { inline_keyboard: [[{ text: 'Mở Siris', url }]] } : undefined,
-  }
-}
-
-export function formatSalaryAdvancePaidMessage(input: {
-  /** request: báo nhân sự biết để chi; paid: báo đã chi xong. */
-  kind: 'request' | 'paid'
-  month: string
-  items: Array<{ date: string; fullName: string; amount: number; methodLabel: string }>
-  note?: string | null
-  actorName?: string | null
-  botUsername?: string | null
-}): { text: string; variables: Record<string, string>; replyMarkup?: unknown } {
-  const [y, m] = input.month.split('-')
-  const monthLabel = y && m ? `${m}/${y}` : input.month
-  const total = input.items.reduce((sum, item) => sum + item.amount, 0)
-  const maxItems = 60
-  const detail = input.items
-    .slice(0, maxItems)
-    .map((item) => `• ${formatDateVN(item.date)} · ${item.fullName}: ${formatVND(item.amount)} (${item.methodLabel})`)
-  if (input.items.length > maxItems) detail.push(`… và ${input.items.length - maxItems} khoản khác`)
-  const title =
-    input.kind === 'request' ? `ỨNG LƯƠNG THÁNG ${monthLabel} · CẦN CHI` : `ĐÃ CHI ỨNG LƯƠNG THÁNG ${monthLabel}`
-  const totalLabel = input.kind === 'request' ? 'Tổng cần chi' : 'Tổng đã chi'
-  const lines: string[] = [
-    `💸 <b>${escapeHtml(title)}</b>`,
-    `🧾 Số khoản: <b>${input.items.length}</b>`,
-    `💰 ${totalLabel}: <b>${escapeHtml(formatVND(total))}</b>`,
-    '',
-    '<b>📋 Chi tiết:</b>',
-    ...detail.map((line) => escapeHtml(line)),
-  ]
-  if (input.actorName) lines.push(`🧑‍💼 Người báo: ${escapeHtml(input.actorName)}`)
-  if (input.note?.trim()) lines.push(`📝 ${escapeHtml(truncate(input.note, 200))}`)
-  const url = buildTelegramDeepLink(input.botUsername?.trim() || null, 'home')
-  return {
-    text: lines.join('\n'),
-    variables: {
-      tieu_de: title,
-      thang: monthLabel,
-      nhan_tong: totalLabel,
-      so_khoan: String(input.items.length),
-      tong_chi: formatVND(total),
-      chi_tiet: detail.join('\n') || '—',
-      nguoi_bao: input.actorName || '—',
-      ghi_chu: input.note?.trim() ? truncate(input.note, 200) : '',
     },
     replyMarkup: url ? { inline_keyboard: [[{ text: 'Mở Siris', url }]] } : undefined,
   }

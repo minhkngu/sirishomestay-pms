@@ -8,7 +8,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { MonthField } from '@/components/month-field'
 import { FacilityFilter } from '@/components/list/facility-filter'
 import { RoomFilter, roomIdLookup } from '@/components/list/room-filter'
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { useTableFilter } from '@/components/list/table-filter'
 import { RoomPlate } from '@/components/room-plate'
 import { Pager } from '@/components/list/pager'
@@ -136,7 +136,6 @@ export function CashbookList({
       return
     }
     toast.success('Đã xoá khoản cọc')
-    router.refresh()
   }
 
   const actions = (r: FacilityLedgerRow) =>
@@ -181,7 +180,7 @@ export function CashbookList({
         <PageHeader
           addMenu
           title="Giao dịch khách dài hạn"
-          action={
+          actions={
             canEdit && (
               <>
                 <Button type="button" variant="outline" onClick={() => setDialog('deposit')}>

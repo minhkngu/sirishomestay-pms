@@ -1,6 +1,8 @@
+import { isWorkflowBlocked, type WorkflowState } from '@/core/workflow-rules'
 import { can, canView, seesAllFacilities, type AccessContext, type Permission } from '@/domain/access'
 import { formatDateVN } from '@/domain/dates'
 import { apportion, formatVND } from '@/domain/money'
+import { PAYMENT_METHOD_LABELS } from '@/domain/payment-labels'
 
 export const LINE_GROUPS = ['repair', 'purchase', 'reimbursement', 'refund', 'other'] as const
 export type LineGroup = (typeof LINE_GROUPS)[number]
@@ -251,19 +253,35 @@ export const samePayee = (a: string, b: string) => payeeKey(a) === payeeKey(b)
 export const bankText = (payee: Payee) =>
   [payee.bankName, payee.bankAccount, payee.bankAccountName].filter(Boolean).join(' · ')
 
-export const REQUEST_STATUSES = ['pending', 'returned', 'approved', 'paid'] as const
+/** Chỉ hai trạng thái của tiền. Chờ duyệt, bị từ chối thuộc quy trình duyệt, không lưu ở phiếu. */
+export const REQUEST_STATUSES = ['open', 'paid'] as const
 export type RequestStatus = (typeof REQUEST_STATUSES)[number]
 export const REQUEST_STATUS_LABELS: Record<RequestStatus, string> = {
-  pending: 'Chờ duyệt',
-  returned: 'Từ chối',
-  approved: 'Chờ chi',
+  open: 'Chờ chi',
   paid: 'Đã chi',
 }
 
+export const PAID_METHOD_LABELS = {
+  transfer: PAYMENT_METHOD_LABELS.transfer,
+  cash: PAYMENT_METHOD_LABELS.cash,
+  mixed: 'Hỗn hợp',
+}
+
+/** Phiếu đã chi bằng gì, suy từ phần đã trừ Quỹ kế toán nên đúng cả khi đổi phương thức sau khi chi. */
+export const paidMethodOf = (cash: number, amount: number): keyof typeof PAID_METHOD_LABELS =>
+  cash <= 0 ? 'transfer' : cash < amount ? 'mixed' : 'cash'
+
+/**
+ * Còn chờ duyệt hoặc bị từ chối: phiếu nằm ở trang Duyệt (xem, sửa, gửi lại, rút), chưa hiện ở Đề nghị chi.
+ */
+export const isAwaitingApproval = (r: { status: RequestStatus; workflowState: WorkflowState }) =>
+  r.status === 'open' && isWorkflowBlocked(r.workflowState)
+
 export const REQUEST_EVENT_LABELS: Record<string, string> = {
-  created: 'Gửi duyệt',
-  updated: 'Sửa và gửi lại',
+  created: 'Lập phiếu',
+  updated: 'Sửa phiếu',
   adjusted: 'Điều chỉnh giá',
+  // Chỉ còn ở lịch sử cũ.
   resent: 'Gửi duyệt lại',
   approved: 'Duyệt',
   returned: 'Từ chối, yêu cầu xem lại',
@@ -290,7 +308,7 @@ export const PAY_METHODS = [
 ]
 
 /** Phải có quyền ở mọi cơ sở có trong đợt. */
-const inFacility = (ctx: AccessContext, r: RequestRule) => {
+export const canReachRequest = (ctx: AccessContext, r: RequestRule) => {
   if (ctx.isAdmin) return true
   const ids = facilityIdsOf(r.data)
   // Phiếu chỉ tổng không khoản nào có cơ sở là phiếu chung; phiếu cũ không đổi.
@@ -301,16 +319,15 @@ const inFacility = (ctx: AccessContext, r: RequestRule) => {
 export const INTERNAL_TAG = 'Nội bộ'
 
 /**
- * Phiếu nội bộ chỉ quản trị viên, người có quyền Tài chính nội bộ, Duyệt chi hoặc Chi tiền (hai quyền sau mặc định
- * kèm Tài chính nội bộ) xem được, kể cả người lập đã bị thu quyền.
+ * Phiếu nội bộ chỉ quản trị viên và người có quyền Tài chính nội bộ xem được, kể cả người lập đã bị thu quyền.
+ * Người có Chi tiền không tự có quyền này. Người được phân công duyệt phiếu thì xem riêng phiếu đó.
  */
-export const canHandleInternal = (ctx: AccessContext) =>
-  ctx.isAdmin || can(ctx, 'finance_internal') || can(ctx, 'payments_approve') || can(ctx, 'payments_pay')
+export const canHandleInternal = (ctx: AccessContext) => ctx.isAdmin || can(ctx, 'payment_requests.internal')
 const internalOk = (ctx: AccessContext, r: RequestRule) => !r.data.internal || canHandleInternal(ctx)
 
 /** Kiểm phạm vi phiếu trước quyền; ngoài phạm vi thì ghi cho Soi quyền vì `can()` không được gọi tới. */
 function reaches(ctx: AccessContext, r: RequestRule, permission: Permission, kind: 'view' | 'do'): boolean {
-  if (!inFacility(ctx, r)) {
+  if (!canReachRequest(ctx, r)) {
     const facilityId = facilityIdsOf(r.data).find((id) => !ctx.facilityIds.has(id)) ?? null
     ctx.trace?.({ permission, kind, facilityId, allowed: false, reason: 'out_of_scope', sources: [] })
     return false
@@ -318,69 +335,39 @@ function reaches(ctx: AccessContext, r: RequestRule, permission: Permission, kin
   return internalOk(ctx, r)
 }
 
-/** Chỉ người duyệt chỉnh giá, lúc phiếu còn chờ duyệt; duyệt xong thì muốn đổi phải làm lại từ đầu. */
-export const canAdjustPrice = (ctx: AccessContext, r: RequestRule) => canApprove(ctx, r)
-const isOpenForEdit = (r: RequestRule) => r.status === 'pending' || r.status === 'returned'
-
-export function canSeeRequest(ctx: AccessContext, r: RequestRule): boolean {
-  if (ctx.isAdmin) return true
-  const mine = r.createdBy === ctx.userId
-  if (r.data.internal) return canHandleInternal(ctx) && (mine || reaches(ctx, r, 'finance_internal', 'view'))
-  if (mine) return true
-  if (!reaches(ctx, r, 'payments', 'view')) return false
-  return canView(ctx, 'payments') || can(ctx, 'payments_approve') || can(ctx, 'payments_pay')
-}
-
 /**
- * Phiếu chờ duyệt được vào thẳng Chờ chi, không qua bước duyệt: quản trị viên với mọi phiếu,
- * người có quyền Lập phiếu không cần duyệt với phiếu mình lập.
+ * `isApprover`: người xem đứng tên duyệt phiếu này trên quy trình (server đọc từ `record_approvals`), được mở phiếu
+ * để quyết dù không có quyền ở Đề nghị chi.
  */
-export function canSkipApproval(ctx: AccessContext, r: RequestRule): boolean {
-  if (r.status !== 'pending') return false
-  if (ctx.isAdmin) return true
-  return r.createdBy === ctx.userId && canSeeRequest(ctx, r) && can(ctx, 'payments_direct')
+export function canSeeRequest(ctx: AccessContext, r: RequestRule, isApprover = false): boolean {
+  if (ctx.isAdmin || (isApprover && canReachRequest(ctx, r))) return true
+  const mine = r.createdBy === ctx.userId
+  if (r.data.internal) return canHandleInternal(ctx) && (mine || reaches(ctx, r, 'payment_requests.internal', 'view'))
+  if (mine) return true
+  if (!reaches(ctx, r, 'payment_requests', 'view')) return false
+  return canView(ctx, 'payment_requests') || can(ctx, 'payment_requests.pay')
 }
 
-/** Không ai tự duyệt phiếu mình lập, trừ quản trị viên. */
-export function canApprove(ctx: AccessContext, r: RequestRule): boolean {
-  return (
-    r.status === 'pending' &&
-    reaches(ctx, r, 'payments_approve', 'do') &&
-    can(ctx, 'payments_approve') &&
-    (ctx.isAdmin || r.createdBy !== ctx.userId)
-  )
-}
-
+/** Chỉ xét quyền và trạng thái tiền; quy trình duyệt còn chặn thêm thì server kiểm (`isWorkflowBlocked`). */
 export function canPay(ctx: AccessContext, r: RequestRule): boolean {
-  return r.status === 'approved' && reaches(ctx, r, 'payments_pay', 'do') && can(ctx, 'payments_pay')
+  return r.status === 'open' && reaches(ctx, r, 'payment_requests.pay', 'do') && can(ctx, 'payment_requests.pay')
 }
 
 /** Người có quyền Chi tiền (ở cơ sở của phiếu) được sửa phương thức/chứng từ hoặc hoàn phiếu đã chi ở Quỹ kế toán. */
 export function canManagePaidPayout(ctx: AccessContext, r: RequestRule): boolean {
-  return r.status === 'paid' && inFacility(ctx, r) && internalOk(ctx, r) && can(ctx, 'payments_pay')
+  return r.status === 'paid' && canReachRequest(ctx, r) && internalOk(ctx, r) && can(ctx, 'payment_requests.pay')
 }
 
-/**
- * Người duyệt từ chối khi chờ duyệt. Đã duyệt thì người chi chỉ còn chi tiền;
- * riêng quản trị viên vẫn từ chối được.
- */
-export const canReturn = (ctx: AccessContext, r: RequestRule) =>
-  canApprove(ctx, r) || (ctx.isAdmin && r.status === 'approved')
-
-/**
- * Chờ duyệt hoặc bị từ chối: người lập sửa. Đã duyệt: chỉ người lập có quyền Lập phiếu không cần duyệt sửa được,
- * người khác xoá rồi lập lại. Quản trị viên sửa được mọi phiếu chưa chi.
- */
+/** Phiếu chưa chi: người lập và quản trị viên sửa được; sửa xong quy trình duyệt chạy lại từ bước đầu. */
 export function canEditRequest(ctx: AccessContext, r: RequestRule): boolean {
   if (r.status === 'paid') return false
   if (ctx.isAdmin) return true
-  if (r.createdBy !== ctx.userId || !canSeeRequest(ctx, r)) return false
-  return isOpenForEdit(r) || can(ctx, 'payments_direct')
+  return r.createdBy === ctx.userId && canSeeRequest(ctx, r)
 }
 
 /**
- * Chưa chi: người lập xoá phiếu mình gửi, ở trạng thái nào cũng được. Đã chi: chỉ quản trị viên và người có quyền
- * Tài chính nội bộ (xoá thì hoàn tác được các khoản đã ghi). Xoá là mất cả ở trang Duyệt lẫn Đề nghị chi.
+ * Chưa chi: người lập xoá phiếu mình gửi. Đã chi: chỉ quản trị viên và người có quyền Tài chính nội bộ
+ * (xoá thì hoàn tác được các khoản đã ghi). Xoá là mất cả ở trang Duyệt lẫn Đề nghị chi.
  */
 export function canDeleteRequest(ctx: AccessContext, r: RequestRule): boolean {
   if (ctx.isAdmin) return true
@@ -388,46 +375,17 @@ export function canDeleteRequest(ctx: AccessContext, r: RequestRule): boolean {
   return r.status === 'paid' ? canHandleInternal(ctx) : r.createdBy === ctx.userId
 }
 
-/** Người sửa được phiếu thì nhắc duyệt được. */
-export const canResendRequest = (ctx: AccessContext, r: RequestRule) => r.status === 'pending' && canEditRequest(ctx, r)
-
-/**
- * Lúc sớm nhất được gửi duyệt lại, null là gửi được ngay.
- * `delivered`: tin của lần gửi đầu hoặc lần sửa đã tới Telegram; chưa tới đâu thì không bắt chờ.
- */
-export function resendAvailableAt(
-  events: { action: string; createdAt: Date }[],
-  delivered: boolean,
-  /** Mỗi lần gửi tin duyệt phải cách lần trước chừng này giờ. */
-  hours: number,
-  now = new Date(),
-): Date | null {
-  // Bị từ chối hoặc vừa sửa thì tính lại từ đầu: sửa xong được gửi duyệt lại ngay.
-  const ordered = [...events].sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime())
-  const restart = ordered.map((e) => e.action).findLastIndex((a) => a === 'returned' || a === 'updated')
-  const sends = ordered
-    .slice(restart + 1)
-    .filter((e) => e.action === 'resent' || (delivered && ['created', 'adjusted'].includes(e.action)))
-  if (!sends.length) return null
-  const at = new Date(Math.max(...sends.map((e) => e.createdAt.getTime())) + hours * 3_600_000)
-  return at > now ? at : null
-}
-
-/** Chứng từ: người lập, sửa đính kèm trước khi duyệt; người chi đính kèm từ lúc chờ chi. */
+/** Chứng từ: người lập, sửa đính kèm khi phiếu chưa chi; người chi đính kèm lúc nào cũng được. */
 export function canAttach(ctx: AccessContext, r: RequestRule): boolean {
   if (canEditRequest(ctx, r)) return true
-  return (
-    (r.status === 'approved' || r.status === 'paid') &&
-    inFacility(ctx, r) &&
-    internalOk(ctx, r) &&
-    can(ctx, 'payments_pay')
-  )
+  return canReachRequest(ctx, r) && internalOk(ctx, r) && can(ctx, 'payment_requests.pay')
 }
 
-/** Số tài khoản đầy đủ chỉ cho người lập, người sửa, người duyệt và người chi. */
-export function canSeeBank(ctx: AccessContext, r: RequestRule): boolean {
-  if (ctx.isAdmin || r.createdBy === ctx.userId || canEditRequest(ctx, r)) return true
-  return inFacility(ctx, r) && internalOk(ctx, r) && (can(ctx, 'payments_approve') || can(ctx, 'payments_pay'))
+/** Số tài khoản đầy đủ chỉ cho người lập, người chi và người được phân công duyệt phiếu. */
+export function canSeeBank(ctx: AccessContext, r: RequestRule, isApprover = false): boolean {
+  if (ctx.isAdmin || r.createdBy === ctx.userId) return true
+  if (!canReachRequest(ctx, r)) return false
+  return isApprover || (internalOk(ctx, r) && can(ctx, 'payment_requests.pay'))
 }
 
 /** Che số tài khoản, chừa 4 số cuối. */

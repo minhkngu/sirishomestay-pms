@@ -1,5 +1,6 @@
+import { assertAdd } from '@/domain/table-rules'
 import { apportion } from '@/domain/money'
-import { and, desc, eq, exists, inArray, isNull, ne, or, sql } from 'drizzle-orm'
+import { and, desc, eq, exists, gte, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import {
   assets,
@@ -144,6 +145,18 @@ async function load(db: Pick<DB, 'select'>, ctx: AccessContext, id: string, view
   return row
 }
 
+/** Số sự cố người này xem được, để quyết định có rút gọn danh sách không. */
+export async function countIncidents(db: DB, ctx: AccessContext): Promise<number> {
+  assertCanView(ctx, 'incidents')
+  const scope = facilityScope(ctx)
+  if (scope !== 'all' && scope.length === 0) return 0
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(incidents)
+    .where(and(incidentMemberCondition(ctx.userId), scope === 'all' ? undefined : inArray(incidents.facilityId, scope)))
+  return row.n
+}
+
 export async function listIncidents(
   db: DB,
   ctx: AccessContext,
@@ -153,6 +166,9 @@ export async function listIncidents(
     roomId?: string
     status?: IncidentStatus
     assigneeId?: string
+    ids?: string[]
+    /** Chỉ sự cố tạo từ mốc này hoặc chưa xong. */
+    since?: Date
   } = {},
 ): Promise<Incident[]> {
   assertCanView(ctx, 'incidents', opts.facilityId)
@@ -181,6 +197,8 @@ export async function listIncidents(
       )!,
     )
   if (opts.status) conds.push(eq(incidents.status, opts.status))
+  if (opts.ids) conds.push(inArray(incidents.id, opts.ids))
+  if (opts.since) conds.push(or(gte(incidents.createdAt, opts.since), ne(incidents.status, 'done'))!)
   if (opts.assigneeId)
     conds.push(
       exists(
@@ -572,6 +590,7 @@ export async function createIncident(
   ctx: AccessContext,
   input: unknown,
 ): Promise<Incident & { added: AddedMember[] }> {
+  assertAdd(ctx, 'incidents')
   const data = parse(createSchema, input)
   const members = splitMembers(data.assigneeIds, data.followerIds)
   return db.transaction(async (tx) => {

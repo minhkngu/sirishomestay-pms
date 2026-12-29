@@ -65,7 +65,12 @@ async function resolveTenant(
   let [existing] = cond ? await db.select().from(tenants).where(cond) : []
   const inScope = (t: Tenant) => can(ctx, 'import', facilityKey(t.homeFacilityId))
   if (existing && !inScope(existing))
-    return { conflict: { field: mainField, message: 'Giấy tờ này cần đối chiếu, chưa ghi được dòng này' } }
+    return {
+      conflict: {
+        field: mainField,
+        message: 'Giấy tờ này chưa khớp chắc chắn với một hồ sơ khách, chưa ghi được dòng này',
+      },
+    }
   if (customerCode) {
     if (!UUID.test(customerCode)) return { conflict: { field: 'customerCode', message: 'Mã khách không hợp lệ' } }
     const [byCode] = await db.select().from(tenants).where(eq(tenants.id, customerCode))

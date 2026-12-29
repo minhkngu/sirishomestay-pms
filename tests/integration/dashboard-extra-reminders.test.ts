@@ -25,7 +25,7 @@ describe('nhắc việc từ module đăng ký (mua hàng, lương, chấm công
   let employeeId: string
   beforeEach(async () => {
     db = await createTestDb()
-    ctx = ctxOf(['purchasing', 'hr', 'hr_schedule', 'hr_attendance', 'hr_payroll'])
+    ctx = ctxOf(['purchasing', 'hr_staff', 'hr_timesheet.schedule', 'hr_timesheet.attendance', 'hr_payroll'])
     await db.insert(userProfiles).values({ id: ctx.userId, email: ctx.email, fullName: ctx.fullName })
     employeeId = (await saveEmployee(db, ctx, { fullName: 'An', group: 'customer_service', startDate: '2026-01-01' }))
       .id
@@ -74,7 +74,7 @@ describe('nhắc việc từ module đăng ký (mua hàng, lương, chấm công
 
   it('không có quyền thì không hiện thẻ', async () => {
     await db.insert(purchases).values({ code: 'MH-1', name: 'Quạt', quantity: 2, createdBy: ctx.userId })
-    const none = { ...ctxOf(['tenants']), isAdmin: false }
+    const none = { ...ctxOf(['customers']), isAdmin: false }
     const kinds = (await getDashboard(db, none, TODAY)).reminders.map((r) => r.kind)
     expect(kinds).not.toContain('purchase_waiting')
     expect(kinds).not.toContain('payroll_not_finalized')

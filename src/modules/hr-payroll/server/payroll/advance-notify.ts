@@ -1,74 +1,78 @@
-import { z } from 'zod'
+import { eq } from 'drizzle-orm'
+import { hrEmployees, hrSalaryAdvances } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
-import { ForbiddenError, ValidationError } from '@/domain/errors'
-import { formatSalaryAdvancePaidMessage } from '@/lib/telegram/notifications'
+import { PAYMENT_METHOD_DISPLAY_LABELS } from '@/domain/payment-labels'
+import { buildTelegramDeepLink } from '@/lib/telegram/inline'
+import { renderTelegramTemplate, TELEGRAM_EVENT_META } from '@/lib/telegram/notifications'
 import {
   dispatchTelegramEvent,
+  emitNotification,
   getTelegramBotUsername,
+  getUserTelegramId,
   readTelegramPhotos,
-  TELEGRAM_MAX_PHOTOS,
+  sendTelegramGroupMessage,
+  sendTelegramPhotos,
   telegramPhotoCaption,
-  type TelegramPhoto,
 } from '@/modules/platform'
-import { canPayAdvance } from '../adjustments/service'
+import { advanceAudience, advanceMoneyVariables } from '../adjustments/notify'
 
-const notifyAdvanceSchema = z.object({
-  kind: z.enum(['request', 'paid']),
-  month: z.string().regex(/^\d{4}-\d{2}$/, 'Tháng không hợp lệ'),
-  items: z
-    .array(
-      z.object({
-        /** Khoản ứng, để lấy ảnh biên nhận gửi kèm tin. */
-        id: z.string().uuid().optional(),
-        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-        fullName: z.string().trim().min(1),
-        amount: z.number().finite().positive(),
-        methodLabel: z.string().trim().min(1).max(40),
-      }),
-    )
-    .min(1, 'Không có khoản ứng để báo'),
-  note: z.string().max(1000).optional(),
-})
-
-/** Báo các khoản ứng đã chi (hoặc đang chờ chi) vào nhóm Telegram, kèm ảnh biên nhận. */
-export async function notifyAdvancePaid(db: DB, ctx: AccessContext, rawInput: unknown) {
-  if (!canPayAdvance(ctx)) throw new ForbiddenError('Bạn không có quyền báo khoản ứng')
-  const parsed = notifyAdvanceSchema.safeParse(rawInput)
-  if (!parsed.success) {
-    throw new ValidationError(parsed.error.issues[0].message)
+/**
+ * Tin Đã chi của một khoản ứng: cùng sự kiện với Đề nghị chi, kèm ảnh biên nhận, và nhắn riêng nhân viên nhận ứng.
+ * Chưa cài quy tắc Telegram thì bỏ qua, không báo lỗi cho người chi.
+ */
+export async function notifyAdvancePaid(
+  db: DB,
+  ctx: AccessContext,
+  { id, note }: { id: string; note?: string },
+): Promise<void> {
+  const [row] = await db.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id))
+  if (!row || row.status !== 'paid') return
+  const base = await advanceMoneyVariables(db, row, 'ĐÃ CHI')
+  const variables = {
+    ...base,
+    hinh_thuc: PAYMENT_METHOD_DISPLAY_LABELS[row.method] ?? row.method,
+    nguoi_chi: ctx.fullName || ctx.email,
+    ghi_chu: [base.ghi_chu, note?.trim()].filter(Boolean).join('\n'),
   }
-  const msg = formatSalaryAdvancePaidMessage({
-    ...parsed.data,
-    actorName: ctx.fullName || ctx.email,
-    botUsername: getTelegramBotUsername(),
-  })
-  // Ảnh biên nhận của các khoản đi kèm tin, gộp tối đa một album.
-  const photos: TelegramPhoto[] = []
-  let extra = 0
-  for (const item of parsed.data.items) {
-    if (!item.id) continue
-    const found = await readTelegramPhotos(db, ctx, 'advance_receipt', item.id)
-    const room = TELEGRAM_MAX_PHOTOS - photos.length
-    photos.push(...found.photos.slice(0, room))
-    extra += found.extra + Math.max(0, found.photos.length - room)
-  }
-  const res = await dispatchTelegramEvent(db, {
-    eventType: 'salary_advance_paid',
+  const text = renderTelegramTemplate(TELEGRAM_EVENT_META.payment_paid.defaultTemplate, variables)
+  const url = buildTelegramDeepLink(getTelegramBotUsername(), 'payments')
+  const replyMarkup = { inline_keyboard: url ? [[{ text: 'Mở phiếu', url }]] : [] }
+  const media = await readTelegramPhotos(db, ctx, 'advance_receipt', row.id)
+  const photoCaption = telegramPhotoCaption(`Biên nhận ứng lương · ${base.noi_dung}`, media.extra)
+  const [[employee], audience] = await Promise.all([
+    db.select({ userId: hrEmployees.userProfileId }).from(hrEmployees).where(eq(hrEmployees.id, row.employeeId)),
+    advanceAudience(db),
+  ])
+  const web = { actorId: ctx.userId, sourceKey: `payment_paid:${row.id}` }
+  await dispatchTelegramEvent(db, {
+    eventType: 'payment_paid',
     facilityId: null,
-    text: msg.text,
-    variables: msg.variables,
-    replyMarkup: msg.replyMarkup,
-    photos,
-    photoCaption: telegramPhotoCaption('Biên nhận ứng lương', extra),
+    text,
+    variables,
+    replyMarkup,
+    photos: media.photos,
+    photoCaption,
+    web: {
+      ...web,
+      tableKey: 'hr_payroll',
+      href: '/payments',
+      recipientUserIds: audience.filter((p) => p.canPay && p.userId !== employee?.userId).map((p) => p.userId),
+    },
   })
-  if (res.matched === 0) {
-    throw new ValidationError(
-      "Chưa có quy tắc Telegram nào đang bật cho mục 'Đã chi ứng lương'. Vào Cài đặt → Thông báo Telegram để thêm quy tắc.",
-    )
-  }
-  if (res.sent === 0 && res.errors.length > 0) {
-    throw new ValidationError(`Không gửi được thông báo: ${res.errors[0]}`)
-  }
-  return { sent: res.sent }
+  // Nhân viên nhận ứng mở khoản của mình ở "Ứng lương của tôi".
+  if (employee?.userId)
+    await emitNotification(db, {
+      ...web,
+      eventType: 'payment_paid',
+      tableKey: 'hr_payroll',
+      href: '/my-advances',
+      text,
+      recipientUserIds: [employee.userId],
+    })
+  const chat = employee?.userId ? await getUserTelegramId(db, employee.userId) : null
+  if (!chat) return
+  if (media.photos.length) await sendTelegramPhotos(chat, media.photos, { caption: photoCaption })
+  // Nhân viên không mở được Đề nghị chi nên tin riêng không kèm nút.
+  await sendTelegramGroupMessage(db, chat, text, { protectContent: true })
 }

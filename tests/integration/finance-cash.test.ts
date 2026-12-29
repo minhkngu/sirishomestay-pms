@@ -37,8 +37,8 @@ describe('sổ tiền mặt của tài chính', () => {
 
   beforeEach(async () => {
     db = await createTestDb()
-    finance = await user('Tài chính', ['payments_pay'])
-    staff = await user('Nhân viên', ['payments'])
+    finance = await user('Tài chính', ['payment_requests.pay', 'finance_cash'])
+    staff = await user('Nhân viên', ['payment_requests'])
   })
 
   it('số dư = nạp - rút - chi, mỗi dòng kèm số dư sau nó, mới nhất trước', async () => {

@@ -1,5 +1,6 @@
 'use client'
 
+import { approvalSent } from '@/components/approval-sent'
 import { useState, useTransition } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -46,6 +47,7 @@ export function MoveDialog({
       const to = { kind: kind as 'room' | 'common' | 'warehouse', id }
       if (assetIds.length > 0) {
         const r = await moveAssetsAction(assetIds, to, reason, area || locationNote)
+        if (approvalSent(r)) return onDone()
         if (!r.ok) return setError(r.error)
       }
       // Từng dòng vật tư một: dòng nào lỗi thì dừng và báo tên, các dòng trước đó đã chuyển xong.

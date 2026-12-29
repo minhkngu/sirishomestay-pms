@@ -1,6 +1,6 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
+import { approvalSent } from '@/components/approval-sent'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { CheckIcon as Check, PlusIcon as Plus, MagnifyingGlassIcon as Search } from '@phosphor-icons/react/ssr'
@@ -100,7 +100,6 @@ export function PurchaseFormDialog({
   }
   onSaved?: (purchaseId?: string) => void
 }) {
-  const router = useRouter()
   const [extraModels, setExtraModels] = useState<PurchaseModelOption[]>([])
   const allModels = [...models, ...extraModels]
   const initialEditModel = edit?.modelId ? models.find((m) => m.id === edit.modelId) : undefined
@@ -166,7 +165,6 @@ export function PurchaseFormDialog({
       setError(null)
       setReceived(false)
       toast.success('Đã chuyển lô về Đã đặt, sửa số lượng rồi bấm Hàng đã về lại')
-      router.refresh()
     })
   }
 
@@ -280,7 +278,6 @@ export function PurchaseFormDialog({
         toast.success('Đã lưu lô mua hàng')
         onOpenChange(false)
         onSaved?.(edit.id)
-        router.refresh()
         return
       }
       const r = await createPurchaseAction({
@@ -298,11 +295,11 @@ export function PurchaseFormDialog({
         note,
         contactIds,
       })
+      if (approvalSent(r)) return onOpenChange(false)
       if (!r.ok) return void setError(r.error)
       toast.success('Đã tạo lô mua hàng')
       onOpenChange(false)
       onSaved?.(r.data.purchaseId)
-      router.refresh()
     })
   }
 
@@ -537,7 +534,6 @@ export function PurchaseFormDialog({
             setExtraModels((prev) => [...prev, created])
             selectModel(created.id, nextList)
             setCreatingModel(false)
-            router.refresh()
           }}
         />
       )}

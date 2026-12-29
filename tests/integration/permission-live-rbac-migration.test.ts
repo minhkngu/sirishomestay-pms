@@ -3,10 +3,14 @@ import { randomUUID } from 'node:crypto'
 import { drizzle } from 'drizzle-orm/pglite'
 import { expect, it } from 'vitest'
 import * as schema from '@/db'
+import journal from '../../drizzle/meta/_journal.json'
 import { loadAccessContext } from '@/modules/platform/server/load-context'
 import { migrateUntil } from '../helpers/db'
 
 type Row = Record<string, unknown>
+
+/** Bộ nạp quyền chỉ đọc schema mới nhất: chạy nốt chuỗi migration (gồm 0137 chuyển mã sang bảng quyền). */
+const LATEST = journal.entries.at(-1)!.tag
 
 async function addUser(db: PGlite, perms: string[], roleId: string | null = null): Promise<string> {
   const id = randomUUID()
@@ -128,7 +132,7 @@ it('chưa chọn ai thì mọi người và vai trò có quyền nền đều nh
   }
 })
 
-it('sau khi bỏ bản sao quyền, quyền hiệu lực không đổi và sửa vai trò tác động đúng người đang mang vai trò', async () => {
+it('sau khi bỏ bản sao quyền và chuyển sang bảng quyền, quyền hiệu lực không đổi', async () => {
   const db = new PGlite()
   try {
     await migrateUntil(db, '0108_quyen_tai_chinh_noi_bo')
@@ -141,24 +145,21 @@ it('sau khi bỏ bản sao quyền, quyền hiệu lực không đổi và sửa
     const before = Object.fromEntries(await Promise.all(users.map(async (id) => [id, await permsOf(db, id)] as const)))
 
     await migrateUntil(db, '0111_bo_ban_sao_quyen_cua_vai_tro')
-    const orm = drizzle(db, { schema })
-    const effective = async (id: string) => [...((await loadAccessContext(orm as never, id))?.permissions ?? [])].sort()
-
-    for (const id of users) expect(await effective(id)).toEqual(before[id])
     // Người gắn vai trò chỉ còn quyền riêng ngoài vai trò; người không gắn giữ nguyên.
     expect(await permsOf(db, full)).toEqual([])
     expect(await permsOf(db, extra)).toEqual(['invoices'])
     expect(await permsOf(db, trimmed)).toEqual(['contracts', 'tenants'])
     expect(await permsOf(db, noRole)).toEqual(['tenants'])
+
+    await migrateUntil(db, LATEST)
+    const orm = drizzle(db, { schema })
+    for (const id of users) {
+      const effective = [...((await loadAccessContext(orm as never, id))?.permissions ?? [])].sort()
+      expect(effective).toEqual(before[id].map((p) => (p === 'tenants' ? 'customers' : p)).sort())
+    }
     const sources = (await loadAccessContext(orm as never, extra))?.permissionSources
     expect(sources?.get('meters')).toEqual(['Vai trò Lễ tân'])
-    expect(sources?.get('invoices')).toEqual(['Cấp riêng'])
-
-    // Sửa vai trò bỏ Chỉ số: người đang mang vai trò mất Chỉ số, người đã bị rút quyền không bị ảnh hưởng.
-    await db.query('update roles set permissions = $1 where id = $2', [['tenants', 'contracts'], letan])
-    expect(await effective(full)).toEqual(['contracts', 'tenants'])
-    expect(await effective(extra)).toEqual(['contracts', 'invoices', 'tenants'])
-    expect(await effective(trimmed)).toEqual(['contracts', 'tenants'])
+    expect(sources?.get('invoices')?.[0]).toMatch(/^Vai trò Riêng: /)
   } finally {
     await db.close()
   }
@@ -173,8 +174,9 @@ it('hai vai trò cùng cấp một quyền: gỡ vai trò này vẫn còn nguồ
     const b = await addRole(db, 'B', ['meters', 'invoices'])
     const user = await addUser(db, [])
     await db.query('insert into user_roles (user_id, role_id) values ($1, $2), ($1, $3)', [user, a, b])
+    await migrateUntil(db, LATEST)
     const ctx = await loadAccessContext(orm as never, user)
-    expect([...(ctx?.permissions ?? [])].sort()).toEqual(['invoices', 'meters', 'tenants'])
+    expect([...(ctx?.permissions ?? [])].sort()).toEqual(['customers', 'invoices', 'meters'])
     expect(ctx?.permissionSources?.get('meters')).toEqual(['Vai trò A', 'Vai trò B'])
     await db.query('delete from user_roles where user_id = $1 and role_id = $2', [user, a])
     const after = await loadAccessContext(orm as never, user)
@@ -192,6 +194,7 @@ it('tất cả cơ sở lấy luôn toà mở sau khi đã gán', async () => {
     const orm = drizzle(db, { schema })
     const user = await addUser(db, ['tenants'])
     await db.query("insert into facilities (code, name) values ('TD', 'Thảo Điền')")
+    await migrateUntil(db, LATEST)
     const ctxOf = async () => loadAccessContext(orm as never, user)
     expect([...((await ctxOf())?.facilityIds ?? [])]).toEqual([])
     await db.query('update user_profiles set all_facilities = true where id = $1', [user])

@@ -1,8 +1,9 @@
 import { and, eq, inArray, notInArray, sql } from 'drizzle-orm'
-import { incidentMembers, incidents, roles, userFacilities, userPermissions, userProfiles, userRoles } from '@/db'
+import { incidentMembers, incidents, userFacilities, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import { ValidationError } from '@/domain/errors'
 import { MEMBER_ROLES, noMembers, type Members } from '@/domain/members'
+import { effectiveCodes } from '@/modules/platform'
 
 type Reader = Pick<DB, 'select'>
 
@@ -55,10 +56,10 @@ export async function writeIncidentMembers(db: Pick<DB, 'insert' | 'delete'>, in
 
 /**
  * Người chọn được làm thực hiện hoặc theo dõi sự cố của một cơ sở: quản trị viên, và người có quyền Sự cố
- * (cấp riêng hoặc qua vai trò) ở cơ sở đó. Chỉ tài khoản đang hoạt động.
+ * (qua vai trò) ở cơ sở đó. Chỉ tài khoản đang hoạt động.
  */
 export async function incidentCandidates(db: Reader, facilityId: string): Promise<{ id: string; name: string }[]> {
-  const [people, facs, own, viaRole] = await Promise.all([
+  const [people, facs, codes] = await Promise.all([
     db
       .select({
         id: userProfiles.id,
@@ -69,17 +70,10 @@ export async function incidentCandidates(db: Reader, facilityId: string): Promis
       .from(userProfiles)
       .where(eq(userProfiles.isActive, true)),
     db.select({ id: userFacilities.userId }).from(userFacilities).where(eq(userFacilities.facilityId, facilityId)),
-    db.select({ id: userPermissions.userId }).from(userPermissions).where(eq(userPermissions.permission, 'incidents')),
-    db
-      .select({ id: userRoles.userId, permissions: roles.permissions })
-      .from(userRoles)
-      .innerJoin(roles, eq(roles.id, userRoles.roleId)),
+    effectiveCodes(db),
   ])
   const here = new Set(facs.map((r) => r.id))
-  const allowed = new Set([
-    ...own.map((r) => r.id),
-    ...viaRole.filter((r) => r.permissions.includes('incidents')).map((r) => r.id),
-  ])
+  const allowed = { has: (id: string) => !!codes.get(id)?.has('incidents') }
   return people
     .filter((p) => p.isAdmin || (allowed.has(p.id) && (p.allFacilities || here.has(p.id))))
     .map((p) => ({ id: p.id, name: p.name }))

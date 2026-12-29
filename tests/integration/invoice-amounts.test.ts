@@ -166,7 +166,7 @@ describe('đối chiếu số tiền hóa đơn', () => {
       unitPrice: -100000,
       amount: -100000,
     })
-    const viewer: AccessContext = { ...ctx, permissions: new Set(['invoices_view']) }
+    const viewer: AccessContext = { ...ctx, permissions: new Set(['invoices:view']) }
     const list = await listInvoices(db, viewer, {})
     const row = list.find((invoice) => invoice.id === invoiceId)
     expect(row).toMatchObject({ total: 900000, paid: 300000, dueDate: '2026-01-10', state: 'overdue' })

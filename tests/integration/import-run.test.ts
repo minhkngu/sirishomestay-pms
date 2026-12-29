@@ -99,7 +99,7 @@ describe('runImport', () => {
 
   it('ghi một dòng nhật ký action import; chỉ settings được nhập', async () => {
     const { valid } = await load(await roomsWorkbook(), 'rooms')
-    await expect(runImport(db, ctxOf(['tenants', 'contracts']), 'rooms', valid)).rejects.toThrow(ForbiddenError)
+    await expect(runImport(db, ctxOf(['customers', 'contracts']), 'rooms', valid)).rejects.toThrow(ForbiddenError)
     await runImport(db, admin, 'rooms', valid)
     const logs = (await db.select().from(auditLogs)).filter((l) => l.action === 'import')
     expect(logs).toHaveLength(1)
@@ -436,9 +436,9 @@ describe('10A.2 · Excel chọn đúng khách, điện thoại chỉ để gợi
     expect(conflicts).toHaveLength(1)
     expect(conflicts[0]).toMatchObject({
       field: 'idNumber',
-      message: 'Giấy tờ này cần đối chiếu, chưa ghi được dòng này',
+      message: 'Giấy tờ này chưa khớp chắc chắn với một hồ sơ khách, chưa ghi được dòng này',
     })
-    await expect(runImport(db, actor, 'tenants', valid)).rejects.toThrow('cần đối chiếu')
+    await expect(runImport(db, actor, 'tenants', valid)).rejects.toThrow('chưa khớp chắc chắn')
     expect(await db.select().from(tenants)).toHaveLength(3)
   })
 })

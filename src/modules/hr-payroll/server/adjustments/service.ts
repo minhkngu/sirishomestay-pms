@@ -1,5 +1,6 @@
-import { and, asc, eq, gte, desc } from 'drizzle-orm'
+import { and, asc, eq, gte, desc, inArray, isNotNull, isNull } from 'drizzle-orm'
 import {
+  files,
   hrAdjustments,
   hrAdvanceRecoveries,
   hrEmployees,
@@ -193,8 +194,8 @@ registerOwnerResolver('advance_receipt', async (db, id) => {
     facilityId: null,
     allows: (ctx, write) =>
       write
-        ? can(ctx, 'hr_payroll') || can(ctx, 'payments_pay')
-        : canView(ctx, 'hr_payroll') || canView(ctx, 'payments_pay'),
+        ? can(ctx, 'hr_payroll') || can(ctx, 'payment_requests.pay')
+        : canView(ctx, 'hr_payroll') || canView(ctx, 'payment_requests.pay'),
   }
 })
 
@@ -287,7 +288,7 @@ export async function updateSalaryAdvance(db: DB, ctx: AccessContext, input: unk
 }
 
 /** Ai được chi khoản ứng đã duyệt: Nhân sự (Bảng lương) hoặc Kế toán (Chi tiền). */
-export const canPayAdvance = (ctx: AccessContext) => can(ctx, 'hr_payroll') || can(ctx, 'payments_pay')
+export const canPayAdvance = (ctx: AccessContext) => can(ctx, 'hr_payroll') || can(ctx, 'payment_requests.pay')
 
 /** Số khoản đã chi gần nhất hiện ở Đề nghị chi. */
 export const PAID_ADVANCE_LIMIT = 50
@@ -311,12 +312,27 @@ export async function listPayableAdvances(db: DB, ctx: AccessContext, status: 'p
     status === 'paid'
       ? await query.orderBy(desc(hrSalaryAdvances.paidOn)).limit(PAID_ADVANCE_LIMIT)
       : await query.orderBy(asc(hrSalaryAdvances.paidOn))
-  return Promise.all(
-    rows.map(async (row) => {
-      const receipts = (await listFiles(db, ctx, 'advance_receipt', row.id)).map((f) => ({ id: f.id, name: f.name }))
-      return { ...row, amount: Number(row.amount), receipts, receiptCount: receipts.length }
-    }),
-  )
+  if (!rows.length) return []
+  // Một câu cho mọi biên nhận: ai qua được `canPayAdvance` đều xem được (xem resolver 'advance_receipt').
+  const found = await db
+    .select({ id: files.id, name: files.name, ownerId: files.ownerId })
+    .from(files)
+    .where(
+      and(
+        eq(files.ownerType, 'advance_receipt'),
+        inArray(
+          files.ownerId,
+          rows.map((row) => row.id),
+        ),
+        isNotNull(files.confirmedAt),
+        isNull(files.deletionRequestedAt),
+      ),
+    )
+    .orderBy(asc(files.createdAt))
+  return rows.map((row) => {
+    const receipts = found.filter((f) => f.ownerId === row.id).map((f) => ({ id: f.id, name: f.name }))
+    return { ...row, amount: Number(row.amount), receipts, receiptCount: receipts.length }
+  })
 }
 
 /**

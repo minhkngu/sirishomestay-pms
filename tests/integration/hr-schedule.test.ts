@@ -20,7 +20,7 @@ const ctx: AccessContext = {
   userId: crypto.randomUUID(),
   email: 'test@example.com',
   fullName: 'Quản lý',
-  permissions: new Set(['hr', 'hr_schedule', 'hr_attendance', 'hr_payroll', 'settings']),
+  permissions: new Set(['hr_staff', 'hr_timesheet.schedule', 'hr_timesheet.attendance', 'hr_payroll', 'settings']),
   facilityIds: new Set(),
   isAdmin: false,
 }
@@ -88,7 +88,7 @@ describe('lịch nhân sự', () => {
       employeeId: b,
     }
     await expect(moveShift(db, ctx, input)).rejects.toThrow('ngày nghỉ')
-    const viewer: AccessContext = { ...ctx, permissions: new Set(['hr_schedule_view']) }
+    const viewer: AccessContext = { ...ctx, permissions: new Set(['hr_timesheet.schedule:view']) }
     await expect(moveShift(db, viewer, input)).rejects.toThrow(ForbiddenError)
     expect((await listMonthShifts(db, ctx, '2026-12'))[0]).toMatchObject({ employeeId: a, startsAt: shift.startsAt })
   })
@@ -161,7 +161,7 @@ describe('lịch nhân sự', () => {
     const shifts = await listMyWeekShifts(db, personal, '2026-11-30')
     expect(shifts).toHaveLength(1)
     expect(shifts[0]).not.toHaveProperty('employeeId')
-    const viewer: AccessContext = { ...personal, permissions: new Set(['hr_schedule_view']) }
+    const viewer: AccessContext = { ...personal, permissions: new Set(['hr_timesheet.schedule:view']) }
     expect(await listWeekShifts(db, viewer, '2026-11-30')).toHaveLength(2)
     await expect(
       saveShift(db, viewer, {

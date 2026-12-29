@@ -2,7 +2,6 @@
 
 import Link from 'next/link'
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import {
   CheckIcon as Check,
   CaretDownIcon as ChevronDown,
@@ -96,7 +95,6 @@ function AssetDialogForm({
   onReceivePurchase?: ReceivePurchaseFn
   onClose: () => void
 }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [extraModels, setExtraModels] = useState<AssetModelItem[]>([])
   const [pickingModel, setPickingModel] = useState(false)
@@ -206,7 +204,6 @@ function AssetDialogForm({
           : `Đã sinh ${remainingCount} tài sản từ ${chosenPurchase.code}`,
       )
       onClose()
-      router.refresh()
     })
   }
 
@@ -243,7 +240,6 @@ function AssetDialogForm({
         }
         toast.success(`Đã nhập ${qty} ${chosenModel.unit} ${chosenModel.name}`)
         onClose()
-        router.refresh()
         return
       }
       const r = await createExistingAssetsAction({
@@ -272,7 +268,6 @@ function AssetDialogForm({
           : `Đã thêm tài sản ${r.data.codes[0]}`,
       )
       onClose()
-      router.refresh()
     })
   }
 

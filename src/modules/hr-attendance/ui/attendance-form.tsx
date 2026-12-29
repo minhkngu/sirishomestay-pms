@@ -2,7 +2,6 @@
 import { DateField } from '@/components/date-field'
 import { TimeField } from '@/components/time-field'
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -97,7 +96,6 @@ export function AttendanceForm({
   const [noNotice, setNoNotice] = useState(record?.noNotice ?? false)
   const [error, setError] = useState('')
   const [pending, transition] = useTransition()
-  const router = useRouter()
   const isLeave = isLeaveKind(kind)
 
   const fillFromShift = (id: string) => {
@@ -163,7 +161,6 @@ export function AttendanceForm({
         return
       }
       onDone()
-      router.refresh()
     })
 
   const kinds = ['shift', 'unpaid_leave', 'paid_leave', 'overtime', 'holiday_work', 'variance'].filter(

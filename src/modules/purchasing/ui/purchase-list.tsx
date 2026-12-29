@@ -1,7 +1,6 @@
 'use client'
 
 import { useMemo, useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { CheckIcon as Check, CaretDownIcon as ChevronDown, WalletIcon as Wallet } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -67,7 +66,6 @@ export function PurchaseList({
   canDelete: boolean
   initialOpenId?: string
 }) {
-  const router = useRouter()
   const [q, setQ] = useState('')
   const [facilityId, setFacilityId] = useState('')
   const [group, setGroup] = useState('')
@@ -458,7 +456,6 @@ export function PurchaseList({
           if (!r.ok) return void toast.error(r.error)
           toast.success('Đã xoá lô mua hàng')
           setDeleting(null)
-          router.refresh()
         }}
       />
       <ConfirmDialog
@@ -475,7 +472,6 @@ export function PurchaseList({
             if (!r.ok) return void toast.error(r.error)
             toast.success('Đã chuyển lô về trạng thái Đã đặt')
             setReverting(null)
-            router.refresh()
           })
         }}
       />
@@ -517,7 +513,7 @@ export function PurchaseList({
           remaining={quick.item.summary.remaining}
           open
           onOpenChange={(o) => !o && setQuick(null)}
-          onDone={() => router.refresh()}
+          onDone={() => {}}
         />
       )}
       {paying && (
@@ -529,7 +525,7 @@ export function PurchaseList({
           received={paying.state === 'received'}
           open
           onOpenChange={(o) => !o && setPaying(null)}
-          onDone={() => router.refresh()}
+          onDone={() => {}}
         />
       )}
     </div>

@@ -51,7 +51,7 @@ import { ShiftReportDialog } from './shift-report-dialog'
 import {
   TransactionDialog,
   type CashDialogMode,
-  type CashIncidentOption,
+  type LoadCashIncidentsFn,
   type CashPurchaseOption,
   type SpendOnPurchaseFn,
 } from './transaction-dialog'
@@ -105,7 +105,8 @@ export function CashFundPage({
   editFacilityIds,
   canEditGlobal,
   canViewPurchases = false,
-  incidents = [],
+  incidentTitles = {},
+  loadIncidents,
   purchases = [],
   linkHistory = {},
   onSpendPurchase,
@@ -140,7 +141,9 @@ export function CashFundPage({
   /** Có quyền Mua hàng: mở được món hàng ở màn Mua hàng. */
   canViewPurchases?: boolean
   /** Sự cố và món hàng có thể gắn vào khoản chi Sửa chữa, Mua sắm (trang nạp từ module sở hữu). */
-  incidents?: CashIncidentOption[]
+  incidentTitles?: Record<string, string>
+  /** Tải sự cố để chọn khi mở hộp ghi chi. */
+  loadIncidents?: LoadCashIncidentsFn
   purchases?: CashPurchaseOption[]
   /** Mọi lần chi đã gắn (mọi tháng), theo id sự cố hoặc id tài sản của món hàng. */
   linkHistory?: Record<string, { occurredOn: string; amount: number; note: string }[]>
@@ -687,7 +690,7 @@ export function CashFundPage({
                               {t.incidentId && IncidentLink && (
                                 <IncidentLink
                                   id={t.incidentId}
-                                  title={incidents.find((i) => i.id === t.incidentId)?.title ?? 'Xem sự cố'}
+                                  title={incidentTitles[t.incidentId] ?? 'Xem sự cố'}
                                   className="text-xs text-primary hover:underline"
                                 />
                               )}
@@ -818,7 +821,7 @@ export function CashFundPage({
           label={purchases.find((p) => p.purchaseId === editingSpend.purchaseId)?.label ?? ''}
           facilityName={facilities.find((f) => f.id === editingSpend.facilityId)?.name ?? ''}
           onClose={() => setEditingSpend(null)}
-          onDone={() => router.refresh()}
+          onDone={() => {}}
         />
       )}
 
@@ -834,7 +837,7 @@ export function CashFundPage({
         categories={categories}
         staff={staff}
         currentUserId={currentUserId}
-        incidents={incidents}
+        loadIncidents={loadIncidents}
         purchases={purchases}
         onSpendPurchase={onSpendPurchase}
         linkHistory={linkHistory}

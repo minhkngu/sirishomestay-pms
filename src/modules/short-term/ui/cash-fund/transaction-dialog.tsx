@@ -1,6 +1,7 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
+import { toast } from 'sonner'
 import { DateField } from '@/components/date-field'
 import { Button } from '@/components/ui/button'
 import {
@@ -52,6 +53,11 @@ export type CashIncidentOption = {
   /** Liên hệ (thợ, nhà cung cấp…) đã gắn vào sự cố. */
   contacts: { id: string; name: string }[]
 }
+/** Do trang ghép từ module Sự cố (server action). */
+export type LoadCashIncidentsFn = () => Promise<
+  | { ok: true; data: { incidents: CashIncidentOption[]; history: Record<string, LinkPickerHistoryItem[]> } }
+  | { ok: false; error: string }
+>
 /** Lô mua hàng đang mở có thể gắn vào khoản chi Mua sắm. */
 export type CashPurchaseOption = {
   purchaseId: string
@@ -93,7 +99,7 @@ export function TransactionDialog({
   categories,
   staff,
   currentUserId,
-  incidents = [],
+  loadIncidents,
   purchases = [],
   onSpendPurchase,
   linkHistory = {},
@@ -109,7 +115,7 @@ export function TransactionDialog({
   categories: CashCategoryRow[]
   staff: CashFundStaffItem[]
   currentUserId: string
-  incidents?: CashIncidentOption[]
+  loadIncidents?: LoadCashIncidentsFn
   purchases?: CashPurchaseOption[]
   onSpendPurchase?: SpendOnPurchaseFn
   /** Các lần chi đã gắn, theo id sự cố hoặc id tài sản của món hàng. */
@@ -167,6 +173,20 @@ export function TransactionDialog({
   const isSpend = kind === 'cash_out' || kind === 'staff_advance'
   const wantsIncident = isSpend && linkType === 'incident'
   const wantsPurchase = isSpend && linkType === 'purchase' && !editing
+
+  const [loadedIncidents, setLoadedIncidents] = useState<{
+    incidents: CashIncidentOption[]
+    history: Record<string, LinkPickerHistoryItem[]>
+  } | null>(null)
+  const needsIncidents = open && wantsIncident && !loadedIncidents
+  useEffect(() => {
+    if (!needsIncidents || !loadIncidents) return
+    void loadIncidents().then((r) => {
+      if (r.ok) setLoadedIncidents(r.data)
+      else toast.error(r.error)
+    })
+  }, [needsIncidents, loadIncidents])
+  const incidents = loadedIncidents?.incidents ?? []
 
   const facilityRooms = rooms.filter((r) => r.facilityId === facilityId)
 
@@ -258,6 +278,8 @@ export function TransactionDialog({
         const res = editing
           ? await updateCashTransactionAction(editing.id, payload)
           : await createCashTransactionAction(payload)
+        // Đã gửi duyệt thì đóng hộp thoại; `useRun` lo phần thông báo.
+        if (!res.ok && 'sent' in res && res.sent) onOpenChange(false)
         if (!res.ok) return res
         txId = editing ? editing.id : res.data.id
       }
@@ -463,7 +485,7 @@ export function TransactionDialog({
                     facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
                     rooms={rooms.map((r) => ({ id: r.id, name: `Phòng ${r.code}`, facilityId: r.facilityId }))}
                     people={staff.map((u) => ({ id: u.id, name: u.fullName }))}
-                    history={linkHistory}
+                    history={loadedIncidents?.history ?? {}}
                     value={incidentId}
                     onChange={setIncidentId}
                     noneLabel="Không gắn sự cố"

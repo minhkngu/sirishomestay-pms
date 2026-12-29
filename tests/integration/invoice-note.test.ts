@@ -70,7 +70,7 @@ describe('ghi chú cho khách trên hoá đơn', () => {
     await expect(setInvoiceNote(db, context(['meters'], facilityId), invoiceId, 'x')).rejects.toThrow(ForbiddenError)
   })
   it('quyền Xem đọc được hoá đơn nhưng không duyệt, đổi ghi chú được', async () => {
-    const viewer = context(['invoices_view'], facilityId)
+    const viewer = context(['invoices:view'], facilityId)
     expect((await getInvoiceDetail(db, viewer, invoiceId)).invoice.id).toBe(invoiceId)
     await expect(approveInvoice(db, viewer, invoiceId, {})).rejects.toThrow(ForbiddenError)
     await expect(setInvoiceNote(db, viewer, invoiceId, 'x')).rejects.toThrow(ForbiddenError)

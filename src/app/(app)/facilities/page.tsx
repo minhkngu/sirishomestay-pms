@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { can, canView } from '@/domain/access'
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { db } from '@/db/client'
 import { getAccessContext } from '@/modules/platform'
 import { listFacilities, countRoomsByFacility } from '@/modules/facilities'
@@ -31,7 +31,7 @@ export default async function FacilitiesPage() {
   }
   return (
     <div className="space-y-5">
-      <PageHeader title="Cơ sở" action={can(ctx, 'facilities') ? <NewFacilityButton /> : null} />
+      <PageHeader title="Cơ sở" actions={can(ctx, 'facilities') ? <NewFacilityButton /> : null} />
       <FacilityList
         canManage={can(ctx, 'facilities')}
         facilities={facs.map((f) => ({

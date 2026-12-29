@@ -1,13 +1,12 @@
 'use client'
 
+import { approvalSent } from '@/components/approval-sent'
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
 import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -22,7 +21,7 @@ import type { ActionResult } from '@/lib/action-result'
 import { PhotoPicker, uploadOne } from '@/modules/platform/ui'
 
 /** Server action chi khoản ứng, do tầng trên (approvals) cung cấp vì chi có thể trừ Quỹ kế toán. */
-export type PayAdvanceAction = (input: unknown) => Promise<ActionResult<{ sent: number; notifyError: string | null }>>
+export type PayAdvanceAction = (input: unknown) => Promise<ActionResult<unknown>>
 
 export type PayableAdvance = {
   id: string
@@ -34,7 +33,7 @@ export type PayableAdvance = {
   receiptCount?: number
 }
 
-/** Hộp thoại chi một khoản ứng: nguồn tiền, ngày chi, ảnh biên nhận, báo Telegram. */
+/** Hộp thoại chi một khoản ứng: nguồn tiền, ngày chi, ảnh biên nhận, ghi chú gửi kèm tin Đã chi. */
 export function PayAdvanceDialog({
   advance,
   payAction,
@@ -44,11 +43,9 @@ export function PayAdvanceDialog({
   payAction: PayAdvanceAction
   onClose: () => void
 }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [source, setSource] = useState<AdvancePaySource>(defaultPaySource(advance.method))
   const [paidOn, setPaidOn] = useState(todayVN())
-  const [alsoNotify, setAlsoNotify] = useState(true)
   const [note, setNote] = useState('')
   const [files, setFiles] = useState<File[]>([])
 
@@ -62,12 +59,10 @@ export function PayAdvanceDialog({
         return
       }
       setFiles([])
-      const res = await payAction({ id: advance.id, source, paidOn, alsoNotify, note: note.trim() || undefined })
+      const res = await payAction({ id: advance.id, source, paidOn, note: note.trim() || undefined })
+      if (approvalSent(res)) return onClose()
       if (!res.ok) return void toast.error(res.error)
-      if (res.data.notifyError)
-        toast.warning(`Đã đánh dấu đã chi, nhưng chưa báo được vào nhóm: ${res.data.notifyError}`)
-      else toast.success(alsoNotify ? `Đã chi và báo ${res.data.sent} nhóm Telegram` : 'Đã đánh dấu đã chi')
-      router.refresh()
+      toast.success('Đã đánh dấu đã chi')
       onClose()
     })
 
@@ -103,28 +98,19 @@ export function PayAdvanceDialog({
           files={files}
           onChange={setFiles}
           disabled={pending}
-          hint={
-            alsoNotify
-              ? 'Ảnh biên nhận (cũ và mới) được gửi kèm tin vào nhóm Telegram.'
-              : 'Ảnh được lưu vào khoản ứng; không gửi Telegram vì đang tắt báo vào nhóm.'
-          }
+          hint="Ảnh biên nhận (cũ và mới) được gửi kèm tin Đã chi."
         />
-        <Label className="flex items-center gap-2 font-normal">
-          <Checkbox checked={alsoNotify} onCheckedChange={(checked) => setAlsoNotify(checked === true)} />
-          Báo vào nhóm Telegram
-        </Label>
-        {alsoNotify && (
-          <div className="space-y-1.5">
-            <Label htmlFor="advance-notify-note">Ghi chú (tuỳ chọn)</Label>
-            <Textarea
-              id="advance-notify-note"
-              rows={2}
-              placeholder="Ví dụ: Đã chuyển khoản"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </div>
-        )}
+        <div className="space-y-1.5">
+          <Label htmlFor="advance-notify-note">Ghi chú (tuỳ chọn)</Label>
+          <Textarea
+            id="advance-notify-note"
+            rows={2}
+            maxLength={1000}
+            placeholder="Ví dụ: Đã chuyển khoản"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </div>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={onClose}>
             Huỷ

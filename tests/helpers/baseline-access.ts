@@ -1,8 +1,9 @@
-import { facilities, roles, userFacilities, userPermissions, userProfiles } from '@/db'
+import { facilities, userFacilities, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import { NAV_ITEMS, navHrefsFor } from '@/components/app-shell/nav'
 import { NO_FACILITY, can, seesAllFacilities, type AccessContext, type Permission } from '@/domain/access'
 import { loadAccessContext } from '@/modules/platform/server/load-context'
+import { createRoleWith, grantPermissions } from '../../scripts/seed/grant'
 
 /** Hồ sơ thử dùng để chụp mốc quyền hiện hành (đầu việc 01 của kế hoạch đề án). */
 type Profile = {
@@ -24,7 +25,7 @@ export const PROFILES: Profile[] = [
     name: 'Lễ tân một toà',
     note: 'Thảo Điền: khách hàng (dài hạn và ngắn hạn), hợp đồng, chỉ số',
     facilities: ['TD'],
-    perms: ['tenants', 'contracts', 'meters'],
+    perms: ['customers', 'contracts', 'meters'],
   },
   {
     key: 'buongphong',
@@ -38,28 +39,28 @@ export const PROFILES: Profile[] = [
     name: 'Kế toán chỉ chi',
     note: 'Cả hai toà đang mở: chỉ có quyền Chi tiền',
     facilities: ['TD', 'BT'],
-    perms: ['payments_pay'],
+    perms: ['payment_requests.pay', 'finance_cash'],
   },
   {
     key: 'nguoiduyet',
     name: 'Người duyệt',
-    note: 'Thảo Điền: duyệt đề nghị chi',
+    note: 'Thảo Điền: đề nghị chi; việc duyệt khai ở quy trình, không còn mã quyền riêng',
     facilities: ['TD'],
-    perms: ['payments', 'payments_approve'],
+    perms: ['payment_requests'],
   },
   {
     key: 'chixem',
     name: 'Người chỉ xem',
     note: 'Thảo Điền: chỉ các quyền Xem',
     facilities: ['TD'],
-    perms: ['tenants_view', 'contracts_view', 'invoices_view', 'cashbook_view', 'rooms_view'],
+    perms: ['customers:view', 'contracts:view', 'invoices:view', 'cashbook:view', 'rooms:view'],
   },
   {
     key: 'chimau',
     name: 'Chỉ quản lý mẫu',
     note: 'Thảo Điền: chỉ có Danh mục (mẫu sản phẩm)',
     facilities: ['TD'],
-    perms: ['catalog'],
+    perms: ['assets.catalog'],
   },
   {
     key: 'nhanvien',
@@ -74,43 +75,60 @@ export const PROFILES: Profile[] = [
     name: 'Không gắn cơ sở',
     note: 'Có quyền nghiệp vụ nhưng chưa được gán toà nào',
     facilities: [],
-    perms: ['tenants', 'contracts', 'invoices', 'cashbook', 'purchasing'],
+    perms: ['customers', 'contracts', 'invoices', 'cashbook', 'purchasing'],
   },
   {
     key: 'rutquyen',
     name: 'Từng bị rút quyền',
     note: 'Vai trò Lễ tân có Chỉ số, nhưng đã rút riêng quyền Chỉ số khỏi tài khoản',
     facilities: ['TD'],
-    role: ['tenants', 'contracts', 'meters'],
-    perms: ['tenants', 'contracts'],
+    role: ['customers', 'contracts', 'meters'],
+    perms: ['customers', 'contracts'],
   },
   {
     key: 'quanly2',
     name: 'Quản lý hai toà mở',
     note: 'Gán Thảo Điền và Bình Thạnh; hệ thống còn một toà đã đóng',
     facilities: ['TD', 'BT'],
-    perms: ['tenants', 'contracts', 'invoices', 'cashbook', 'purchasing', 'assets', 'short_term_cash', 'payments'],
+    perms: [
+      'customers',
+      'contracts',
+      'invoices',
+      'cashbook',
+      'purchasing',
+      'assets',
+      'operating_cash',
+      'payment_requests',
+    ],
   },
   {
     key: 'tatca',
     name: 'Quản lý đủ mọi toà',
     note: 'Gán cả ba toà (kể cả toà đã đóng) nên được tính là Tất cả cơ sở',
     facilities: ['TD', 'BT', 'DONG'],
-    perms: ['tenants', 'contracts', 'invoices', 'cashbook', 'purchasing', 'assets', 'short_term_cash', 'payments'],
+    perms: [
+      'customers',
+      'contracts',
+      'invoices',
+      'cashbook',
+      'purchasing',
+      'assets',
+      'operating_cash',
+      'payment_requests',
+    ],
   },
 ]
 
 /** Thao tác tiêu biểu để so sánh theo phạm vi bản ghi. */
 export const BASELINE_ACTIONS: { perm: Permission; label: string }[] = [
-  { perm: 'tenants', label: 'Sửa hồ sơ khách thuê' },
+  { perm: 'customers', label: 'Sửa hồ sơ khách thuê' },
   { perm: 'contracts', label: 'Sửa hợp đồng' },
   { perm: 'invoices', label: 'Sửa hoá đơn' },
   { perm: 'cashbook', label: 'Ghi giao dịch khách dài hạn' },
   { perm: 'purchasing', label: 'Lập/sửa lô mua hàng' },
   { perm: 'assets', label: 'Sửa tài sản' },
-  { perm: 'short_term_cash', label: 'Ghi quỹ tiền mặt vận hành' },
-  { perm: 'payments_approve', label: 'Duyệt đề nghị chi' },
-  { perm: 'payments_pay', label: 'Chi tiền' },
+  { perm: 'operating_cash', label: 'Ghi quỹ tiền mặt vận hành' },
+  { perm: 'payment_requests.pay', label: 'Chi tiền' },
   { perm: 'hr_payroll', label: 'Sửa bảng lương' },
 ]
 
@@ -138,10 +156,7 @@ export async function buildBaselineWorld(db: DB): Promise<BaselineWorld> {
     ])
     .returning()
   const facilityIds = { TD: td.id, BT: bt.id, DONG: dong.id }
-  const [letanRole] = await db
-    .insert(roles)
-    .values({ name: 'Lễ tân (mẫu)', permissions: ['tenants', 'contracts', 'meters'] })
-    .returning()
+  const letanRole = { id: await createRoleWith(db, 'Lễ tân (mẫu)', ['customers', 'contracts', 'meters']) }
 
   const ids: Record<string, string> = {}
   for (const p of PROFILES) {
@@ -154,8 +169,7 @@ export async function buildBaselineWorld(db: DB): Promise<BaselineWorld> {
       isAdmin: p.isAdmin ?? false,
       roleId: p.role ? letanRole.id : null,
     })
-    if (p.perms.length)
-      await db.insert(userPermissions).values(p.perms.map((permission) => ({ userId: id, permission })))
+    if (p.perms.length) await grantPermissions(db, id, p.perms)
     if (p.facilities.length)
       await db.insert(userFacilities).values(p.facilities.map((f) => ({ userId: id, facilityId: facilityIds[f] })))
   }

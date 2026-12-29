@@ -1,7 +1,6 @@
 import '@/modules/registrations'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { eq } from 'drizzle-orm'
-import { facilities, housekeepingTasks, rooms, shortTermGuestCredits, tenants, userProfiles } from '@/db'
+import { facilities, housekeepingTasks, rooms, tenants, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
@@ -12,7 +11,6 @@ import {
   listCustomerCleaningVisits,
   listHousekeepingMonth,
 } from '@/modules/short-term/server/housekeeping/service'
-import { mergeCustomers, revertMerge } from '@/modules/tenants/server/customers/review'
 import { deleteTenants } from '@/modules/tenants/server/tenants/service'
 import { createTestDb } from '../helpers/db'
 
@@ -94,7 +92,7 @@ describe('P09C.3 · dọn phòng và tiền dư nối thẳng vào mã khách', 
     const staff: AccessContext = {
       ...admin,
       isAdmin: false,
-      permissions: new Set(['housekeeping', 'tenants']),
+      permissions: new Set(['housekeeping', 'customers']),
       facilityIds: new Set([facilityId]),
     }
     await expect(
@@ -142,19 +140,5 @@ describe('P09C.3 · dọn phòng và tiền dư nối thẳng vào mã khách', 
       scheduledDate: '2026-11-05',
     })
     await expect(deleteTenants(db, admin, [second.id])).rejects.toThrow(ValidationError)
-  })
-
-  it('gộp hồ sơ chuyển lịch dọn và tiền dư sang hồ sơ giữ lại, hoàn tác trả lại', async () => {
-    const c = await credit()
-    const [task] = await auto({ checkOutDate: '2026-11-08' })
-    const keep = await newTenant('Kim Minji')
-    const merge = await mergeCustomers(db, admin, { fromTenantId: tenant.id, toTenantId: keep.id, note: 'một người' })
-    const owner = async () => ({
-      credit: (await db.select().from(shortTermGuestCredits).where(eq(shortTermGuestCredits.id, c.id)))[0].tenantId,
-      task: (await db.select().from(housekeepingTasks).where(eq(housekeepingTasks.id, task.id)))[0].tenantId,
-    })
-    expect(await owner()).toEqual({ credit: keep.id, task: keep.id })
-    await revertMerge(db, admin, merge.id)
-    expect(await owner()).toEqual({ credit: tenant.id, task: tenant.id })
   })
 })

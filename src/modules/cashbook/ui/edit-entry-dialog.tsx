@@ -1,7 +1,6 @@
 'use client'
 
 import { DateField } from '@/components/date-field'
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/components/form-dialog'
@@ -25,7 +24,6 @@ export function EditEntryDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [amount, setAmount] = useState(String(row.fullAmount ?? row.amount))
   const [date, setDate] = useState(row.date)
@@ -48,7 +46,6 @@ export function EditEntryDialog({
       }
       toast.success('Đã lưu thay đổi')
       onOpenChange(false)
-      router.refresh()
     })
 
   return (

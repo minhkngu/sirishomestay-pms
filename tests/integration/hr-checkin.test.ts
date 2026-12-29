@@ -28,7 +28,7 @@ const boss: AccessContext = {
   userId: crypto.randomUUID(),
   email: 'ql@example.com',
   fullName: 'Quản lý',
-  permissions: new Set(['hr', 'hr_schedule', 'hr_attendance', 'settings']),
+  permissions: new Set(['hr_staff', 'hr_timesheet.schedule', 'hr_timesheet.attendance', 'settings']),
   facilityIds: new Set(),
   isAdmin: true,
 }
@@ -74,6 +74,16 @@ describe('chấm công theo vị trí', () => {
     expect(row.checkinPlace).toMatchObject({ facilityId: locationId, locationName: 'Thảo Điền', distanceM: 0 })
     expect(row.checkoutPlace).toMatchObject({ facilityId: locationId })
     expect((await getMyClock(db, staff, at('17:10'))).state.kind).toBe('done')
+  })
+
+  it('giờ chấm công bỏ phần giây', async () => {
+    const withSeconds = (time: string) => new Date(at(time).getTime() + 37_500)
+    await clockIn(db, staff, here, withSeconds('07:58'))
+    await expect(clockOut(db, staff, here, withSeconds('07:58'))).rejects.toThrow(/sau giờ vào/)
+    await clockOut(db, staff, here, withSeconds('17:05'))
+    const [row] = await db.select().from(hrAttendance)
+    expect(row.actualStart?.toISOString()).toBe(at('07:58').toISOString())
+    expect(row.actualEnd?.toISOString()).toBe(at('17:05').toISOString())
   })
 
   it('từ chối khi ngoài bán kính, chưa vào ca mà ra ca, vào ca hai lần', async () => {

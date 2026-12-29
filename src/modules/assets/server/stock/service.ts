@@ -1,3 +1,4 @@
+import { assertAdd } from '@/domain/table-rules'
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { assetCategories, assetModels, facilities, rooms, stockItems, stockLevels, stockMoves } from '@/db'
@@ -156,6 +157,7 @@ async function moveStockAcrossFacilities(
 }
 
 export async function createStockItem(db: DB, ctx: AccessContext, input: unknown) {
+  assertAdd(ctx, 'assets')
   const parsed = itemInput.safeParse(input)
   if (!parsed.success) throw new ValidationError('Thông tin vật tư chưa hợp lệ')
   const data = parsed.data
@@ -308,7 +310,7 @@ export async function deleteStockItem(db: DB, ctx: AccessContext, id: string): P
 
 export async function listStock(db: DB, ctx: AccessContext, opts: { facilityId?: string; location?: Location }) {
   assertCanView(ctx, 'assets', opts.facilityId)
-  const scope = facilityScope(ctx)
+  const scope = facilityScope(ctx, 'assets')
   if (scope !== 'all' && !scope.length) return []
   const conds = []
   if (scope !== 'all') conds.push(inArray(stockItems.facilityId, scope))

@@ -98,8 +98,7 @@ test('nút thao tác trên dòng đồng bộ ở mọi danh sách', async ({ pa
 test('Cài đặt: dòng phí có ⋯, Sửa, Xoá đúng thứ tự', async ({ page }) => {
   await signIn(page)
   await expect(page.getByRole('heading', { name: 'Nhắc việc' })).toBeVisible()
-  await page.goto('/settings')
-  await page.getByText('Phí dịch vụ', { exact: true }).first().click()
+  await page.goto('/settings?tab=catalog')
   await page.waitForLoadState('networkidle')
   const { issues, controls } = await audit(page)
   expect(issues).toEqual([])

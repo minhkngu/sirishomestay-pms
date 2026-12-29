@@ -31,8 +31,6 @@ export function TenantList({
   canDeleteGlobal,
   archiveFacilityIds,
   canArchiveGlobal,
-  reviewCount = 0,
-  canReview = false,
 }: {
   tenants: Tenant[]
   facilities: { id: string; name: string }[]
@@ -45,9 +43,6 @@ export function TenantList({
   /** Cơ sở người xem được sửa hồ sơ khách (được Lưu trữ / Khôi phục). */
   archiveFacilityIds: string[]
   canArchiveGlobal: boolean
-  /** Số mục Cần đối chiếu đang mở trong phạm vi người xem. */
-  reviewCount?: number
-  canReview?: boolean
 }) {
   const q = useListParam('q') ?? ''
   const showArchived = useListParam('archived') === '1'
@@ -111,7 +106,7 @@ export function TenantList({
         trailing={
           <>
             {controls}
-            <TenantListMenu reviewCount={reviewCount} canReview={canReview} />
+            <TenantListMenu />
           </>
         }
       />

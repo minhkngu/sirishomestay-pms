@@ -1,3 +1,4 @@
+import { assertAdd, assertColumn } from '@/domain/table-rules'
 import {
   buildMeterPanels,
   facilityOfLease,
@@ -22,7 +23,7 @@ export {
 } from './payments'
 import { parse } from './schemas'
 import { and, asc, eq, inArray, like, lt, ne, sql } from 'drizzle-orm'
-import { MAX_INT4 } from '@/domain/money'
+import { formatVND, MAX_INT4 } from '@/domain/money'
 import { z } from 'zod'
 import {
   addenda,
@@ -50,7 +51,7 @@ import { computeDueDate } from '../../domain/due-date'
 import { depositHeld } from '@/domain/cashbook'
 import { daysInMonth, formatDateVN, todayVN } from '@/domain/dates'
 import { displayName, documentIdentity } from '@/modules/tenants'
-import { NotFoundError, ValidationError } from '@/domain/errors'
+import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { midPeriodAdjustments } from '../../domain/adjustments'
 import { fullMonthCoefficient, monthsCoefficient } from '../../domain/proration'
 import { rebalanceTransferLine } from '../../domain/transfer-line'
@@ -69,7 +70,17 @@ import type {
   Proration,
 } from '@/domain/types'
 import { finalizeTermination, settleTransferSurplus, undoTransferSurplus } from '../addenda/finalize'
-import { recordAudit, recordAuditBatch, registerExportOwnerResolver, getSettings } from '@/modules/platform'
+import {
+  recordAudit,
+  recordAuditBatch,
+  registerExportOwnerResolver,
+  getSettings,
+  registerWorkflowHandler,
+  requireApprover,
+  requireEntry,
+  needsWorkflow,
+  loadAccessContext,
+} from '@/modules/platform'
 import {
   exportDocument,
   registerPdfLoader,
@@ -512,6 +523,7 @@ export async function createDrafts(
   ctx: AccessContext,
   input: { facilityId: string; period: string; scope?: BatchInvoiceScope },
 ) {
+  assertAdd(ctx, 'invoices')
   const data = parse(batchSchema, input)
   assertCan(ctx, 'invoices', data.facilityId)
   return createDraftsCore(db, ctx, data)
@@ -629,6 +641,7 @@ export async function createDraftForLease(
   ctx: AccessContext,
   input: { leaseId: string; period: string },
 ): Promise<InvoiceRow> {
+  assertAdd(ctx, 'invoices')
   const { leaseId, period } = parse(leaseInputSchema, input)
   const facilityId = await facilityOfLease(db, ctx, leaseId)
   const created = await createDraftsCore(db, ctx, { facilityId, period }, leaseId)
@@ -725,6 +738,16 @@ export async function createInvoiceFromEditor(
     /** Số đầu kỳ (bàn giao, ban đầu) đã sửa. */ openings?: Array<{ leaseFeeId: string; period: string; value: number }>
   },
 ): Promise<{ id: string }> {
+  assertAdd(ctx, 'invoices')
+  const manual = input.lines.filter(isManualAdjustment)
+  if (manual.length) {
+    // Hoá đơn chưa có thì chưa gửi duyệt được khoản điều chỉnh: lập hoá đơn trước, thêm khoản sau.
+    const facilityId = await facilityOfLease(db, ctx, input.leaseId)
+    if (await needsWorkflow(db, ctx.userId, { ...ADJUST, amount: adjustmentAmount(manual), facilityId }))
+      throw new ValidationError(
+        'Khoản điều chỉnh cần duyệt: lưu hoá đơn chưa có khoản này, rồi thêm khoản để gửi duyệt',
+      )
+  }
   const inv = await createDraftForLease(db, ctx, { leaseId: input.leaseId, period: input.period })
   try {
     const made = await db.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, inv.id))
@@ -791,6 +814,7 @@ export async function setPeriod(
   id: string,
   input: { start: string; end: string; coefficient?: number; fullMonth?: boolean; proration?: Proration },
 ) {
+  assertColumn(ctx, 'invoices', 'edit')
   const data = parse(periodSchema, input)
   return db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
@@ -844,6 +868,7 @@ export async function saveInvoiceFeeQuantities(
   invoiceId: string,
   quantities: Array<{ leaseFeeId: string; quantity: number }>,
 ): Promise<void> {
+  assertColumn(ctx, 'invoices', 'edit')
   const data = parse(
     z
       .array(z.object({ leaseFeeId: z.uuid(), quantity: z.number().int().safe().nonnegative().max(MAX_INT4) }))
@@ -1136,12 +1161,34 @@ export async function savePreviewOpeningReading(
     await writeOpeningReading(tx, ctx, t, data)
   })
 }
+async function requireInvoiceApproval(db: DB, ctx: AccessContext, id: string) {
+  const invoice = await getInvoice(db, ctx, id)
+  if (invoice.status !== 'draft') return
+  const [sum] = await db
+    .select({ total: sql<number>`coalesce(sum(${invoiceLines.amount}), 0)::float8` })
+    .from(invoiceLines)
+    .where(eq(invoiceLines.invoiceId, id))
+  await requireApprover(db, ctx, {
+    tableKey: 'invoices',
+    actionKey: 'collect',
+    recordId: id,
+    facilityId: invoice.facilityId,
+    amount: sum.total,
+    title: `Hoá đơn ${invoice.code}`,
+  })
+}
+
+registerWorkflowHandler('invoices', 'collect', {
+  detail: async (_db, _ctx, row) => ({ href: `/invoices/${row.recordId}` }),
+})
+
 export async function approveInvoice(
   db: DB,
   ctx: AccessContext,
   id: string,
   input: { dueRule?: DueRule; dueDate?: string; approvedOn?: string },
 ) {
+  assertColumn(ctx, 'invoices', 'approve')
   const valid = z
     .object({
       dueRule: z
@@ -1155,6 +1202,8 @@ export async function approveInvoice(
       approvedOn: z.iso.date().optional(),
     })
     .parse(input)
+  // Quy trình duyệt đứng trước giao dịch: chưa được duyệt thì gửi đơn và dừng.
+  await requireInvoiceApproval(db, ctx, id)
   return db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
     await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.id, id)).for('update')
@@ -1270,6 +1319,7 @@ export async function setLineTime(
 }
 /** Ghi chú cho khách, in trên hoá đơn (sửa được cả khi đã duyệt, có nhật ký). */
 export async function setInvoiceNote(db: DB, ctx: AccessContext, id: string, note: string): Promise<void> {
+  assertColumn(ctx, 'invoices', 'edit')
   const text = parse(z.string().max(1000, 'Ghi chú tối đa 1000 ký tự'), note.trim())
   await db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
@@ -1293,6 +1343,7 @@ export async function setInvoiceNote(db: DB, ctx: AccessContext, id: string, not
 }
 /** Sửa hạn thanh toán trực tiếp trên hoá đơn (nháp hoặc đã duyệt). */
 export async function setInvoiceDueDate(db: DB, ctx: AccessContext, id: string, dueDate: string): Promise<void> {
+  assertColumn(ctx, 'invoices', 'edit')
   const date = parse(z.iso.date(), dueDate)
   await db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
@@ -1315,6 +1366,7 @@ export async function setInvoiceDueDate(db: DB, ctx: AccessContext, id: string, 
 }
 /** Đưa hoá đơn đã duyệt về nháp để sửa; chỉ khi chưa có khoản thu và không phải hoá đơn thanh lý. */
 export async function unapproveInvoice(db: DB, ctx: AccessContext, id: string): Promise<void> {
+  assertColumn(ctx, 'invoices', 'approve')
   await db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
     await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.id, id)).for('update')
@@ -1452,8 +1504,57 @@ const ownReadings = (l: { meta?: unknown }) => {
   const m = l.meta as { opening?: unknown; closing?: unknown } | null | undefined
   return typeof m?.opening === 'number' && typeof m?.closing === 'number'
 }
+const ADJUST = { tableKey: 'invoices', actionKey: 'adjust' } as const
+const ADJUST_PENDING =
+  'Duyệt xong hệ thống tự thêm khoản này, không cần nhập lại. Các sửa khác chưa lưu: bỏ khoản này rồi lưu lại.'
+
+type LineInput = z.infer<typeof linesSchema>[number]
+
+/** Chi phí phát sinh và giảm giá nhập tay: khoản phải qua quy tắc "Thêm khoản điều chỉnh". */
+const isManualAdjustment = (l: { type: string; meta?: unknown }) => {
+  const kind = (l.meta as { kind?: unknown } | null | undefined)?.kind
+  return l.type === 'adjustment' && (kind === 'surcharge' || kind === 'discount')
+}
+
+const adjustmentAmount = (lines: { quantity: number; unitPrice: number }[]) =>
+  lines.reduce((n, l) => n + Math.abs(Math.round(l.quantity * l.unitPrice)), 0)
+
+async function requireAdjustmentApproval(db: DB, ctx: AccessContext, id: string, data: LineInput[]) {
+  const manual = data.filter(isManualAdjustment)
+  if (!manual.length) return
+  const inv = await getInvoice(db, ctx, id)
+  const old = await db.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, id))
+  const changed = manual.filter((l) => {
+    const o = l.id ? old.find((x) => x.id === l.id) : undefined
+    return !o || o.quantity !== l.quantity || o.unitPrice !== l.unitPrice
+  })
+  if (!changed.length) return
+  await requireEntry(
+    db,
+    ctx,
+    {
+      ...ADJUST,
+      amount: adjustmentAmount(changed),
+      facilityId: inv.facilityId,
+      title: `Điều chỉnh hoá đơn ${inv.code}`,
+      summary: changed.map((l) => ({
+        label: l.description,
+        value: `${formatVND(Math.round(l.quantity * l.unitPrice))} ₫`,
+      })),
+      payload: JSON.parse(JSON.stringify({ invoiceId: id, lines: changed })),
+    },
+    ADJUST_PENDING,
+  )
+}
+
 export async function updateLines(db: DB, ctx: AccessContext, id: string, input: unknown) {
+  assertColumn(ctx, 'invoices', 'edit')
   const data = parse(linesSchema, input)
+  await requireAdjustmentApproval(db, ctx, id, data)
+  return writeLines(db, ctx, id, data)
+}
+
+function writeLines(db: DB, ctx: AccessContext, id: string, data: LineInput[]) {
   return db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
     await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.id, id)).for('update')
@@ -1829,6 +1930,27 @@ export async function updateLines(db: DB, ctx: AccessContext, id: string, input:
     return rows
   })
 }
+registerWorkflowHandler(ADJUST.tableKey, ADJUST.actionKey, {
+  // Ghép khoản đã duyệt vào các dòng hiện có của hoá đơn, đi qua cùng phép kiểm như khi lưu tay.
+  apply: async (tx, row) => {
+    const { invoiceId, lines } = row.payload as { invoiceId: string; lines: LineInput[] }
+    const ctx = await loadAccessContext(tx, row.requesterId)
+    if (!ctx) throw new ForbiddenError('Tài khoản không còn hoạt động')
+    assertColumn(ctx, 'invoices', 'edit')
+    const current = await tx.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, invoiceId))
+    const added = parse(linesSchema, lines)
+    const merged = [
+      ...current.map((c) => added.find((a) => a.id === c.id) ?? { ...c, meta: c.meta as LineInput['meta'] }),
+      ...added.filter((a) => !current.some((c) => c.id === a.id)),
+    ]
+    await writeLines(tx, ctx, invoiceId, parse(linesSchema, merged))
+    return invoiceId
+  },
+  detail: async (_db, _ctx, row) => ({
+    href: `/invoices/${(row.payload as { invoiceId: string }).invoiceId}`,
+  }),
+})
+
 /** Công nợ của khách: tổng hoá đơn đã duyệt trừ đã thu, chỉ tính các hợp đồng thuộc cơ sở người dùng có quyền billing. */
 export async function tenantBalance(db: DB, ctx: AccessContext, tenantId: string) {
   const rows = await db

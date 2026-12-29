@@ -2,7 +2,6 @@
 
 import Link from 'next/link'
 import { TAG_SIZE } from '@/components/status-chip'
-import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { useTableFilter } from '@/components/list/table-filter'
@@ -60,7 +59,6 @@ export function RoomManageTable({
   rooms: ManageTableRoom[]
   facilityNames?: Record<string, string>
 }) {
-  const router = useRouter()
   const [checked, setChecked] = useState<string[]>([])
   const [bulkEditOpen, setBulkEditOpen] = useState(false)
   const [bulkAsk, setBulkAsk] = useState<'stop' | 'delete' | null>(null)
@@ -118,7 +116,6 @@ export function RoomManageTable({
       }
       toast.success(successMsg(r.data?.count ?? selectedIds.length))
       setChecked([])
-      router.refresh()
     })
 
   return (
@@ -376,7 +373,6 @@ export function RoomManageTable({
                   toast.success(`Đã cập nhật ${r.data?.count ?? selectedIds.length} phòng`)
                   setBulkEditOpen(false)
                   setChecked([])
-                  router.refresh()
                 })
               }
             >

@@ -111,7 +111,8 @@ export function LogDoneDialog({
       )
       onOpenChange(false)
       onDone?.()
-      router.refresh()
+      // Ảnh tải lên sau action nên phải làm mới lần nữa.
+      if (files.length) router.refresh()
     })
 
   return (

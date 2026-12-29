@@ -1,3 +1,4 @@
+import { assertAdd, assertColumn } from '@/domain/table-rules'
 import { and, asc, eq, getTableColumns, isNotNull, ne, sql } from 'drizzle-orm'
 import { docTemplates, files, leases } from '@/db'
 import type { DB } from '@/db/client'
@@ -123,6 +124,7 @@ export async function createTemplate(
   ctx: AccessContext,
   input: { docType: string; name: string; body?: string; style?: TemplateStyle },
 ): Promise<DocTemplate> {
+  assertAdd(ctx, 'templates')
   assertCan(ctx, 'templates')
   if (!isDocType(input.docType)) throw new ValidationError('Loại giấy tờ không hợp lệ')
   const name = input.name.trim()
@@ -166,6 +168,7 @@ export async function updateTemplate(
   id: string,
   input: { name?: string; body?: string; style?: TemplateStyle },
 ): Promise<DocTemplate> {
+  assertColumn(ctx, 'templates', 'documents')
   assertCan(ctx, 'templates')
   const patch: Partial<typeof docTemplates.$inferInsert> = {
     updatedAt: new Date(),
@@ -245,6 +248,7 @@ export async function attachTemplateFile(
 }
 
 export async function setDefaultTemplate(db: DB, ctx: AccessContext, id: string): Promise<void> {
+  assertColumn(ctx, 'templates', 'documents')
   assertCan(ctx, 'templates')
   await db.transaction(async (tx) => {
     const [t] = await tx.select().from(docTemplates).where(eq(docTemplates.id, id))
@@ -264,6 +268,7 @@ export async function setDefaultTemplate(db: DB, ctx: AccessContext, id: string)
 }
 
 export async function removeTemplate(db: DB, ctx: AccessContext, storage: StorageAdapter, id: string): Promise<void> {
+  assertColumn(ctx, 'templates', 'documents')
   assertCan(ctx, 'templates')
   const keys: string[] = []
   await db.transaction(async (tx) => {

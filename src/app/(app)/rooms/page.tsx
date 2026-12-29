@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { can, canView } from '@/domain/access'
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { db } from '@/db/client'
 import { getAccessContext } from '@/modules/platform'
 import { listAmenities, listFacilities } from '@/modules/facilities'
@@ -22,7 +22,7 @@ export default async function RoomsPage() {
       <PageHeader
         addMenu
         title="Phòng"
-        action={
+        actions={
           can(ctx, 'rooms') ? (
             <RoomPanels
               facilities={facilities}

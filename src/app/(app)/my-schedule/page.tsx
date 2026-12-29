@@ -1,4 +1,4 @@
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { db } from '@/db/client'
 import { todayVN } from '@/domain/dates'
 import { getMyEmployee } from '@/modules/hr'
@@ -20,7 +20,11 @@ export default async function MySchedulePage({
   const month = supplied && /^\d{4}-(0[1-9]|1[0-2])$/.test(supplied) ? supplied : todayVN().slice(0, 7)
   const employee = await getMyEmployee(db, ctx)
   const [shifts, attendance, clock] = employee
-    ? await Promise.all([listMyMonthShifts(db, ctx, month), listMyAttendanceMonth(db, ctx, month), getMyClock(db, ctx)])
+    ? await Promise.all([
+        listMyMonthShifts(db, ctx, month, { fullWeeks: true }),
+        listMyAttendanceMonth(db, ctx, month, { fullWeeks: true }),
+        getMyClock(db, ctx),
+      ])
     : [[], [], null]
   return (
     <div className="space-y-4">

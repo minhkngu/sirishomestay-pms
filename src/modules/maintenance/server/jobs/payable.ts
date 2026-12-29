@@ -21,7 +21,7 @@ export type PayableLog = {
 /** `inRequest`: các khoản đã nằm trong phiếu chi người gọi được xem, không xét quyền Bảo trì. */
 export async function listPayableLogs(db: DB, ctx: AccessContext, inRequest?: string[]): Promise<PayableLog[]> {
   if (!inRequest) assertCanView(ctx, 'maintenance')
-  const scope = inRequest ? 'all' : facilityScope(ctx)
+  const scope = inRequest ? 'all' : facilityScope(ctx, 'maintenance')
   if (scope !== 'all' && !scope.length) return []
   const rows = await db
     .select({

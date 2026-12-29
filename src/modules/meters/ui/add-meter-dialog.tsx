@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
@@ -19,7 +18,6 @@ export function AddMeterButton({
   rooms: { id: string; code: string }[]
   types: { name: string; unit: string }[]
 }) {
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [pending, start] = useTransition()
   const [roomId, setRoomId] = useState('')
@@ -62,7 +60,6 @@ export function AddMeterButton({
       setName('')
       setSerial('')
       setStartReading('0')
-      router.refresh()
     })
   }
 

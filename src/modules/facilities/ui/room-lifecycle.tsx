@@ -20,7 +20,6 @@ export function RoomLifecycle({ id, code, isActive }: { id: string; code: string
         setErr(r.error)
         return
       }
-      router.refresh()
     })
   return (
     <div className="space-y-2">

@@ -1,6 +1,5 @@
 'use client'
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
 import { saveEmployeeAction } from '../actions'
@@ -16,7 +15,6 @@ export function EmployeeForm({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState('')
   const fields = useEmployeeFields(employee)
@@ -28,7 +26,6 @@ export function EmployeeForm({
         return
       }
       onOpenChange(false)
-      router.refresh()
     })
   return (
     <FormDialog

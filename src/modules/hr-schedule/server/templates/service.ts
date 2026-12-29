@@ -22,7 +22,7 @@ export async function listShiftTemplatesForSettings(db: DB, ctx: AccessContext):
   return db.select().from(hrShiftTemplates).orderBy(asc(hrShiftTemplates.name), asc(hrShiftTemplates.id))
 }
 export async function listShiftTemplateOptions(db: DB, ctx: AccessContext) {
-  assertCanView(ctx, 'hr_schedule')
+  assertCanView(ctx, 'hr_timesheet.schedule')
   return db
     .select({
       id: hrShiftTemplates.id,
@@ -35,7 +35,7 @@ export async function listShiftTemplateOptions(db: DB, ctx: AccessContext) {
     .orderBy(asc(hrShiftTemplates.name), asc(hrShiftTemplates.id))
 }
 export async function listShiftTemplatesForEmployees(db: DB, ctx: AccessContext) {
-  assertCanView(ctx, 'hr')
+  assertCanView(ctx, 'hr_staff')
   return db
     .select({
       id: hrShiftTemplates.id,

@@ -1,18 +1,15 @@
 import {
-  ACTION_PERMISSIONS,
-  applyPageLevel,
   DELETE_PERMISSION_OF,
+  PERMISSION_LABELS,
+  USE_PERMISSIONS,
   VIEW_PERMISSION_OF,
   type AccessTraceEntry,
-  PERMISSION_CATALOG,
-  PERMISSION_LABELS,
-  pageLevelOf,
-  type PageAccessLevel,
   type Permission,
   type UsePermission,
 } from '@/domain/access'
 
-const ORDER: PageAccessLevel[] = ['none', 'view', 'edit', 'delete']
+/** Bốn mức của một khoá quyền; khoá chỉ có bật/tắt thì không có "Chỉ xem" và "Sửa & xoá". */
+export type PageAccessLevel = 'none' | 'view' | 'edit' | 'delete'
 
 export const LEVEL_LABELS: Record<PageAccessLevel, string> = {
   none: 'Không có',
@@ -21,34 +18,34 @@ export const LEVEL_LABELS: Record<PageAccessLevel, string> = {
   delete: 'Sửa & xoá',
 }
 
-export const atLeast = (a: PageAccessLevel, b: PageAccessLevel) => ORDER.indexOf(a) >= ORDER.indexOf(b)
-
-const itemOf = (page: UsePermission) => PERMISSION_CATALOG.find((i) => i.id === page)!
-
-/** Các mức chọn được của một trang. Mức đang có mà vượt trần (quyền cũ) vẫn hiện để không mất âm thầm. */
-export function levelChoices(page: UsePermission, current: PageAccessLevel): PageAccessLevel[] {
-  const item = itemOf(page)
-  return ORDER.filter(
-    (level) =>
-      level === 'none' ||
-      level === current ||
-      (atLeast(item.maxLevel, level) && (level !== 'view' || item.viewPermission)),
-  )
+export function levelChoices(key: UsePermission): PageAccessLevel[] {
+  return [
+    'none',
+    ...(VIEW_PERMISSION_OF[key] ? (['view'] as const) : []),
+    'edit',
+    ...(DELETE_PERMISSION_OF[key] ? (['delete'] as const) : []),
+  ]
 }
 
-export function effectiveLevel(own: Permission[], inherited: Permission[], page: UsePermission): PageAccessLevel {
-  return pageLevelOf(new Set([...own, ...inherited]), page)
+export function levelOf(perms: ReadonlySet<Permission>, key: UsePermission): PageAccessLevel {
+  const del = DELETE_PERMISSION_OF[key]
+  const view = VIEW_PERMISSION_OF[key]
+  if (del && perms.has(del) && perms.has(key)) return 'delete'
+  if (perms.has(key)) return 'edit'
+  return view && perms.has(view) ? 'view' : 'none'
 }
 
-/** Đặt mức một trang trong phần cấp riêng; không cao hơn vai trò thì phần cấp riêng của trang đó để trống. */
-export function setOwnLevel(
-  own: Permission[],
-  inherited: Permission[],
-  page: UsePermission,
-  level: PageAccessLevel,
-): Permission[] {
-  const fromRoles = pageLevelOf(new Set(inherited), page)
-  return [...applyPageLevel(new Set(own), page, atLeast(fromRoles, level) ? 'none' : level)]
+/** Đặt mức của một khoá, trả danh sách mới. */
+export function withLevel(perms: readonly Permission[], key: UsePermission, level: PageAccessLevel): Permission[] {
+  const own = [key, VIEW_PERMISSION_OF[key], DELETE_PERMISSION_OF[key]]
+  const next = perms.filter((p) => !own.includes(p))
+  const add =
+    level === 'view'
+      ? [VIEW_PERMISSION_OF[key]]
+      : level === 'none'
+        ? []
+        : [key, level === 'delete' ? own[2] : undefined]
+  return [...next, ...add.filter((p): p is Permission => !!p)]
 }
 
 export type AccessSummaryInput = {
@@ -59,6 +56,9 @@ export type AccessSummaryInput = {
   telegramLinked: boolean
   employeeName: string | null
 }
+
+/** Khoá là hành động thuần (duyệt, chi...): liệt kê riêng, không xếp vào "Sửa được". */
+const isAction = (key: UsePermission) => key.includes('.') && !VIEW_PERMISSION_OF[key]
 
 /** Bốn dòng tóm tắt quyền hiệu lực bằng lời. */
 export function summarizeAccess(input: AccessSummaryInput): { label: string; text: string }[] {
@@ -72,15 +72,15 @@ export function summarizeAccess(input: AccessSummaryInput): { label: string; tex
       { label: 'Phạm vi', text: 'Toàn hệ thống (quản trị viên)' },
       { label: 'Sửa được', text: 'Mọi trang, kể cả xoá' },
       { label: 'Chỉ xem', text: 'Không có' },
-      { label: 'Duyệt và liên kết', text: ['Mọi quyền duyệt', ...links].join(' · ') },
+      { label: 'Thao tác và liên kết', text: ['Mọi quyền duyệt', ...links].join(' · ') },
     ]
   }
-  const pages = PERMISSION_CATALOG.filter((i) => i.kind !== 'action').map((i) => ({
-    label: i.label,
-    level: pageLevelOf(perms, i.id),
+  const pages = USE_PERMISSIONS.filter((k) => !isAction(k)).map((key) => ({
+    label: PERMISSION_LABELS[key],
+    level: levelOf(perms, key),
   }))
   const join = (list: string[]) => list.join(', ') || 'Không có'
-  const actions = ACTION_PERMISSIONS.filter((p) => perms.has(p)).map((p) => PERMISSION_LABELS[p])
+  const actions = USE_PERMISSIONS.filter((k) => isAction(k) && perms.has(k)).map((k) => PERMISSION_LABELS[k])
   return [
     {
       label: 'Phạm vi',
@@ -99,7 +99,7 @@ export function summarizeAccess(input: AccessSummaryInput): { label: string; tex
       ),
     },
     { label: 'Chỉ xem', text: join(pages.filter((p) => p.level === 'view').map((p) => p.label)) },
-    { label: 'Duyệt và liên kết', text: [join(actions), ...links].join(' · ') },
+    { label: 'Thao tác và liên kết', text: [join(actions), ...links].join(' · ') },
   ]
 }
 
@@ -109,12 +109,12 @@ export function grantFromTrace(
   entry: Pick<AccessTraceEntry, 'permission' | 'kind' | 'reason' | 'facilityId'>,
   allFacilityIds: string[],
 ): { permissions: Permission[]; facilityIds: string[]; allFacilities?: boolean } {
-  const page = entry.permission as UsePermission
+  const key = entry.permission as UsePermission
   const extra: (Permission | undefined)[] =
     entry.kind === 'view'
-      ? [VIEW_PERMISSION_OF[page] ?? page]
+      ? [VIEW_PERMISSION_OF[key] ?? key]
       : entry.kind === 'delete'
-        ? [page, DELETE_PERMISSION_OF[page]]
+        ? [key, DELETE_PERMISSION_OF[key]]
         : [entry.permission]
   const permissions = [...new Set([...current.permissions, ...extra.filter((p): p is Permission => !!p)])]
   if (entry.reason !== 'out_of_scope') return { permissions, facilityIds: current.facilityIds }

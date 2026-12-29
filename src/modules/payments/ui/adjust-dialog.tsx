@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
@@ -30,7 +29,6 @@ export function AdjustDialog({ target, onClose }: { target: Target | null; onClo
 }
 
 function AdjustForm({ target, onClose }: { target: Target; onClose: () => void }) {
-  const router = useRouter()
   const [amount, setAmount] = useState(String(target.amount))
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
@@ -53,7 +51,6 @@ function AdjustForm({ target, onClose }: { target: Target; onClose: () => void }
       }
       toast.success('Đã điều chỉnh giá')
       onClose()
-      router.refresh()
     })
 
   return (

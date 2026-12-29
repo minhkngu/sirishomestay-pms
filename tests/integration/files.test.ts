@@ -1,16 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { eq } from 'drizzle-orm'
-import {
-  facilities,
-  files,
-  rooms,
-  leases,
-  tenants,
-  auditLogs,
-  userFacilities,
-  userPermissions,
-  userProfiles,
-} from '@/db'
+import { facilities, files, rooms, leases, tenants, auditLogs, userFacilities, userProfiles } from '@/db'
 import '@/modules/registrations'
 import { createIncident } from '@/modules/leasing/server/incidents/service'
 import { createTenant } from '@/modules/tenants/server/tenants/service'
@@ -29,6 +19,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import type { AccessContext, Permission } from '@/domain/access'
 import { createTestDb } from '../helpers/db'
 import type { DB } from '@/db/client'
+import { grantPermissions } from '../../scripts/seed/grant'
 
 function ctxOf(perms: Permission[], facilityIds: string[] = [], isAdmin = false): AccessContext {
   return {
@@ -53,7 +44,7 @@ describe('files', () => {
     storage = new MemoryStorage()
     fa = (await db.insert(facilities).values({ code: 'A', name: 'A' }).returning())[0].id
     fb = (await db.insert(facilities).values({ code: 'B', name: 'B' }).returning())[0].id
-    staffA = ctxOf(['tenants', 'contracts'], [fa])
+    staffA = ctxOf(['customers', 'contracts'], [fa])
     tenantA = (
       await createTenant(db, ctxOf([], [], true), {
         kind: 'vietnamese',
@@ -71,7 +62,7 @@ describe('files', () => {
     const ctx = ctxOf(['incidents'], [fa])
     await db.insert(userProfiles).values({ id: ctx.userId, email: 'w@x.com', fullName: 'Kỹ thuật' })
     await db.insert(userFacilities).values({ userId: ctx.userId, facilityId: fa })
-    await db.insert(userPermissions).values({ userId: ctx.userId, permission: 'incidents' })
+    await grantPermissions(db, ctx.userId, ['incidents'])
     return ctx
   }
 
@@ -113,7 +104,7 @@ describe('files', () => {
     })
     expect(pending.deletionRequestedAt).toBeInstanceOf(Date)
     expect(await listFiles(db, editor, 'incident_photo', incident.id)).toHaveLength(0)
-    const viewOnly = { ...ctxOf(['incidents_view'], [fa]), userId: editor.userId }
+    const viewOnly = { ...ctxOf(['incidents:view'], [fa]), userId: editor.userId }
     await expect(deleteFile(db, viewOnly, storage, fileId)).rejects.toThrow(ForbiddenError)
     await expect(getDownloadUrl(db, editor, storage, fileId, false)).rejects.toThrow(NotFoundError)
     await expect(getDownloadUrl(db, editor, storage, fileId, true)).rejects.toThrow(NotFoundError)
@@ -153,7 +144,7 @@ describe('files', () => {
     const [room] = await db.insert(rooms).values({ facilityId: fa, code: '101' }).returning()
     const editor = await incidentWorker()
     // Cùng người (có tên trong sự cố) nhưng chỉ còn quyền Xem.
-    const viewer = { ...ctxOf(['incidents_view'], [fa]), userId: editor.userId }
+    const viewer = { ...ctxOf(['incidents:view'], [fa]), userId: editor.userId }
     const incident = await createIncident(db, editor, {
       assigneeIds: [editor.userId],
       roomId: room.id,
@@ -195,7 +186,9 @@ describe('files', () => {
       .returning()
     const req = { ownerType: 'lease_photo' as const, ownerId: lease.id, contentType: 'image/jpeg' }
     await expect(requestUpload(db, ctxOf(['invoices'], [fa]), storage, req)).rejects.toThrow(ForbiddenError)
-    await expect(requestUpload(db, ctxOf(['tenants', 'contracts'], [fb]), storage, req)).rejects.toThrow(NotFoundError)
+    await expect(requestUpload(db, ctxOf(['customers', 'contracts'], [fb]), storage, req)).rejects.toThrow(
+      NotFoundError,
+    )
     await expect(requestUpload(db, staffA, storage, { ...req, contentType: 'application/pdf' })).rejects.toThrow(
       ValidationError,
     )
@@ -229,7 +222,7 @@ describe('files', () => {
   it('quyền chỉ xem khách không được mở ảnh giấy tờ định danh', async () => {
     const up = await requestUpload(db, staffA, storage, { ...doc, ownerId: tenantA, contentType: 'image/webp' })
     await confirmUpload(db, staffA, up.fileId)
-    const viewer = ctxOf(['tenants_view'], [fa])
+    const viewer = ctxOf(['customers:view'], [fa])
     await expect(listFiles(db, viewer, 'tenant_document', tenantA)).rejects.toThrow(ForbiddenError)
     await expect(getDownloadUrl(db, viewer, storage, up.fileId, false)).rejects.toThrow(ForbiddenError)
   })
@@ -240,7 +233,7 @@ describe('files', () => {
   })
 
   it('người cơ sở khác → NotFoundError; thiếu quyền → ForbiddenError', async () => {
-    const other = ctxOf(['tenants', 'contracts'], [fb])
+    const other = ctxOf(['customers', 'contracts'], [fb])
     await expect(
       requestUpload(db, other, storage, { ...doc, ownerId: tenantA, contentType: 'image/webp' }),
     ).rejects.toThrow(NotFoundError)
@@ -258,8 +251,8 @@ describe('files', () => {
     const { fileId } = await requestUpload(db, staffA, storage, { ...doc, ownerId: tenantA, contentType: 'image/png' })
     await confirmUpload(db, staffA, fileId)
     await db.update(tenants).set({ homeFacilityId: fb }).where(eq(tenants.id, tenantA))
-    const a = ctxOf(['tenants', 'tenants_delete'], [fa])
-    const b = ctxOf(['tenants', 'tenants_delete'], [fb])
+    const a = ctxOf(['customers', 'customers:delete'], [fa])
+    const b = ctxOf(['customers', 'customers:delete'], [fb])
     await expect(getDownloadUrl(db, a, storage, fileId, false)).rejects.toThrow(NotFoundError)
     await expect(deleteFile(db, a, storage, fileId)).rejects.toThrow(NotFoundError)
     await expect(getDownloadUrl(db, b, storage, fileId, false)).resolves.toBeTruthy()
@@ -320,7 +313,7 @@ describe('files', () => {
     await confirmUpload(db, staffA, up.fileId)
     const [row] = await db.select().from(files).where(eq(files.id, up.fileId))
     await expect(deleteFile(db, staffA, storage, up.fileId)).rejects.toThrow(ForbiddenError)
-    await deleteFile(db, ctxOf(['tenants', 'tenants_delete'], [fa]), storage, up.fileId)
+    await deleteFile(db, ctxOf(['customers', 'customers:delete'], [fa]), storage, up.fileId)
     expect(storage.deleted.sort()).toEqual([row.storageKey, row.thumbKey!].sort())
     expect(await db.select().from(files)).toHaveLength(0)
   })
@@ -334,7 +327,7 @@ describe('files', () => {
   })
 
   it('fileAccessPermission theo loại chủ sở hữu', () => {
-    expect(fileAccessPermission('tenant_document')).toBe('tenants')
+    expect(fileAccessPermission('tenant_document')).toBe('customers')
     expect(fileAccessPermission('handover_photo')).toBe('contracts')
     expect(fileAccessPermission('incident_photo')).toBe('incidents')
     expect(fileAccessPermission('signed_contract')).toBe('contracts')

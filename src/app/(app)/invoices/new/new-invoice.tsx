@@ -9,7 +9,8 @@ import { formatDateVN, todayVN } from '@/domain/dates'
 import { invoiceFeeOptions, computeDueDate, previewNewInvoice } from '@/modules/leasing'
 import { NewInvoiceForm } from '@/modules/leasing/ui'
 import { listFacilities, listFeeTypePrices, listFeeTypes, listFeeUnits } from '@/modules/facilities'
-import { getAccessContext, getSettings } from '@/modules/platform'
+import { cachedSettings } from '@/app/(app)/_lib/cached-settings'
+import { getAccessContext } from '@/modules/platform'
 import { InvoiceEditorWithFees } from '../[id]/invoice-editor-with-fees'
 
 export type NewInvoiceParams = { facility?: string; lease?: string; period?: string }
@@ -55,7 +56,7 @@ export async function NewInvoice({ sp }: { sp: NewInvoiceParams }) {
     listFeeTypes(db, ctx),
     listFeeUnits(db),
     listFeeTypePrices(db, ctx),
-    getSettings(db),
+    cachedSettings(),
   ])
   const rule = settings.dueRule
   const dueDefaultLabel =

@@ -1,13 +1,9 @@
 import { asc, inArray } from 'drizzle-orm'
-import { roles, userProfiles, userFacilities, userPermissions, userRoles, facilities } from '@/db'
+import { roles, userProfiles, userFacilities, userRoles, facilities } from '@/db'
 import type { DB } from '@/db/client'
-import {
-  type AccessContext,
-  type Permission,
-  assertCanView,
-  OWN_PERMISSION_SOURCE,
-  roleSourceLabel,
-} from '@/domain/access'
+import { type AccessContext, type Permission, assertCanView, roleSourceLabel } from '@/domain/access'
+import { compileRole, withOverrides } from '@/domain/table-rules'
+import { roleRules, userRules } from '@/modules/platform'
 
 export type UserRow = {
   id: string
@@ -22,11 +18,9 @@ export type UserRow = {
   facilityNames: string[]
   /** Tất cả cơ sở, gồm cả cơ sở mở sau này. */
   allFacilities: boolean
-  /** Quyền hiệu lực: hợp quyền cấp riêng và quyền của các vai trò đang gắn. */
+  /** Quyền hiệu lực: hợp quyền của các vai trò đang gắn, bảng đã chỉnh riêng thì theo quy tắc riêng. */
   permissions: Permission[]
-  /** Chỉ phần cấp riêng, ngoài các vai trò. */
-  ownPermissions: Permission[]
-  /** Nơi cấp từng quyền hiệu lực: "Cấp riêng" hoặc "Vai trò X". */
+  /** Nơi cấp từng quyền hiệu lực: "Vai trò X" hoặc "Chỉnh riêng". */
   permissionSources: Record<string, string[]>
   isAdmin: boolean
   roleIds: string[]
@@ -37,19 +31,19 @@ export type UserRow = {
 
 export async function listUsers(db: DB, ctx: AccessContext): Promise<UserRow[]> {
   assertCanView(ctx, 'users')
-  const [users, uf, up, ur, facs, roleRows] = await Promise.all([
+  const [users, uf, ur, facs, roleRows, byRole, byUser] = await Promise.all([
     db.select().from(userProfiles).orderBy(asc(userProfiles.fullName)),
     db.select().from(userFacilities),
-    db.select().from(userPermissions),
     db.select().from(userRoles),
     db.select().from(facilities),
     db.select().from(roles),
+    roleRules(db),
+    userRules(db),
   ])
   const roleById = new Map(roleRows.map((r) => [r.id, r]))
   const facName = new Map(facs.map((f) => [f.id, f.name]))
   return users.map((u) => {
     const facilityIds = uf.filter((x) => x.userId === u.id).map((x) => x.facilityId)
-    const ownPermissions = up.filter((x) => x.userId === u.id).map((x) => x.permission as Permission)
     const mine = ur
       .filter((x) => x.userId === u.id)
       .map((x) => roleById.get(x.roleId))
@@ -59,8 +53,11 @@ export async function listUsers(db: DB, ctx: AccessContext): Promise<UserRow[]> 
       const list = (sources[perm] ??= [])
       if (!list.includes(source)) list.push(source)
     }
-    for (const p of ownPermissions) grant(p, OWN_PERMISSION_SOURCE)
-    for (const r of mine) for (const p of r.permissions) grant(p, roleSourceLabel(r.name))
+    const ruleSources = withOverrides(
+      mine.map((r) => ({ label: roleSourceLabel(r.name), rules: byRole.get(r.id) ?? [] })),
+      u.isAdmin ? [] : (byUser.get(u.id) ?? []),
+    )
+    for (const source of ruleSources) for (const p of compileRole(source)) grant(p, source.label)
     return {
       id: u.id,
       email: u.email,
@@ -73,7 +70,6 @@ export async function listUsers(db: DB, ctx: AccessContext): Promise<UserRow[]> 
       facilityNames: u.allFacilities ? ['Tất cả cơ sở'] : facilityIds.map((id) => facName.get(id) ?? '?'),
       allFacilities: u.allFacilities,
       permissions: Object.keys(sources) as Permission[],
-      ownPermissions,
       permissionSources: sources,
       isAdmin: u.isAdmin,
       roleIds: mine.map((r) => r.id),

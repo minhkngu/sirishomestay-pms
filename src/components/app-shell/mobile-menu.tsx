@@ -3,7 +3,7 @@
 import { SignOutIcon as LogOut, SlidersHorizontalIcon as Sliders, XIcon } from '@phosphor-icons/react/ssr'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useState, type Ref } from 'react'
+import { useState, type ReactNode, type Ref } from 'react'
 import { useTelegram } from '@/components/telegram/telegram-provider'
 import { cn } from '@/lib/utils'
 import { menuPathOf } from './nav-routes'
@@ -19,12 +19,14 @@ export function MobileMenu({
   userName,
   logoutAction,
   onClose,
+  extra,
 }: {
   ref: Ref<HTMLElement>
   items: NavItem[]
   userName: string
   logoutAction: (formData: FormData) => Promise<void>
   onClose: () => void
+  extra?: ReactNode
 }) {
   const pathname = menuPathOf(usePathname())
   const { isTelegram, hapticSelect } = useTelegram()
@@ -80,6 +82,7 @@ export function MobileMenu({
       </div>
       <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pb-4">
         {editing && <MenuCustomize items={items} prefs={prefs} />}
+        {!editing && extra && <div onClick={onClose}>{extra}</div>}
         {NAV_SECTION_ORDER.map((section) => {
           const group = editing ? [] : shown.filter((i) => i.section === section)
           if (group.length === 0) return null

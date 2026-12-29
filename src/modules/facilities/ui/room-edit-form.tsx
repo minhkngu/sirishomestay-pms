@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -31,7 +30,6 @@ type Props = {
 }
 
 export function RoomEditForm({ room, amenities, selectedIds, floors }: Props) {
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [pending, start] = useTransition()
   const [err, setErr] = useState<string | null>(null)
@@ -106,7 +104,6 @@ export function RoomEditForm({ room, amenities, selectedIds, floors }: Props) {
                 return
               }
               setOpen(false)
-              router.refresh()
             })
           }
         >

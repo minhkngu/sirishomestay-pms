@@ -1,23 +1,30 @@
-import { and, asc, eq } from 'drizzle-orm'
-import { hrSalaryAdvances, userProfiles } from '@/db'
+import { and, eq } from 'drizzle-orm'
+import { advanceLimit } from '../payroll/service'
+import { formatVND } from '@/domain/money'
+import { hrSalaryAdvances } from '@/db'
 import type { DB } from '@/db/client'
-import { can, ForbiddenError, NotFoundError, type AccessContext } from '@/domain/access'
+import { ForbiddenError, NotFoundError, type AccessContext, can, canView } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
 import { lockPayroll } from '@/modules/hr-core'
 import { getMyEmployeeId } from '@/modules/hr'
-import { loadAccessContext, readAppSetting, recordAudit, writeAppSetting } from '@/modules/platform'
 import {
-  ADVANCE_APPROVERS_KEY,
-  advanceApproversSchema,
-  canDecideAdvance,
-  type AdvanceApproverIds,
-} from '../../domain/advance-approvers'
+  announceWorkflowStep,
+  decideRecord,
+  loadAccessContext,
+  recordAudit,
+  registerWorkflowHandler,
+  submitApproval,
+  withdrawRecord,
+} from '@/modules/platform'
+import { approvalOf, advanceNotice, notifyAdvanceApproved } from './notify'
 import { advanceRejectSchema, advanceRequestSchema } from './schemas'
-import { assertAdvanceAllocationUnrecorded } from './service'
+import { assertAdvanceAllocationUnrecorded, canPayAdvance } from './service'
 
 export type AdvanceRow = typeof hrSalaryAdvances.$inferSelect
+
+const POINT = ['hr_payroll', 'create_advance'] as const
 
 const OPEN_MESSAGE = 'Bạn đang có một yêu cầu ứng lương chờ duyệt. Hãy rút hoặc chờ xử lý xong'
 const DONE_MESSAGE = 'Yêu cầu đã được xử lý'
@@ -40,7 +47,8 @@ export async function requestSalaryAdvance(
   if (!employeeId) throw new ValidationError('Tài khoản chưa có hồ sơ nhân viên nên chưa gửi được yêu cầu ứng')
   if (data.paidOn < todayVN(now))
     throw new ValidationError('Ngày cần không được trước hôm nay', { paidOn: 'Ngày cần không được trước hôm nay' })
-  return db.transaction(async (tx) => {
+  let waiting: Awaited<ReturnType<typeof submitApproval>> = null
+  const created = await db.transaction(async (tx) => {
     const [open] = await tx
       .select({ id: hrSalaryAdvances.id })
       .from(hrSalaryAdvances)
@@ -67,127 +75,161 @@ export async function requestSalaryAdvance(
       summary: 'Gửi yêu cầu ứng lương',
       after: row,
     })
-    return row
+    waiting = await submitApproval(tx, ctx, await approvalOf(tx, row))
+    if (waiting) return row
+    // Không cần duyệt thì vào thẳng chờ chi.
+    await lockPayroll(tx, row.startMonth)
+    await assertAdvanceAllocationUnrecorded(tx, employeeId, row.startMonth)
+    const [ready] = await tx
+      .update(hrSalaryAdvances)
+      .set({ status: 'pending' })
+      .where(eq(hrSalaryAdvances.id, row.id))
+      .returning()
+    return ready
   })
+  const request = waiting as Awaited<ReturnType<typeof submitApproval>>
+  if (request) await announceWorkflowStep(db, request.id)
+  return created
 }
 
 /** Người gửi rút yêu cầu khi còn chờ duyệt. */
 export async function cancelSalaryAdvanceRequest(db: DB, ctx: AccessContext, id: string): Promise<AdvanceRow> {
-  return db.transaction(async (tx) => {
+  const removed = await db.transaction(async (tx) => {
     const before = await lockAdvance(tx, id)
     if (before.createdBy !== ctx.userId) throw new ForbiddenError('Chỉ người gửi rút được yêu cầu')
     if (before.status !== 'requested') throw new ValidationError('Yêu cầu đã được xử lý, không rút được')
-    const [row] = await tx
-      .update(hrSalaryAdvances)
-      .set({ status: 'cancelled' })
-      .where(eq(hrSalaryAdvances.id, id))
-      .returning()
-    await recordAudit(tx, ctx, {
-      action: 'update',
-      entity: 'hr_advance',
-      entityId: id,
-      summary: 'Rút yêu cầu ứng lương',
-      before,
-      after: row,
-    })
-    return row
+    return markCancelled(tx, ctx, before)
   })
+  await withdrawRecord(db, ctx, ...POINT, id)
+  return removed
 }
 
-/** Duyệt: yêu cầu thành khoản ứng chờ chi, tính vào lương từ kỳ của ngày cần. */
-export async function approveSalaryAdvance(db: DB, ctx: AccessContext, id: string): Promise<AdvanceRow> {
-  return db.transaction(async (tx) => {
-    const before = await lockAdvance(tx, id)
-    if (!canDecideAdvance(ctx, before)) throw new ForbiddenError('Bạn không được duyệt yêu cầu này')
-    if (before.status !== 'requested') throw new ValidationError(DONE_MESSAGE)
-    // Khoản ứng vào kỳ đã ghi thực chi sẽ làm lệch phân bổ đã lưu, nên chặn như khi nhân sự ghi trực tiếp.
-    await lockPayroll(tx, before.startMonth)
-    await assertAdvanceAllocationUnrecorded(tx, before.employeeId, before.startMonth)
-    const [row] = await tx
-      .update(hrSalaryAdvances)
-      .set({ status: 'pending', decidedBy: ctx.userId, decidedAt: new Date() })
-      .where(eq(hrSalaryAdvances.id, id))
-      .returning()
-    await recordAudit(tx, ctx, {
-      action: 'update',
-      entity: 'hr_advance',
-      entityId: id,
-      summary: 'Duyệt yêu cầu ứng lương',
-      before,
-      after: row,
-    })
-    return row
+async function markCancelled(tx: DB, ctx: AccessContext, before: AdvanceRow) {
+  const [row] = await tx
+    .update(hrSalaryAdvances)
+    .set({ status: 'cancelled' })
+    .where(eq(hrSalaryAdvances.id, before.id))
+    .returning()
+  await recordAudit(tx, ctx, {
+    action: 'update',
+    entity: 'hr_advance',
+    entityId: before.id,
+    summary: 'Rút yêu cầu ứng lương',
+    before,
+    after: row,
   })
+  return row
+}
+
+/** Duyệt bước đang chờ; hết bước thì yêu cầu thành khoản ứng chờ chi, tính vào lương từ kỳ của ngày cần. */
+export async function approveSalaryAdvance(db: DB, ctx: AccessContext, id: string): Promise<AdvanceRow> {
+  await decideRecord(db, ctx, POINT, id, { approve: true }, 'Bạn không được duyệt yêu cầu này')
+  return advanceOf(db, id)
+}
+
+async function markApproved(tx: DB, ctx: AccessContext, before: AdvanceRow) {
+  // Khoản ứng vào kỳ đã ghi thực chi sẽ làm lệch phân bổ đã lưu, nên chặn như khi nhân sự ghi trực tiếp.
+  await lockPayroll(tx, before.startMonth)
+  await assertAdvanceAllocationUnrecorded(tx, before.employeeId, before.startMonth)
+  const [row] = await tx
+    .update(hrSalaryAdvances)
+    .set({ status: 'pending', decidedBy: ctx.userId, decidedAt: new Date() })
+    .where(eq(hrSalaryAdvances.id, before.id))
+    .returning()
+  await recordAudit(tx, ctx, {
+    action: 'update',
+    entity: 'hr_advance',
+    entityId: before.id,
+    summary: 'Duyệt yêu cầu ứng lương',
+    before,
+    after: row,
+  })
+  return row
 }
 
 /** Từ chối cần lý do để nhân viên biết. */
 export async function rejectSalaryAdvance(db: DB, ctx: AccessContext, input: unknown): Promise<AdvanceRow> {
   const { id, reason } = parseInput(advanceRejectSchema, input)
-  return db.transaction(async (tx) => {
-    const before = await lockAdvance(tx, id)
-    if (!canDecideAdvance(ctx, before)) throw new ForbiddenError('Bạn không được từ chối yêu cầu này')
-    if (before.status !== 'requested') throw new ValidationError(DONE_MESSAGE)
-    const [row] = await tx
-      .update(hrSalaryAdvances)
-      .set({ status: 'rejected', rejectReason: reason, decidedBy: ctx.userId, decidedAt: new Date() })
-      .where(eq(hrSalaryAdvances.id, id))
-      .returning()
-    await recordAudit(tx, ctx, {
-      action: 'update',
-      entity: 'hr_advance',
-      entityId: id,
-      summary: 'Từ chối yêu cầu ứng lương',
-      before,
-      after: row,
-    })
-    return row
+  await decideRecord(db, ctx, POINT, id, { approve: false, reason }, 'Bạn không được từ chối yêu cầu này')
+  return advanceOf(db, id)
+}
+
+async function markRejected(tx: DB, ctx: AccessContext, before: AdvanceRow, reason: string) {
+  const [row] = await tx
+    .update(hrSalaryAdvances)
+    .set({ status: 'rejected', rejectReason: reason, decidedBy: ctx.userId, decidedAt: new Date() })
+    .where(eq(hrSalaryAdvances.id, before.id))
+    .returning()
+  await recordAudit(tx, ctx, {
+    action: 'update',
+    entity: 'hr_advance',
+    entityId: before.id,
+    summary: 'Từ chối yêu cầu ứng lương',
+    before,
+    after: row,
   })
+  return row
 }
 
-/** Người được chọn nhận tin duyệt; `null` khi chưa chọn ai (mọi người có quyền Duyệt ứng lương đều nhận tin). */
-export async function loadAdvanceApproverIds(db: Pick<DB, 'select'>): Promise<AdvanceApproverIds> {
-  const parsed = advanceApproversSchema.safeParse(await readAppSetting(db, ADVANCE_APPROVERS_KEY))
-  return parsed.success && parsed.data.userIds.length > 0 ? new Set(parsed.data.userIds) : null
+async function advanceOf(db: Pick<DB, 'select'>, id: string): Promise<AdvanceRow> {
+  const [row] = await db.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.id, id))
+  if (!row) throw new NotFoundError()
+  return row
 }
 
-export type AdvanceApproverRow = {
-  id: string
-  name: string
-  telegramId: string | null
-  isAdmin: boolean
-  /** Được chọn nhận tin duyệt. */
-  selected: boolean
-  /** Đang nhận tin thật: người được chọn, hoặc mọi người có quyền khi chưa chọn ai. */
-  active: boolean
+async function userOf(tx: DB, userId: string | null) {
+  const ctx = userId ? await loadAccessContext(tx, userId) : null
+  if (!ctx) throw new ForbiddenError('Tài khoản không còn hoạt động')
+  return ctx
 }
 
-/** Những người duyệt được ứng lương (quản trị viên và người có quyền Duyệt ứng lương), kèm việc họ được chọn nhận tin hay không. */
-export async function listAdvanceApprovers(db: DB): Promise<AdvanceApproverRow[]> {
-  const chosen = await loadAdvanceApproverIds(db)
-  const users = await db
-    .select({ id: userProfiles.id, name: userProfiles.fullName, telegramId: userProfiles.telegramUserId })
-    .from(userProfiles)
-    .where(eq(userProfiles.isActive, true))
-    .orderBy(asc(userProfiles.fullName))
-  const found: AdvanceApproverRow[] = []
-  for (const user of users) {
-    const ctx = await loadAccessContext(db, user.id)
-    if (!ctx || !can(ctx, 'hr_advance_approve')) continue
-    const selected = chosen?.has(user.id) ?? false
-    found.push({ ...user, isAdmin: ctx.isAdmin, selected, active: chosen === null || selected })
-  }
-  return found
-}
-
-/** Chọn người nhận tin duyệt (quản trị, cài đặt chung). Chỉ chọn được người đang hoạt động có quyền Duyệt ứng lương; rỗng là bỏ chọn hết. */
-export async function saveAdvanceApprovers(db: DB, ctx: AccessContext, input: unknown): Promise<string[]> {
-  const { userIds } = parseInput(advanceApproversSchema, input)
-  const ids = [...new Set(userIds)]
-  for (const id of ids) {
-    const chosen = await loadAccessContext(db, id)
-    if (!chosen || !can(chosen, 'hr_advance_approve'))
-      throw new ValidationError('Chỉ chọn được người có quyền Duyệt ứng lương và đang hoạt động')
-  }
-  await writeAppSetting(db, ctx, ADVANCE_APPROVERS_KEY, { userIds: ids }, 'Chọn người nhận tin duyệt ứng lương')
-  return ids
-}
+registerWorkflowHandler(...POINT, {
+  apply: async (tx, row) => {
+    const before = await lockAdvance(tx, row.recordId!)
+    if (before.status !== 'requested') throw new ValidationError(DONE_MESSAGE)
+    await markApproved(tx, await userOf(tx, row.decidedBy), before)
+    return before.id
+  },
+  rejected: async (tx, row) => {
+    const before = await lockAdvance(tx, row.recordId!)
+    await markRejected(tx, await userOf(tx, row.decidedBy), before, row.rejectReason ?? '')
+  },
+  withdrawn: async (tx, row) => {
+    const before = await lockAdvance(tx, row.recordId!)
+    if (before.status === 'requested') await markCancelled(tx, await userOf(tx, row.requesterId), before)
+  },
+  notice: async (db, row) => advanceNotice(db, await advanceOf(db, row.recordId!)),
+  // Duyệt xong bước cuối: nhóm Chờ chi nhận tin ngay.
+  decided: async (db, row) => {
+    if (row.status !== 'approved') return
+    const actor = row.decidedBy ? await loadAccessContext(db, row.decidedBy) : null
+    await notifyAdvanceApproved(db, await advanceOf(db, row.recordId!), actor?.fullName)
+  },
+  detail: async (db, ctx, row) => {
+    const advance = await advanceOf(db, row.recordId!)
+    const limit = row.status === 'pending' ? await advanceLimit(db, advance.employeeId, todayVN()) : null
+    return {
+      // Chỉ khoản đã chi mới có dòng trong Bảng lương để đối chiếu.
+      href:
+        canView(ctx, 'hr_payroll') && advance.status === 'paid'
+          ? `/hr/advances?month=${advance.paidOn.slice(0, 7)}&focus=${advance.id}`
+          : undefined,
+      rows:
+        row.status === 'pending'
+          ? [
+              {
+                label: 'Ứng tối đa đến hôm nay',
+                value: limit
+                  ? `${formatVND(limit.max)} ₫ (lương đã làm ${formatVND(limit.earned)} − đã ứng và chờ chi ${formatVND(limit.owed)})`
+                  : 'Chưa đủ dữ liệu lương',
+              },
+            ]
+          : [],
+    }
+  },
+  // Người xem Bảng lương thấy mọi đơn ứng; người chi và kế toán thấy khoản đã duyệt (Quỹ kế toán dẫn sang đây).
+  watches: async (_db, ctx, rows) => {
+    const payer = canPayAdvance(ctx) || can(ctx, 'payment_requests.pay') || canView(ctx, 'finance_cash')
+    return rows.filter((r) => canView(ctx, 'hr_payroll') || (payer && r.status === 'approved')).map((r) => r.id)
+  },
+})

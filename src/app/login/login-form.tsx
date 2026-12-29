@@ -24,7 +24,7 @@ export function LoginForm({ telegramInitData }: { telegramInitData?: string }) {
           <input type="hidden" name="telegramInitData" value={telegramInitData ?? ''} />
           <input type="hidden" name="remember" value={remember ? '1' : '0'} />
           <div className="space-y-1.5">
-            <Label htmlFor="email" className="text-xs font-medium text-foreground/80">
+            <Label htmlFor="email" className="text-xs font-medium text-foreground">
               Email
             </Label>
             <div className="relative">
@@ -43,7 +43,7 @@ export function LoginForm({ telegramInitData }: { telegramInitData?: string }) {
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="password" className="text-xs font-medium text-foreground/80">
+            <Label htmlFor="password" className="text-xs font-medium text-foreground">
               Mật khẩu
             </Label>
             <div className="relative">
@@ -59,7 +59,7 @@ export function LoginForm({ telegramInitData }: { telegramInitData?: string }) {
               <Lock className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground/70" />
             </div>
           </div>
-          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground/80">
+          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
             <Checkbox
               aria-label="Ghi nhớ đăng nhập"
               checked={remember}

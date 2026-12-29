@@ -12,7 +12,7 @@ vi.mock('@/app/api/_lib/run-scheduled-telegram-rules', async () => {
   return { ...actual, runScheduledTelegramRules: (...args: unknown[]) => mockRun(...args) }
 })
 vi.mock('@/db/client', () => ({ db: {} }))
-vi.mock('@/modules/platform', () => ({}))
+vi.mock('@/modules/platform', () => ({ pruneNotifications: vi.fn() }))
 vi.mock('@/modules/dashboard', () => ({}))
 
 import { POST } from '@/app/api/telegram/scheduled-run/route'

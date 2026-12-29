@@ -1,7 +1,14 @@
 import { and, asc, eq, inArray, isNull, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import { depositEntries, expenses, invoiceLines, invoices, leases, payments, rooms, tenants } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, can, seesAllFacilities, type AccessContext, assertCanOnRecord } from '@/domain/access'
+import {
+  facilityScope,
+  assertCan,
+  can,
+  seesAllFacilities,
+  type AccessContext,
+  assertCanOnRecord,
+} from '@/domain/access'
 import { depositHeld, depositMovement, expenseLabel, type LedgerRow } from '@/domain/cashbook'
 import { splitPaymentsDepositFirst, transferCredit } from '@/domain/deposit'
 import { VN_TIME_ZONE } from '@/domain/dates'
@@ -23,7 +30,8 @@ function scopeOf(ctx: AccessContext, facilityId?: string): string[] | null {
     assertCan(ctx, 'cashbook', facilityId)
     return [facilityId]
   }
-  return ctx.isAdmin ? null : [...ctx.facilityIds]
+  const all = facilityScope(ctx, 'cashbook')
+  return all === 'all' ? null : all
 }
 const inScope = (column: Parameters<typeof inArray>[0], scope: string[] | null) =>
   scope ? inArray(column, scope.length ? scope : NONE) : undefined
@@ -274,7 +282,13 @@ export async function listCashbook(
   return { rows, depositHeld: depositHeld(depAll) }
 }
 
-export async function addExpense(db: DB, ctx: AccessContext, input: unknown) {
+export async function addExpense(
+  db: DB,
+  ctx: AccessContext,
+  input: unknown,
+  /** Đề nghị chi đã kiểm quyền chi phiếu thì không đòi thêm quyền Thu chi. */
+  options?: { skipPermission?: boolean },
+) {
   const parsed = expenseInput.safeParse(input)
   if (!parsed.success)
     throw new ValidationError(
@@ -282,7 +296,7 @@ export async function addExpense(db: DB, ctx: AccessContext, input: unknown) {
       Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0] ?? '_'), i.message])),
     )
   const data = parsed.data
-  assertCashFacility(ctx, data.facilityId)
+  if (!options?.skipPermission) assertCashFacility(ctx, data.facilityId)
   await assertRoomInFacility(db, data.roomId ?? null, data.facilityId)
   return db.transaction(async (tx) => {
     const [row] = await tx
@@ -335,7 +349,7 @@ export async function deleteExpense(db: DB, ctx: AccessContext, id: string): Pro
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(expenses).where(eq(expenses.id, id))
     if (!before) throw new NotFoundError()
-    assertCanOnRecord(ctx, 'payments_pay', before.facilityId, 'all_facilities')
+    assertCanOnRecord(ctx, 'payment_requests.pay', before.facilityId, 'all_facilities')
     await tx.delete(expenses).where(eq(expenses.id, id))
     await recordAudit(tx, ctx, {
       action: 'delete',
@@ -374,7 +388,7 @@ export async function removeRequestExpenses(
     if (!row) continue
     taken.add(row.id)
     // Khoản do phiếu chi sinh ra: ai được chi ở cơ sở đó thì được đảo (khoản Chung cần phạm vi tất cả cơ sở).
-    if (!input.skipPermission) assertCanOnRecord(ctx, 'payments_pay', row.facilityId, 'all_facilities')
+    if (!input.skipPermission) assertCanOnRecord(ctx, 'payment_requests.pay', row.facilityId, 'all_facilities')
     await tx.delete(expenses).where(eq(expenses.id, row.id))
     await recordAudit(tx, ctx, {
       action: 'delete',

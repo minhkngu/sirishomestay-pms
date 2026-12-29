@@ -1,8 +1,9 @@
+import { canFinanceCash } from '@/domain/table-rules'
 import { eq, sql, inArray } from 'drizzle-orm'
 import { financeCashEntries } from '@/db'
 import type { DB } from '@/db/client'
 import { z } from 'zod'
-import { assertCan, assertCanView, type AccessContext } from '@/domain/access'
+import { can, type AccessContext } from '@/domain/access'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { formatVND } from '@/domain/money'
 import { parseInput } from '@/lib/zod-errors'
@@ -16,7 +17,6 @@ import {
 } from '../../domain/finance-cash'
 
 /** Ai được chi phiếu (quyền Chi tiền) thì xem và quản lý sổ tiền mặt của tài chính. */
-const PERMISSION = 'payments_pay'
 
 export type FinanceCashRow = {
   id: string
@@ -52,15 +52,20 @@ function assertEnough(balance: number, amount: number) {
     )
 }
 
+function assertFinanceCash(ctx: AccessContext, level: 'view' | 'edit') {
+  if (!canFinanceCash(ctx, level)) throw new ForbiddenError()
+}
+
 /** Chỉ số dư hiện có, cho nơi chi phiếu cần cho người chi biết còn bao nhiêu. */
 export async function getFinanceCashBalance(db: DB, ctx: AccessContext): Promise<number> {
-  assertCanView(ctx, PERMISSION)
+  // Người chi phiếu bằng tiền mặt cần biết số dư, dù không được mở sổ.
+  if (!can(ctx, 'payment_requests.pay')) assertFinanceCash(ctx, 'view')
   return currentBalance(db)
 }
 
 /** Số dư và các dòng, mới nhất trước; mỗi dòng kèm số dư ngay sau nó. */
 export async function getFinanceCash(db: DB, ctx: AccessContext) {
-  assertCanView(ctx, PERMISSION)
+  assertFinanceCash(ctx, 'view')
   const rows = await db
     .select()
     .from(financeCashEntries)
@@ -90,7 +95,7 @@ export async function getFinanceCash(db: DB, ctx: AccessContext) {
 
 /** Nạp hoặc rút tiền nhập tay. Rút không được vượt số dư. */
 export async function addFinanceCashEntry(db: DB, ctx: AccessContext, input: unknown) {
-  assertCan(ctx, PERMISSION)
+  assertFinanceCash(ctx, 'edit')
   const data = parseInput(financeCashEntryInput, input)
   return db.transaction(async (trx) => {
     const tx = trx as unknown as DB
@@ -113,7 +118,7 @@ export async function addFinanceCashEntry(db: DB, ctx: AccessContext, input: unk
 
 /** Xoá dòng nhập tay nhầm; dòng chi phiếu không xoá được, và số dư không được âm sau khi xoá. */
 export async function deleteFinanceCashEntry(db: DB, ctx: AccessContext, id: string) {
-  assertCan(ctx, PERMISSION)
+  assertFinanceCash(ctx, 'edit')
   if (!z.uuid().safeParse(id).success) throw new ValidationError('Mã dòng sổ tiền mặt không hợp lệ')
   return db.transaction(async (trx) => {
     const tx = trx as unknown as DB
@@ -208,7 +213,7 @@ export async function releaseFinanceCashOfAdvance(tx: DB, ctx: AccessContext, ad
 
 /** Tổng tiền mặt một phiếu đã trừ khỏi sổ (0 nếu phiếu không chi tiền mặt). */
 export async function getFinanceCashOfRequest(db: DB, ctx: AccessContext, requestId: string): Promise<number> {
-  assertCanView(ctx, PERMISSION)
+  if (!can(ctx, 'payment_requests.pay')) assertFinanceCash(ctx, 'view')
   const [row] = await db
     .select({ total: sql<string>`coalesce(sum(${financeCashEntries.amount}), 0)` })
     .from(financeCashEntries)

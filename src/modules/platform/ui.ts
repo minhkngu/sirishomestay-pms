@@ -1,6 +1,7 @@
 // Cổng component của module platform.
 export { FileUpload, uploadOne } from './ui/file-upload'
 export { AttachmentPhotos } from './ui/attachment-photos'
+export { ApprovalTimeline } from './ui/approval-timeline'
 export { PhotoPicker } from './ui/photo-picker'
 export { MAX_IMAGE_BYTES } from './domain/upload-limits'
 
@@ -8,4 +9,9 @@ export { AuditTable } from './ui/audit-table'
 export { RecordAuditHistory } from './ui/record-audit-history'
 export { TelegramNotificationsSettings } from './ui/telegram-notifications-settings'
 export { TelegramRecordShare } from './ui/telegram-record-share'
-export { TelegramShareSettingsCard } from './ui/telegram-share-settings'
+export { DevTables } from './ui/dev-tables'
+export { TableWorkflows, WorkflowBoard } from './ui/workflow-board'
+export { NotificationBell } from './ui/notification-bell'
+export { NotificationHistory } from './ui/notification-history'
+export { NotificationMenuLink } from './ui/notification-menu-link'
+export { NotificationProvider } from './ui/notification-provider'

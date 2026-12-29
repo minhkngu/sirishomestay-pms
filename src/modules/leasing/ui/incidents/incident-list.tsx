@@ -4,7 +4,6 @@ import { cn } from '@/lib/utils'
 import { KanbanIcon, ListIcon } from '@phosphor-icons/react/ssr'
 import { toolbarSelect } from '@/components/list/toolbar-style'
 import { useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Input } from '@/components/ui/input'
@@ -43,7 +42,6 @@ export function IncidentList({
   deletableIds?: string[]
   editableIds?: string[]
 }) {
-  const router = useRouter()
   const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null)
   const mine = useListParam('mine') === '1'
   const allowed = useMemo(() => facilities.map((f) => f.id), [facilities])
@@ -225,7 +223,6 @@ export function IncidentList({
           if (!r.ok) return void toast.error(r.error)
           toast.success('Đã xoá sự cố')
           setDeleting(null)
-          router.refresh()
         }}
       />
     </div>

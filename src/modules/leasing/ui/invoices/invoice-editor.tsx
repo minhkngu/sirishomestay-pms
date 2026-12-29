@@ -1,5 +1,6 @@
 'use client'
 
+import { approvalSent } from '@/components/approval-sent'
 import { RowDeleteButton } from '@/components/row-actions'
 import { DateField } from '@/components/date-field'
 import { useRouter } from 'next/navigation'
@@ -210,6 +211,9 @@ function LineTime({
     </div>
   )
 }
+/** `persist` trả về khi khoản điều chỉnh đã gửi duyệt. */
+const SENT = 'sent'
+
 export function InvoiceEditor(p: Props) {
   const router = useRouter()
   const [pending, start] = useTransition()
@@ -369,6 +373,8 @@ export function InvoiceEditor(p: Props) {
       })),
       ...taxLine,
     ])
+    // Khoản điều chỉnh đã gửi duyệt: lần lưu này không ghi gì, không phải lỗi.
+    if (approvalSent(r)) return SENT
     if (!r.ok) return r.error ?? 'Không lưu được các dòng'
     if (due && due !== (p.dueDateIso ?? '')) {
       const d = await setInvoiceDueDateAction(id, due)
@@ -417,6 +423,7 @@ export function InvoiceEditor(p: Props) {
   const saveAll = (extra?: { staged: Record<string, string>; opening: Record<string, string> }) =>
     start(async () => {
       const error = await persist(extra)
+      if (error === SENT) return void router.refresh()
       if (error) {
         toast.error(error)
         router.refresh()
@@ -429,7 +436,6 @@ export function InvoiceEditor(p: Props) {
         return
       }
       toast.success('Đã lưu hoá đơn')
-      router.refresh()
     })
 
   const isMeterLine = (l: Line) =>
@@ -484,19 +490,20 @@ export function InvoiceEditor(p: Props) {
                 onClick={() =>
                   start(async () => {
                     const error = await persist()
+                    if (error === SENT) return void router.refresh()
                     if (error) {
                       toast.error(error)
                       router.refresh()
                       return
                     }
                     const r = await approveInvoiceAction(p.id!, due ? { dueDate: due } : {})
+                    if (approvalSent(r)) return void router.refresh()
                     if (!r.ok) {
                       toast.error(r.error)
                       router.refresh()
                       return
                     }
                     toast.success('Đã duyệt hoá đơn')
-                    router.refresh()
                   })
                 }
                 className="gap-1.5 rounded-xl text-xs font-medium"
@@ -648,7 +655,7 @@ export function InvoiceEditor(p: Props) {
                   <label className="space-y-1 lg:space-y-0">
                     <span className="block text-xs text-muted-foreground lg:hidden">Số lượng</span>
                     {isMeterLine(l) ? (
-                      <span className="hidden h-9 items-center justify-end text-muted-foreground/60 lg:flex">—</span>
+                      <span className="hidden h-9 items-center justify-end text-muted-foreground lg:flex">—</span>
                     ) : (
                       <input
                         type="number"

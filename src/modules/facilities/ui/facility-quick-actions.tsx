@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { PauseCircleIcon as Pause, PlayCircleIcon as Play, PlusIcon as Plus } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
@@ -34,7 +33,6 @@ const LOCATION_SUGGESTIONS = ['Tầng 1', 'Tầng 2', 'Tầng 3', 'Sân thượn
 
 /** Sửa cơ sở (popup đầy đủ), ngừng/dùng lại và xoá ngay trong danh sách. */
 export function FacilityQuickActions({ facility }: { facility: Facility }) {
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [pending, start] = useTransition()
   const [err, setErr] = useState<string | null>(null)
@@ -55,7 +53,6 @@ export function FacilityQuickActions({ facility }: { facility: Facility }) {
         return
       }
       after?.()
-      router.refresh()
     })
 
   function addLocation(raw: string) {
@@ -244,7 +241,6 @@ export function FacilityQuickActions({ facility }: { facility: Facility }) {
                   }
                   toast.success('Đã lưu thông tin cơ sở')
                   setOpen(false)
-                  router.refresh()
                 })
               }
             >

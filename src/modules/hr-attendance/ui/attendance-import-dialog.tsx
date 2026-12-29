@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { FileArrowUpIcon as FileUp } from '@phosphor-icons/react/ssr'
 import { FormDialog } from '@/components/form-dialog'
@@ -34,7 +33,6 @@ const ACTION_STYLE = {
 
 /** Nhập công thực tế từ Excel: tải mẫu → chọn file → xem trước từng dòng → xác nhận mới ghi vào dữ liệu. */
 export function AttendanceImportDialog() {
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [month, setMonth] = useState(() => todayVN().slice(0, 7))
   const [pending, start] = useTransition()
@@ -50,7 +48,6 @@ export function AttendanceImportDialog() {
   const close = (next: boolean) => {
     setOpen(next)
     if (!next) {
-      if (done) router.refresh()
       reset()
     }
   }

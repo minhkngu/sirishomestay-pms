@@ -47,7 +47,7 @@ describe('Soi quyền: mỗi lần kiểm quyền ghi đúng một dòng', () =>
   })
 
   it('xem và xoá ghi một dòng dù bên trong kiểm nhiều quyền', () => {
-    const { ctx, seen } = ctxWith(['rooms_view'])
+    const { ctx, seen } = ctxWith(['rooms:view'])
     expect(canView(ctx, 'rooms')).toBe(true)
     expect(canDelete(ctx, 'rooms')).toBe(false)
     expect(seen.map((e) => [e.kind, e.allowed, e.reason])).toEqual([
@@ -69,9 +69,9 @@ describe('Soi quyền: mỗi lần kiểm quyền ghi đúng một dòng', () =>
   })
 
   it('bản ghi Chung: thiếu phạm vi tất cả cơ sở thì ghi là ngoài phạm vi', () => {
-    const { ctx, seen } = ctxWith(['tenants'])
-    expect(canOnRecord(ctx, 'tenants', null, 'all_facilities')).toBe(false)
-    expect(canViewOnRecord(ctx, 'tenants', 'f1', 'all_facilities')).toBe(true)
+    const { ctx, seen } = ctxWith(['customers'])
+    expect(canOnRecord(ctx, 'customers', null, 'all_facilities')).toBe(false)
+    expect(canViewOnRecord(ctx, 'customers', 'f1', 'all_facilities')).toBe(true)
     expect(seen.map((e) => [e.facilityId, e.kind, e.reason])).toEqual([
       [null, 'do', 'out_of_scope'],
       ['f1', 'view', 'granted'],

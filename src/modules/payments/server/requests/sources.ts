@@ -93,7 +93,7 @@ export async function getRequestFormData(db: DB, ctx: AccessContext, exceptReque
     listUnreimbursedAdvances(db, ctx),
     canView(ctx, 'contacts') ? listContacts(db, ctx) : [],
     // Khách để chọn làm người nhận khi hoàn tiền; không xem được danh sách khách thì nhập tay.
-    canView(ctx, 'tenants') ? searchTenants(db, ctx, { limit: null }) : [],
+    canView(ctx, 'customers') ? searchTenants(db, ctx, { limit: null }) : [],
   ])
   const advances = allAdvances.filter((a) => !taken.has(`cash:${a.id}`))
   const [incidentContacts, jobContacts, logContacts, roomCodes, employees, incidentPlaces] = await Promise.all([
@@ -133,7 +133,7 @@ export async function getRequestFormData(db: DB, ctx: AccessContext, exceptReque
   /** Số tài khoản nhân viên chỉ gửi xuống form cho chính họ và người chi; còn lại máy chủ tự điền khi lưu. */
   const visibleBank = (advance: UnreimbursedAdvance): Payee => {
     const payee = advancerPayee(advance, employees)
-    if (advance.mine || can(ctx, 'payments_pay')) return payee
+    if (advance.mine || can(ctx, 'payment_requests.pay')) return payee
     return { ...emptyPayee, name: payee.name }
   }
 
@@ -151,8 +151,6 @@ export async function getRequestFormData(db: DB, ctx: AccessContext, exceptReque
     canInternal: canHandleInternal(ctx),
     canPickContact: canView(ctx, 'contacts'),
     userName: ctx.fullName,
-    /** Phiếu mình lập không cần duyệt. */
-    selfApproves: can(ctx, 'payments_direct'),
     myPayee: me,
     facilities: facilities.map((f) => ({ id: f.id, name: f.name })),
     customers: tenants.map((t) => ({

@@ -45,7 +45,7 @@ describe('quyền Xoá tách khỏi quyền Sửa', () => {
       .returning()
     await expect(deleteExpense(db, context(['cashbook'], [facilityId]), row.id)).rejects.toThrow(ForbiddenError)
     expect(await db.select().from(expenses).where(eq(expenses.id, row.id))).toHaveLength(1)
-    await deleteExpense(db, context(['cashbook', 'payments_pay'], [facilityId]), row.id)
+    await deleteExpense(db, context(['cashbook', 'payment_requests.pay'], [facilityId]), row.id)
     expect(await db.select().from(expenses).where(eq(expenses.id, row.id))).toHaveLength(0)
   })
 
@@ -60,14 +60,14 @@ describe('quyền Xoá tách khỏi quyền Sửa', () => {
         homeFacilityId: facilityId,
       })
       .returning()
-    await expect(deleteTenants(db, context(['tenants'], [facilityId]), [t.id])).rejects.toThrow(ForbiddenError)
+    await expect(deleteTenants(db, context(['customers'], [facilityId]), [t.id])).rejects.toThrow(ForbiddenError)
     expect(await db.select().from(tenants).where(eq(tenants.id, t.id))).toHaveLength(1)
-    await deleteTenants(db, context(['tenants', 'tenants_delete'], [facilityId]), [t.id])
+    await deleteTenants(db, context(['customers', 'customers:delete'], [facilityId]), [t.id])
     expect(await db.select().from(tenants).where(eq(tenants.id, t.id))).toHaveLength(0)
   })
 
   it('hồ sơ khách ngắn hạn: thiếu quyền Xoá thì không xoá', async () => {
-    const dung = context(['tenants'], [facilityId])
+    const dung = context(['customers'], [facilityId])
     const stay = await createShortTermStay(db, dung, {
       facilityId,
       roomId,
@@ -77,7 +77,7 @@ describe('quyền Xoá tách khỏi quyền Sửa', () => {
     })
     await expect(deleteShortTermStay(db, dung, { stayId: stay.id })).rejects.toThrow(ForbiddenError)
     expect(await db.select().from(shortTermStays).where(eq(shortTermStays.id, stay.id))).toHaveLength(1)
-    await deleteShortTermStay(db, context(['tenants', 'tenants_delete'], [facilityId]), {
+    await deleteShortTermStay(db, context(['customers', 'customers:delete'], [facilityId]), {
       stayId: stay.id,
     })
     expect(await db.select().from(shortTermStays).where(eq(shortTermStays.id, stay.id))).toHaveLength(0)

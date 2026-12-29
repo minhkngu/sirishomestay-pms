@@ -1,10 +1,10 @@
 import { sql } from 'drizzle-orm'
+import { loadAccessContext } from '@/modules/platform'
 import { describe, it, expect } from 'vitest'
 import {
   facilities,
   rooms,
   userProfiles,
-  userPermissions,
   userFacilities,
   feeTypes,
   feeUnits,
@@ -74,14 +74,15 @@ describe('runSeed', () => {
     const users = await db.select().from(userProfiles)
     expect(users).toHaveLength(5)
     expect(users.every((u) => u.isDemo)).toBe(true)
-    const perms = await db.select().from(userPermissions)
+    const perms = [...(await loadAccessContext(db, users.find((u) => u.fullName.startsWith('Hùng'))!.id))!.permissions]
     const hung = users.find((u) => u.fullName.startsWith('Hùng'))!
-    expect(
-      perms
-        .filter((p) => p.userId === hung.id)
-        .map((p) => p.permission)
-        .sort(),
-    ).toEqual(['assets', 'catalog', 'incidents', 'meters', 'purchasing'])
+    expect(perms.filter((p) => !p.includes(':')).sort()).toEqual([
+      'assets',
+      'assets.catalog',
+      'incidents',
+      'meters',
+      'purchasing',
+    ])
     const bt = facs.find((f) => f.code === 'BT')!
     expect(
       (await db.select().from(userFacilities)).filter((u) => u.userId === hung.id).map((u) => u.facilityId),
@@ -110,8 +111,7 @@ describe('runSeed', () => {
   it('nạp 30 khách (14 nước ngoài / 12 Việt Nam / 4 công ty) với visa hết hạn tương đối so với ngày seed', async () => {
     const db = await seededDb()
     const all = await db.select().from(tenants)
-    // 30 khách của module khách, thêm 4 hồ sơ trùng (đã gộp, chờ đối chiếu) của module lấp bảng trống
-    expect(all).toHaveLength(34)
+    expect(all).toHaveLength(30)
     const foreign = all.filter((t) => t.kind === 'foreign')
     expect(foreign).toHaveLength(14)
     expect(all.filter((t) => t.kind === 'vietnamese')).toHaveLength(12)

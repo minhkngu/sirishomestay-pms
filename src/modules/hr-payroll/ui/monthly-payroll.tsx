@@ -9,7 +9,7 @@ import { EmptyState } from '@/components/list/empty-state'
 import { useTableFilter } from '@/components/list/table-filter'
 import { SummaryStrip } from '@/components/list/summary-strip'
 import { RowEditButton } from '@/components/row-actions'
-import { useTelegramEnabledEvents } from '@/components/telegram/use-telegram-enabled-events'
+import { sentNotice, useTelegramEnabledEvents } from '@/components/telegram/use-telegram-enabled-events'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -90,7 +90,7 @@ function Row({
           >
             <span className="mr-1 text-muted-foreground @[44rem]:hidden">{label}</span>
             {empty ? (
-              <span className="text-muted-foreground/60">—</span>
+              <span className="text-muted-foreground">—</span>
             ) : (
               renderValue(key, label, signedMoney(columns[key]))
             )}
@@ -303,7 +303,7 @@ export function MonthlyPayroll({
         open={notifyOpen}
         onOpenChange={setNotifyOpen}
         title={`Báo chi lương tháng ${String(number).padStart(2, '0')}/${year}`}
-        description="Gửi tóm tắt bảng lương đang xem vào nhóm Telegram đã cấu hình."
+        description="Gửi tóm tắt bảng lương đang xem theo cài đặt thông báo (Chuông Web, Telegram)."
       >
         <div className="space-y-4">
           <div className="rounded-xl border border-border/70 bg-muted/30 p-3 text-sm space-y-1">
@@ -352,13 +352,13 @@ export function MonthlyPayroll({
                     toast.error(res.error)
                     return
                   }
-                  toast.success(`Đã gửi báo chi lương tới ${res.data.sent} nhóm Telegram`)
+                  toast.success(sentNotice('báo chi lương', res.data.sent))
                   setNotifyOpen(false)
                   setNotifyNote('')
                 })
               }
             >
-              Gửi vào nhóm Telegram
+              Gửi thông báo
             </Button>
           </div>
         </div>

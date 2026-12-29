@@ -1,13 +1,11 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { saveInvoiceFeeQuantitiesAction } from '../../server/invoices/actions'
 
 type Fee = { id: string; name: string; unit: string; unitPrice: number; quantity: number | null }
 export function InvoiceFeeQuantities({ invoiceId, fees }: { invoiceId: string; fees: Fee[] }) {
-  const router = useRouter()
   const [values, setValues] = useState<Record<string, string>>(
     Object.fromEntries(fees.map((f) => [f.id, f.quantity == null ? '' : String(f.quantity)])),
   )
@@ -30,7 +28,6 @@ export function InvoiceFeeQuantities({ invoiceId, fees }: { invoiceId: string; f
       if (!result.ok) setError(result.error)
       else {
         setError('')
-        router.refresh()
       }
     })
   }

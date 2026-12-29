@@ -19,6 +19,7 @@ import {
 import { addDays, todayVN } from '@/domain/dates'
 import { createTestDb } from '../helpers/db'
 import { MemoryStorage } from '@/modules/platform/server/storage/memory'
+import { setGate } from '../helpers/approvers'
 
 describe('chi khoản ứng lương từ trang Duyệt', () => {
   let db: DB, facilityId: string, employeeId: string
@@ -41,10 +42,11 @@ describe('chi khoản ứng lương từ trang Duyệt', () => {
   beforeEach(async () => {
     db = await createTestDb()
     facilityId = (await db.insert(facilities).values({ code: 'TD', name: 'Thảo Điền' }).returning())[0]!.id
-    hr = await user('Hà', ['hr', 'hr_payroll'])
-    payer = await user('Kế toán', ['payments_pay'])
-    reviewer = await user('Duyệt', ['hr_advance_approve'])
+    hr = await user('Hà', ['hr_staff', 'hr_payroll'])
+    payer = await user('Kế toán', ['payment_requests.pay', 'finance_cash'])
+    reviewer = await user('Duyệt', [])
     staff = await user('Nhân viên', [])
+    await setGate(db, 'hr_payroll.advance', { approverUserIds: [reviewer.userId] })
     employeeId = (
       await saveEmployee(db, hr, {
         fullName: 'Nhân viên',
@@ -82,7 +84,7 @@ describe('chi khoản ứng lương từ trang Duyệt', () => {
     const book = await getFinanceCash(db, payer)
     expect(book.balance).toBe(1_000_000)
     expect(book.rows[0]).toMatchObject({ kind: 'advance', advanceId: id, amount: 2_000_000 })
-    expect((await getApprovals(db, payer)).history).toMatchObject([{ id, stateLabel: 'Đã duyệt' }])
+    expect((await getApprovals(db, payer)).history).toMatchObject([{ recordId: id, stateLabel: 'Đã duyệt' }])
     await expect(deleteFinanceCashEntry(db, payer, book.rows[0]!.id)).rejects.toThrow('Ứng lương')
   })
 
@@ -125,7 +127,7 @@ describe('chi khoản ứng lương từ trang Duyệt', () => {
     await expect(pay(reviewer, id, 'transfer')).rejects.toThrow()
     const { todo, history } = await getApprovals(db, reviewer)
     expect(todo).toHaveLength(0)
-    expect(history).toMatchObject([{ id, state: 'done', stateLabel: 'Đã duyệt' }])
+    expect(history).toMatchObject([{ recordId: id, state: 'done', stateLabel: 'Đã duyệt' }])
   })
 
   it('đã trừ quỹ thì không sửa số tiền; chuyển về chờ chi hoặc xoá thì hoàn quỹ', async () => {

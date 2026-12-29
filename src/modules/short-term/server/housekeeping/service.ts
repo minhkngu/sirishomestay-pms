@@ -1,3 +1,4 @@
+import { assertAdd } from '@/domain/table-rules'
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or } from 'drizzle-orm'
 import {
   facilities,
@@ -7,7 +8,6 @@ import {
   shortTermStays,
   tenants,
   userFacilities,
-  userPermissions,
   userProfiles,
 } from '@/db'
 import type { DB } from '@/db/client'
@@ -23,7 +23,7 @@ import {
 } from '@/domain/access'
 import { addDays, todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
-import { getSettings, recordAudit } from '@/modules/platform'
+import { effectiveCodes, getSettings, recordAudit } from '@/modules/platform'
 import { displayName, isTenantVisible } from '@/modules/tenants'
 import type { HousekeepingSource, HousekeepingStatus } from '../../domain/constants'
 import {
@@ -254,7 +254,7 @@ async function hydrateTasks(
           ? staying.contactChannel
           : r.contactChannel,
       contactHandle: customer?.contactHandle || (staying ? staying.contactHandle : r.contactHandle),
-      canViewGuest: can(ctx, 'tenants', r.facilityId),
+      canViewGuest: can(ctx, 'customers', r.facilityId),
       staleRoomChangeWarning: warnings.get(r.id) ?? null,
     }
   })
@@ -262,7 +262,7 @@ async function hydrateTasks(
 
 export async function listHousekeepingStaff(db: DB, ctx: AccessContext) {
   assertCanAccessHousekeeping(ctx, undefined, true)
-  const scope = facilityScope(ctx)
+  const scope = facilityScope(ctx, 'housekeeping')
   if (scope !== 'all' && scope.length === 0) return []
 
   const rows = await db
@@ -273,20 +273,12 @@ export async function listHousekeepingStaff(db: DB, ctx: AccessContext) {
       isAdmin: userProfiles.isAdmin,
     })
     .from(userProfiles)
-    .leftJoin(
-      userPermissions,
-      and(eq(userPermissions.userId, userProfiles.id), eq(userPermissions.permission, 'housekeeping')),
-    )
     .leftJoin(userFacilities, eq(userFacilities.userId, userProfiles.id))
-    .where(
-      and(
-        eq(userProfiles.isActive, true),
-        or(eq(userPermissions.permission, 'housekeeping'), eq(userProfiles.isAdmin, true)),
-      ),
-    )
+    .where(eq(userProfiles.isActive, true))
+  const codes = await effectiveCodes(db)
 
   const map = new Map<string, { id: string; fullName: string; facilityIds: string[]; isAdmin: boolean }>()
-  for (const r of rows) {
+  for (const r of rows.filter((x) => x.isAdmin || codes.get(x.id)?.has('housekeeping'))) {
     const cur = map.get(r.id) ?? { id: r.id, fullName: r.fullName, facilityIds: [], isAdmin: r.isAdmin }
     if (r.facilityId && !cur.facilityIds.includes(r.facilityId)) cur.facilityIds.push(r.facilityId)
     map.set(r.id, cur)
@@ -303,7 +295,7 @@ export async function listHousekeepingMonth(db: DB, ctx: AccessContext, rawInput
   const input = parseWithValidation(listMonthSchema, rawInput)
   if (input.facilityId) assertCanAccessHousekeeping(ctx, input.facilityId, true)
 
-  const scope = facilityScope(ctx)
+  const scope = facilityScope(ctx, 'housekeeping')
   if (scope !== 'all' && scope.length === 0) return { tasks: [], assignees: [] }
 
   const { start, end } = monthGridRange(input.month)
@@ -361,7 +353,7 @@ export async function listHousekeepingMonth(db: DB, ctx: AccessContext, rawInput
 
 /** Lượt dọn của đúng một ngày, trong phạm vi cơ sở của người xem. */
 async function listDayTasks(db: DB, ctx: AccessContext, date: string, facilityId?: string) {
-  const scope = facilityScope(ctx)
+  const scope = facilityScope(ctx, 'housekeeping')
   if (scope !== 'all' && scope.length === 0) return []
 
   const conds = [
@@ -427,8 +419,8 @@ export async function listTomorrowHousekeeping(db: DB, ctx: AccessContext, rawIn
 }
 
 export async function getTomorrowUnnotifiedCount(db: DB, ctx: AccessContext, today = todayVN()): Promise<number> {
-  if (!canView(ctx, 'housekeeping') && !canView(ctx, 'tenants')) return 0
-  const scope = facilityScope(ctx)
+  if (!canView(ctx, 'housekeeping') && !canView(ctx, 'customers')) return 0
+  const scope = facilityScope(ctx, 'housekeeping')
   if (scope !== 'all' && scope.length === 0) return 0
 
   const tomorrow = addDays(today, 1)
@@ -473,6 +465,7 @@ async function legacyStayAt(db: DB, roomId: string, from: string, to: string): P
 }
 
 export async function createManualHousekeepingTask(db: DB, ctx: AccessContext, rawInput: unknown) {
+  assertAdd(ctx, 'housekeeping')
   const input = parseWithValidation(createManualTaskSchema, rawInput)
   assertCan(ctx, 'housekeeping', input.facilityId)
   await assertValidAssignee(db, input.assignedTo)
@@ -621,10 +614,10 @@ export type ActiveStayForHousekeeping = {
 }
 
 export async function listActiveStaysForHousekeeping(db: DB, ctx: AccessContext): Promise<ActiveStayForHousekeeping[]> {
-  if (!canView(ctx, 'housekeeping') && !canView(ctx, 'tenants') && !canView(ctx, 'short_term_cash')) {
+  if (!canView(ctx, 'housekeeping') && !canView(ctx, 'customers') && !canView(ctx, 'operating_cash')) {
     throw new ForbiddenError()
   }
-  const scope = facilityScope(ctx)
+  const scope = facilityScope(ctx, 'housekeeping')
 
   const scopeCond =
     scope === 'all'
@@ -846,8 +839,8 @@ export async function listCustomerCleaningVisits(
   ctx: AccessContext,
   tenantId: string,
 ): Promise<CustomerCleaningVisit[]> {
-  if (!canView(ctx, 'housekeeping') && !canView(ctx, 'tenants')) return []
-  const scope = facilityScope(ctx)
+  if (!canView(ctx, 'housekeeping') && !canView(ctx, 'customers')) return []
+  const scope = facilityScope(ctx, 'housekeeping')
   if (scope !== 'all' && scope.length === 0) return []
   return db
     .select({

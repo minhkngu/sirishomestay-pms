@@ -3,8 +3,8 @@ import { db } from '@/db/client'
 import { listFacilities } from '@/modules/facilities'
 import { listEmployeeBankInfo } from '@/modules/hr'
 import { getAccessContext } from '@/modules/platform'
-import { listRoles, listUsers } from '@/modules/users'
-import { UserForm } from '@/modules/users/ui'
+import { listRoles, listRoleTableRules, listUsers, listUserTableRules } from '@/modules/users'
+import { UserEditor } from '@/modules/users/ui'
 
 export default async function UserPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -17,16 +17,23 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
   }))
   const user = (await listUsers(db, ctx)).find((u) => u.id === id)
   if (!user) notFound()
-  const roles = await listRoles(db, ctx)
+  const [roles, roleRules, userRules] = await Promise.all([
+    listRoles(db, ctx),
+    listRoleTableRules(db, ctx),
+    listUserTableRules(db, ctx),
+  ])
   const [employee] = await listEmployeeBankInfo(db, { employeeIds: [], userIds: [id] })
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold">{user.fullName}</h1>
-      <UserForm
+      <UserEditor
         facilities={facs}
         roles={roles}
+        roleRules={roleRules}
+        userRules={userRules}
         user={user}
-        canSandbox={!ctx.sandbox && user.id !== ctx.userId}
+        currentUserId={ctx.userId}
+        canSandbox={!ctx.sandbox}
         employeeName={employee?.fullName}
       />
     </div>

@@ -1,11 +1,10 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { PhoneIcon } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { OptionSelect } from '@/components/option-select'
 import { RowActions, RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
@@ -42,7 +41,6 @@ export function ContactList({
   const [showArchived, setShowArchived] = useState(false)
   const [adding, setAdding] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
-  const router = useRouter()
   const [editingId, setEditingId] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<ContactRow | null>(null)
 
@@ -64,7 +62,7 @@ export function ContactList({
     <div className="space-y-4">
       <PageHeader
         title="Liên hệ"
-        action={
+        actions={
           canEdit && (
             <Button data-add onClick={() => setAdding(true)}>
               Thêm liên hệ
@@ -218,7 +216,6 @@ export function ContactList({
           if (!r.ok) return void toast.error(r.error)
           toast.success('Đã xoá liên hệ')
           setDeleting(null)
-          router.refresh()
         }}
       />
       {adding && <ContactFormDialog facilities={facilities} open onOpenChange={setAdding} />}

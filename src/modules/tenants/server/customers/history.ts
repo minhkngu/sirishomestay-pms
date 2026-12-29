@@ -35,7 +35,7 @@ export async function listLinkedGuestRecords(
     .leftJoin(facilities, eq(facilities.id, shortTermStays.facilityId))
     .where(eq(shortTermGuests.tenantId, tenantId))
   return rows
-    .filter((r) => canViewOnRecord(ctx, 'tenants', r.facilityId, 'all_facilities'))
+    .filter((r) => canViewOnRecord(ctx, 'customers', r.facilityId, 'all_facilities'))
     .sort(
       (a, b) =>
         (b.checkInDate ?? '').localeCompare(a.checkInDate ?? '') || b.createdAt.getTime() - a.createdAt.getTime(),
@@ -61,6 +61,6 @@ export async function findTenantOfLegacyStay(db: DB, ctx: AccessContext, stayId:
     .where(and(eq(shortTermStays.id, stayId), isNotNull(shortTermGuests.tenantId)))
     .orderBy(desc(shortTermGuests.isPrimary), shortTermGuests.createdAt)
     .limit(1)
-  if (!row || !canViewOnRecord(ctx, 'tenants', row.facilityId, 'all_facilities')) return null
+  if (!row || !canViewOnRecord(ctx, 'customers', row.facilityId, 'all_facilities')) return null
   return row.tenantId
 }

@@ -1,3 +1,4 @@
+import { assertAdd, assertColumn } from '@/domain/table-rules'
 import { and, asc, eq, getTableColumns, sql } from 'drizzle-orm'
 import { invoiceLines, invoiceTemplates, invoices, leases } from '@/db'
 import type { DB } from '@/db/client'
@@ -207,6 +208,7 @@ export async function listInvoiceTemplates(db: Pick<DB, 'select'>, ctx: AccessCo
   return db.select(columns).from(invoiceTemplates).orderBy(asc(invoiceTemplates.createdAt))
 }
 export async function createInvoiceTemplate(db: DB, ctx: AccessContext, input: TemplateInput) {
+  assertAdd(ctx, 'templates')
   assertCan(ctx, 'templates')
   const data = checked(input)
   const created = await db.transaction(async (tx) => {
@@ -223,6 +225,7 @@ export async function createInvoiceTemplate(db: DB, ctx: AccessContext, input: T
   return created
 }
 export async function updateInvoiceTemplate(db: DB, ctx: AccessContext, id: string, input: TemplateInput) {
+  assertColumn(ctx, 'templates', 'invoices')
   assertCan(ctx, 'templates')
   const { kind: _kind, ...data } = checked(input)
   void _kind
@@ -245,6 +248,7 @@ export async function updateInvoiceTemplate(db: DB, ctx: AccessContext, id: stri
   return updated
 }
 export async function setDefaultInvoiceTemplate(db: DB, ctx: AccessContext, id: string) {
+  assertColumn(ctx, 'templates', 'invoices')
   assertCan(ctx, 'templates')
   await db.transaction(async (tx) => {
     const rows = await tx.select().from(invoiceTemplates).orderBy(asc(invoiceTemplates.id)).for('update')
@@ -265,6 +269,7 @@ export async function setDefaultInvoiceTemplate(db: DB, ctx: AccessContext, id: 
   })
 }
 export async function deleteInvoiceTemplate(db: DB, ctx: AccessContext, id: string) {
+  assertColumn(ctx, 'templates', 'invoices')
   assertCan(ctx, 'templates')
   await db.transaction(async (tx) => {
     const [row] = await tx.select().from(invoiceTemplates).where(eq(invoiceTemplates.id, id)).for('update')

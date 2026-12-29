@@ -1,3 +1,4 @@
+import { assertColumn } from '@/domain/table-rules'
 import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm'
 import {
   facilities,
@@ -66,8 +67,8 @@ export type GuestCreditItem = {
 }
 
 export async function listGuestCredits(db: DB, ctx: AccessContext): Promise<GuestCreditItem[]> {
-  assertCanView(ctx, 'short_term_cash')
-  const scope = facilityScope(ctx)
+  assertCanView(ctx, 'operating_cash')
+  const scope = facilityScope(ctx, 'operating_cash')
   const scopeCond =
     scope === 'all'
       ? undefined
@@ -181,7 +182,7 @@ export async function createGuestCredit(
 ): Promise<typeof shortTermGuestCredits.$inferSelect> {
   const data = parseWithValidation(createGuestCreditSchema, input)
   const facilityId = cashFacilityOf(ctx, data.facilityId ?? null)
-  assertCanOnRecord(ctx, 'short_term_cash', facilityId, 'all_facilities')
+  assertCanOnRecord(ctx, 'operating_cash', facilityId, 'all_facilities')
   return db.transaction(async (tx) => {
     if (facilityId) {
       const [fac] = await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, facilityId))
@@ -240,14 +241,15 @@ export async function updateGuestCredit(
   creditId: string,
   input: unknown,
 ): Promise<typeof shortTermGuestCredits.$inferSelect> {
-  assertCan(ctx, 'short_term_cash')
+  assertColumn(ctx, 'operating_cash', 'credit')
+  assertCan(ctx, 'operating_cash')
   assertUuid(creditId)
   const data = parseWithValidation(updateGuestCreditSchema, input)
   return db.transaction(async (tx) => {
     await lockGuestCredit(tx, creditId)
     const [before] = await tx.select().from(shortTermGuestCredits).where(eq(shortTermGuestCredits.id, creditId))
     if (!before) throw new NotFoundError()
-    assertCanOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
+    assertCanOnRecord(ctx, 'operating_cash', before.facilityId ?? null, 'all_facilities')
     const usages = await tx
       .select({ amount: shortTermGuestCreditUsages.amount })
       .from(shortTermGuestCreditUsages)
@@ -289,7 +291,8 @@ export async function applyGuestCredit(
   creditId: string,
   input: unknown,
 ): Promise<typeof shortTermGuestCreditUsages.$inferSelect> {
-  assertCan(ctx, 'short_term_cash')
+  assertColumn(ctx, 'operating_cash', 'credit')
+  assertCan(ctx, 'operating_cash')
   assertUuid(creditId)
   const data = parseWithValidation(applyGuestCreditSchema, input)
 
@@ -297,7 +300,7 @@ export async function applyGuestCredit(
     await lockGuestCredit(tx, creditId)
     const [credit] = await tx.select().from(shortTermGuestCredits).where(eq(shortTermGuestCredits.id, creditId))
     if (!credit) throw new NotFoundError()
-    assertCanOnRecord(ctx, 'short_term_cash', credit.facilityId ?? null, 'all_facilities')
+    assertCanOnRecord(ctx, 'operating_cash', credit.facilityId ?? null, 'all_facilities')
 
     const existingUsages = await tx
       .select({ amount: shortTermGuestCreditUsages.amount })
@@ -379,7 +382,8 @@ export async function applyGuestCredit(
 }
 
 export async function deleteGuestCreditUsage(db: DB, ctx: AccessContext, usageId: string): Promise<void> {
-  assertCan(ctx, 'short_term_cash')
+  assertColumn(ctx, 'operating_cash', 'credit')
+  assertCan(ctx, 'operating_cash')
   assertUuid(usageId)
   await db.transaction(async (tx) => {
     const [initial] = await tx
@@ -393,8 +397,8 @@ export async function deleteGuestCreditUsage(db: DB, ctx: AccessContext, usageId
 
     const [credit] = await tx.select().from(shortTermGuestCredits).where(eq(shortTermGuestCredits.id, usage.creditId))
     if (!credit) throw new NotFoundError()
-    assertCanOnRecord(ctx, 'short_term_cash', credit.facilityId ?? null, 'all_facilities')
-    assertCanDeleteOnRecord(ctx, 'short_term_cash', credit.facilityId ?? null, 'all_facilities')
+    assertCanOnRecord(ctx, 'operating_cash', credit.facilityId ?? null, 'all_facilities')
+    assertCanDeleteOnRecord(ctx, 'operating_cash', credit.facilityId ?? null, 'all_facilities')
 
     await tx.delete(shortTermGuestCreditUsages).where(eq(shortTermGuestCreditUsages.id, usageId))
     if (usage.cashTransactionId) {
@@ -412,14 +416,15 @@ export async function deleteGuestCreditUsage(db: DB, ctx: AccessContext, usageId
 }
 
 export async function deleteGuestCredit(db: DB, ctx: AccessContext, creditId: string): Promise<void> {
-  assertCan(ctx, 'short_term_cash')
+  assertColumn(ctx, 'operating_cash', 'credit')
+  assertCan(ctx, 'operating_cash')
   assertUuid(creditId)
   await db.transaction(async (tx) => {
     await lockGuestCredit(tx, creditId)
     const [before] = await tx.select().from(shortTermGuestCredits).where(eq(shortTermGuestCredits.id, creditId))
     if (!before) throw new NotFoundError()
-    assertCanOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
-    assertCanDeleteOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
+    assertCanOnRecord(ctx, 'operating_cash', before.facilityId ?? null, 'all_facilities')
+    assertCanDeleteOnRecord(ctx, 'operating_cash', before.facilityId ?? null, 'all_facilities')
 
     const [usage] = await tx
       .select({ id: shortTermGuestCreditUsages.id })

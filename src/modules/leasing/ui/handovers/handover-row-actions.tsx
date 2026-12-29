@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -9,7 +8,6 @@ import { deleteHandoverAction } from '../../server/handovers/actions'
 
 /** Sửa (mở biên bản) và xoá biên bản bàn giao ngay trên dòng ở hợp đồng. */
 export function HandoverRowActions({ id, title, canDelete }: { id: string; title: string; canDelete: boolean }) {
-  const router = useRouter()
   const [asking, setAsking] = useState(false)
   return (
     <>
@@ -29,7 +27,6 @@ export function HandoverRowActions({ id, title, canDelete }: { id: string; title
           if (!r.ok) return void toast.error(r.error)
           toast.success('Đã xoá biên bản')
           setAsking(false)
-          router.refresh()
         }}
       />
     </>

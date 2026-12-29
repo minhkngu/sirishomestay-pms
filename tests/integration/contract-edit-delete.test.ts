@@ -1,4 +1,5 @@
 import '@/modules/registrations'
+import { loadAccessContext } from '@/modules/platform'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { eq, sql as dsql } from 'drizzle-orm'
 import { summarize } from '@/domain/cashbook'
@@ -29,7 +30,6 @@ import {
   leases,
   tenants,
   userProfiles,
-  userPermissions,
 } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
@@ -47,6 +47,7 @@ import { deleteContract, cleanupPendingContractFiles } from '@/modules/leasing/s
 import { saveUserAccess } from '@/modules/users/server/users/service'
 import { MemoryStorage } from '@/modules/platform/server/storage/memory'
 import { confirmUpload } from '@/modules/platform/server/files/service'
+import { createRoleWith } from '../../scripts/seed/grant'
 
 const context = (permissions: Permission[], facilityIds: string[], isAdmin = false): AccessContext => ({
   userId: crypto.randomUUID(),
@@ -298,12 +299,19 @@ describe('sửa và xoá hợp đồng', () => {
       .insert(incidents)
       .values({ facilityId, roomId, title: 'Sự cố', reportedBy: admin.userId, chargedOneOffId: charge.id })
       .returning()
-    const allowed = context(['tenants', 'contracts', 'contracts_delete'], [facilityId])
+    const allowed = context(['customers', 'contracts', 'contracts:delete'], [facilityId])
     await expect(
-      deleteContract(db, context(['tenants', 'contracts'], [facilityId]), 'lease', lease.id, true, new MemoryStorage()),
+      deleteContract(
+        db,
+        context(['customers', 'contracts'], [facilityId]),
+        'lease',
+        lease.id,
+        true,
+        new MemoryStorage(),
+      ),
     ).rejects.toThrow()
     await expect(
-      deleteContract(db, context(['contracts', 'contracts_delete'], []), 'lease', lease.id, true, new MemoryStorage()),
+      deleteContract(db, context(['contracts', 'contracts:delete'], []), 'lease', lease.id, true, new MemoryStorage()),
     ).rejects.toThrow()
     await expect(deleteContract(db, allowed, 'lease', lease.id, false, new MemoryStorage())).rejects.toThrow()
     await deleteContract(db, allowed, 'lease', lease.id, true, new MemoryStorage())
@@ -323,7 +331,7 @@ describe('sửa và xoá hợp đồng', () => {
       expectedMoveIn: '2026-01-01',
     })
     const { lease } = await convertDepositToLease(db, admin, contract.id, input())
-    const allowed = context(['tenants', 'contracts', 'contracts_delete'], [facilityId])
+    const allowed = context(['customers', 'contracts', 'contracts:delete'], [facilityId])
     await deleteContract(db, allowed, 'deposit', contract.id, true, new MemoryStorage())
     expect((await db.select().from(leases).where(eq(leases.id, lease.id)))[0].fromDepositContractId).toBeNull()
     expect(
@@ -356,12 +364,10 @@ describe('sửa và xoá hợp đồng', () => {
     await saveUserAccess(db, admin, userId, {
       fullName: 'Nhân viên',
       facilityIds: [facilityId],
-      permissions: ['tenants', 'contracts', 'contracts_delete'],
+      roleIds: [await createRoleWith(db, 'Xoá hợp đồng', ['customers', 'contracts', 'contracts:delete'])],
       isActive: true,
     })
-    expect(
-      (await db.select().from(userPermissions).where(eq(userPermissions.userId, userId))).map((x) => x.permission),
-    ).toContain('contracts_delete')
+    expect([...(await loadAccessContext(db, userId))!.permissions]).toContain('contracts:delete')
   })
 
   it('không xoá khi hoá đơn liên quan thuộc cơ sở ngoài phạm vi', async () => {
@@ -379,7 +385,7 @@ describe('sửa và xoá hợp đồng', () => {
     await expect(
       deleteContract(
         db,
-        context(['tenants', 'contracts', 'contracts_delete'], [facilityId]),
+        context(['customers', 'contracts', 'contracts:delete'], [facilityId]),
         'lease',
         lease.id,
         true,
@@ -477,7 +483,7 @@ describe('sửa và xoá hợp đồng', () => {
     await expect(
       deleteContract(
         db,
-        context(['tenants', 'contracts', 'contracts_delete'], [facilityId]),
+        context(['customers', 'contracts', 'contracts:delete'], [facilityId]),
         'lease',
         lease.id,
         true,
@@ -490,7 +496,7 @@ describe('sửa và xoá hợp đồng', () => {
   })
 
   describe('sửa đồng hồ và chỉ số đầu của phí theo đồng hồ', () => {
-    const feeCtx = () => context(['tenants', 'contracts', 'meters'], [facilityId])
+    const feeCtx = () => context(['customers', 'contracts', 'meters'], [facilityId])
     const baseInput = (startDate = '2026-01-01') => ({ ...input(), startDate })
     async function setup(opts: { installedOn?: string; roomId?: string } = {}) {
       const targetRoom = opts.roomId ?? roomId
@@ -674,7 +680,7 @@ describe('sửa và xoá hợp đồng', () => {
 
     it('người chỉ có quyền hợp đồng sửa được đơn giá nhưng không gửi được đồng hồ, chỉ số', async () => {
       const { lease, fee, meter } = await setup()
-      const contractOnly = context(['tenants', 'contracts'], [facilityId])
+      const contractOnly = context(['customers', 'contracts'], [facilityId])
       await updateLease(
         db,
         contractOnly,
@@ -734,7 +740,7 @@ describe('sửa và xoá hợp đồng', () => {
       return lease
     }
     const income = async () => summarize((await listCashbook(db, context(['cashbook'], [facilityId]), {})).rows).income
-    const allowed = () => context(['tenants', 'contracts', 'contracts_delete'], [facilityId])
+    const allowed = () => context(['customers', 'contracts', 'contracts:delete'], [facilityId])
 
     it('chuyển vào ví: ví nhận 9.000.000, sổ quỹ vẫn thu 9.000.000', async () => {
       const lease = await setup()

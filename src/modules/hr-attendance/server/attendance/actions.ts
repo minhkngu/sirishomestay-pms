@@ -152,7 +152,7 @@ const importRowsSchema = z
 export async function attendanceImportTemplateAction(month: string) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    assertCan(ctx, 'hr_attendance')
+    assertCan(ctx, 'hr_timesheet.attendance')
     const parsed = parseInput(z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }), { month })
     const rows = await attendanceTemplateRows(db, ctx, parsed.month)
     const buf = await buildTemplateWorkbook(
@@ -169,7 +169,7 @@ export async function attendanceImportTemplateAction(month: string) {
 export async function previewAttendanceImportAction(formData: FormData) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    assertCan(ctx, 'hr_attendance')
+    assertCan(ctx, 'hr_timesheet.attendance')
     const file = formData.get('file')
     if (!(file instanceof File)) throw new ValidationError('Chọn một file .xlsx')
     if (file.size > MAX_IMPORT_BYTES) throw new ValidationError('File quá lớn (tối đa 5MB)')

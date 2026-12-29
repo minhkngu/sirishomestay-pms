@@ -1,20 +1,12 @@
-import Link from 'next/link'
-import { PageHeader } from '@/components/list/page-header'
-import { AdvanceContent } from './advance-content'
+import { notFound, redirect } from 'next/navigation'
+import { db } from '@/db/client'
+import { findWorkflowApprovalId } from '@/modules/approvals'
+import { getAccessContext } from '@/modules/platform'
 
+/** Liên kết cũ trong tin Telegram trỏ theo mã khoản ứng: chuyển sang đơn duyệt của nó. */
 export default async function AdvanceApprovalPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
-  return (
-    <div className="max-w-2xl space-y-4">
-      <Link
-        prefetch={false}
-        href="/approvals"
-        className="text-sm text-muted-foreground underline-offset-2 hover:underline"
-      >
-        ← Trang Duyệt
-      </Link>
-      <PageHeader title="Ứng lương" />
-      <AdvanceContent id={id} />
-    </div>
-  )
+  const [ctx, { id }] = await Promise.all([getAccessContext(), params])
+  const approval = await findWorkflowApprovalId(db, ctx, 'hr_payroll', id)
+  if (!approval) notFound()
+  redirect(`/approvals/requests/${approval}`)
 }

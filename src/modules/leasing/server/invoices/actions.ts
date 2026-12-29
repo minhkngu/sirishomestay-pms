@@ -266,6 +266,7 @@ export async function recordLeasePaymentAction(
       await dispatchTelegramEvent(db, {
         eventType: 'invoice_payment',
         facilityId: lease.facilityId,
+        web: { actorId: ctx.userId },
         text: msg.text,
         variables: msg.variables,
         replyMarkup: msg.replyMarkup,

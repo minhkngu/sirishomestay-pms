@@ -24,26 +24,31 @@ export async function undoPaidRequest(
   },
   refund: boolean,
   /** Người gọi đã kiểm quyền cho cả việc hoàn tác thì bỏ qua quyền của từng mục gốc. */
-  options?: { skipExpensePermission?: boolean; skipAdvancePermission?: boolean },
+  options?: { skipPermission?: boolean },
 ) {
   if (refund) {
     await removeRequestExpenses(tx, ctx, {
       requestId: request.id,
       code: request.code,
       lines: request.expenses,
-      skipPermission: options?.skipExpensePermission,
+      skipPermission: options?.skipPermission,
     })
     for (const line of request.lines) {
       if (line.type === 'purchase' && line.sourceId && line.purchaseKind)
-        await removePurchasePayment(tx, ctx, {
-          purchaseId: line.sourceId,
-          purchaseKind: line.purchaseKind,
-          amount: line.amount,
-          code: request.code,
-        })
+        await removePurchasePayment(
+          tx,
+          ctx,
+          {
+            purchaseId: line.sourceId,
+            purchaseKind: line.purchaseKind,
+            amount: line.amount,
+            code: request.code,
+          },
+          options,
+        )
       if (line.type === 'advance' && line.sourceId) {
         try {
-          await undoReimburseStaffAdvance(tx, ctx, line.sourceId, { skipPermission: options?.skipAdvancePermission })
+          await undoReimburseStaffAdvance(tx, ctx, line.sourceId, options)
         } catch (error) {
           // Khoản ứng đã được huỷ hoàn từ trước thì không cần làm lại.
           if (!(error instanceof ValidationError && error.message.includes('chưa được hoàn')))

@@ -27,7 +27,6 @@
     "db:setup-telegram-cron": "tsx scripts/setup-telegram-cron.ts",
     "db:sync-invoice-deposits": "tsx scripts/sync-invoice-deposits.ts",
     "files:retry-deletions": "tsx scripts/retry-file-deletions.ts",
-    "customers:backfill": "tsx scripts/backfill-shared-customers.ts",
     "funds:reconcile": "tsx scripts/reconcile-funds.ts"
   },
   "dependencies": {

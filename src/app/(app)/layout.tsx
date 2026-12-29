@@ -2,12 +2,18 @@ import '@/modules/registrations'
 import { db } from '@/db/client'
 import { getMyEmployeeId } from '@/modules/hr'
 import { AppShell } from '@/components/app-shell/app-shell'
-import { navHrefsFor, spaceTabHrefs } from '@/components/app-shell/nav'
+import { menuHrefsFor, navHrefsFor, spaceTabHrefs } from '@/components/app-shell/nav'
 import { readOnlyNotices } from '@/components/app-shell/read-only'
 import { ReadOnlyBanner } from '@/components/read-only-banner'
 import { listFacilities } from '@/modules/facilities'
-import { getAccessContext, getRealAccessContext, getTelegramShareSettings } from '@/modules/platform'
-import { RecordAuditHistory, TelegramRecordShare } from '@/modules/platform/ui'
+import { countUnreadNotifications, getAccessContext, getRealAccessContext, notificationScope } from '@/modules/platform'
+import {
+  NotificationBell,
+  NotificationMenuLink,
+  NotificationProvider,
+  RecordAuditHistory,
+  TelegramRecordShare,
+} from '@/modules/platform/ui'
 import { listRoles, listUsers } from '@/modules/users'
 import { SandboxBanner } from '@/modules/users/ui'
 import { logout } from '../login/actions'
@@ -35,26 +41,31 @@ async function loadSandboxBar(ctx: Awaited<ReturnType<typeof getAccessContext>>)
 
 export default async function AppLayout({ children, modal }: { children: React.ReactNode; modal: React.ReactNode }) {
   const ctx = await getAccessContext()
-  const [employeeId, shareSettings, sandboxBar] = await Promise.all([
+  const [employeeId, sandboxBar, unread] = await Promise.all([
     getMyEmployeeId(db, ctx),
-    getTelegramShareSettings(db),
     ctx.sandbox ? loadSandboxBar(ctx) : null,
+    countUnreadNotifications(db, ctx),
   ])
   // Kiểm quyền để dựng menu không đưa vào Soi quyền: chỉ giữ những lần kiểm của trang đang xem.
-  const hrefs = navHrefsFor({ ...ctx, trace: undefined }, Boolean(employeeId))
+  const quiet = { ...ctx, trace: undefined }
+  const hrefs = menuHrefsFor(quiet, navHrefsFor(quiet, Boolean(employeeId)))
   return (
-    <AppShell
-      hrefs={hrefs}
-      spaceHrefs={spaceTabHrefs({ ...ctx, trace: undefined }, hrefs)}
-      userName={ctx.fullName}
-      logoutAction={logout}
-    >
-      {sandboxBar && <SandboxBanner key={sandboxBar.current.userId} {...sandboxBar} />}
-      <ReadOnlyBanner notices={readOnlyNotices({ ...ctx, trace: undefined })} />
-      {children}
-      {modal}
-      <TelegramRecordShare enabled={shareSettings.enabled} />
-      <RecordAuditHistory />
-    </AppShell>
+    <NotificationProvider initialCount={unread} scope={notificationScope(ctx)}>
+      <AppShell
+        hrefs={hrefs}
+        spaceHrefs={spaceTabHrefs(quiet, hrefs)}
+        userName={ctx.fullName}
+        logoutAction={logout}
+        bell={<NotificationBell />}
+        menuExtra={<NotificationMenuLink />}
+      >
+        {sandboxBar && <SandboxBanner key={sandboxBar.current.userId} {...sandboxBar} />}
+        <ReadOnlyBanner notices={readOnlyNotices({ ...ctx, trace: undefined })} />
+        {children}
+        {modal}
+        <TelegramRecordShare />
+        <RecordAuditHistory />
+      </AppShell>
+    </NotificationProvider>
   )
 }

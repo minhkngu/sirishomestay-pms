@@ -15,11 +15,11 @@ const boss: AccessContext = {
   userId: crypto.randomUUID(),
   email: 'ql@example.com',
   fullName: 'Quản lý',
-  permissions: new Set(['hr', 'hr_schedule']),
+  permissions: new Set(['hr_staff', 'hr_timesheet.schedule']),
   facilityIds: new Set(),
   isAdmin: false,
 }
-const viewer: AccessContext = { ...boss, permissions: new Set(['hr_schedule_view']) }
+const viewer: AccessContext = { ...boss, permissions: new Set(['hr_timesheet.schedule:view']) }
 
 describe('nút Báo lịch làm việc qua Telegram', () => {
   let db: DB

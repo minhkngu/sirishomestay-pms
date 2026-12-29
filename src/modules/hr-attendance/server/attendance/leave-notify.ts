@@ -67,6 +67,7 @@ export async function notifyLeaveChanged(
   await dispatchTelegramEvent(db, {
     eventType: msg.eventType,
     facilityId: null,
+    web: { actorId: actor.userId },
     text: msg.text,
     variables: msg.variables,
     replyMarkup: msg.replyMarkup,

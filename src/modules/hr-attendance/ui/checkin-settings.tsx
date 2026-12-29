@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { MapPinIcon as MapPin, PlusIcon as Plus } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -54,7 +53,6 @@ const draftFrom = (loc: CheckinLocation): LocationDraft => ({
 
 /** Cài đặt → Nhân sự: khung giờ, bán kính mặc định và danh sách địa điểm chấm công trên bản đồ. */
 export function CheckinSettingsForm({ settings, canEdit }: { settings: CheckinSettings; canEdit: boolean }) {
-  const router = useRouter()
   const [values, setValues] = useState({
     earlyMinutes: String(settings.earlyMinutes),
     lateMinutes: String(settings.lateMinutes),
@@ -82,7 +80,6 @@ export function CheckinSettingsForm({ settings, canEdit }: { settings: CheckinSe
         return
       }
       toast.success('Đã lưu cài đặt chấm công')
-      router.refresh()
     })
 
   const commitLocations = (next: CheckinLocation[], okMsg: string, onDone?: () => void) =>
@@ -97,7 +94,6 @@ export function CheckinSettingsForm({ settings, canEdit }: { settings: CheckinSe
       setLocations(next)
       toast.success(okMsg)
       onDone?.()
-      router.refresh()
     })
 
   const openNew = () => {

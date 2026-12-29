@@ -1,6 +1,5 @@
 'use client'
 import { BareSelect } from './contract-form-ui'
-import { useRouter } from 'next/navigation'
 import { useState, useTransition, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/components/form-dialog'
@@ -47,7 +46,6 @@ export function AddendumShell({
   onCompleted?: () => void
   /** Chỉ cần nút Lưu: bỏ bước "Xem trước tiền" bắt buộc (dùng khi việc thêm bớt không cần duyệt số tiền). */ simple?: boolean
 }) {
-  const router = useRouter()
   const [open, setOpen] = useState(defaultOpen)
   const [pending, start] = useTransition()
   const [preview, setPreview] = useState<{ key: string; data: Preview } | null>(null)
@@ -67,7 +65,6 @@ export function AddendumShell({
         toast.success('Đã lưu phụ lục')
         setOpen(false)
         setPreview(null)
-        router.refresh()
         onCompleted?.()
       }
     })

@@ -1,3 +1,4 @@
+import { assertColumn } from '@/domain/table-rules'
 import { linkedMeterIdsForLease } from './linked-meters'
 import { assertTenantReadyForContract, documentIdentity, isTenantVisible } from '@/modules/tenants'
 import { and, asc, desc, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm'
@@ -55,7 +56,14 @@ import type {
   TermsRef,
 } from '@/domain/types'
 import { MAX_MONEY } from '@/domain/money'
-import { recordAudit, registerExportOwnerResolver, registerOwnerResolver, getSettings } from '@/modules/platform'
+import {
+  recordAudit,
+  registerExportOwnerResolver,
+  registerOwnerResolver,
+  getSettings,
+  registerWorkflowHandler,
+  requireWorkflow,
+} from '@/modules/platform'
 import {
   captureContractVersion,
   recordTerminationHandover,
@@ -362,6 +370,7 @@ export async function createOccupantChange(
   leaseId: string,
   input: unknown,
 ): Promise<AddendumResult> {
+  assertColumn(ctx, 'contracts', 'addenda')
   const data = parse(occupantSchema, input)
   return db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
@@ -429,6 +438,7 @@ export async function createExtension(
   leaseId: string,
   input: unknown,
 ): Promise<AddendumResult> {
+  assertColumn(ctx, 'contracts', 'addenda')
   const data = parse(extensionSchema, input)
   return db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
@@ -506,6 +516,7 @@ export async function createTransfer(
   leaseId: string,
   input: unknown,
 ): Promise<AddendumResult> {
+  assertColumn(ctx, 'contracts', 'addenda')
   const data = parse(transferSchema, input)
   return db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
@@ -592,6 +603,7 @@ export async function createAssignment(
   leaseId: string,
   input: unknown,
 ): Promise<AddendumResult> {
+  assertColumn(ctx, 'contracts', 'addenda')
   const data = parse(assignmentSchema, input)
   return db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
@@ -654,7 +666,19 @@ export async function createTermination(
   input: unknown,
   opts: { transfer?: boolean } = {},
 ): Promise<AddendumResult> {
+  assertColumn(ctx, 'contracts', 'addenda')
   const data = parse(terminationSchema, input)
+  // Thanh lý nằm trong chuyển phòng đã đi theo thao tác chuyển, không xin duyệt riêng.
+  if (!opts.transfer) {
+    const { facilityId, facilityCode } = await lockLease(db, ctx, leaseId)
+    await requireWorkflow(db, ctx, {
+      tableKey: 'contracts',
+      actionKey: 'terminate',
+      recordId: leaseId,
+      facilityId,
+      title: `Thanh lý hợp đồng thuê (${facilityCode}) ngày ${data.endDate}`,
+    })
+  }
   return db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
     const { l, facilityId, facilityCode } = await lockLease(tx, ctx, leaseId)
@@ -1060,6 +1084,8 @@ export async function setAddendumSignStatus(
   status: SignStatus,
   signedFileId?: string,
 ): Promise<void> {
+  // Xuất file bản nháp tự chuyển sang "đã xuất": không coi là sửa phụ lục.
+  if (status !== 'exported') assertColumn(ctx, 'contracts', 'addenda')
   await db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
     const { a, facilityId } = await loadAddendum(tx, ctx, id)
@@ -1204,3 +1230,7 @@ registerOwnerResolver('signed_addendum', async (db, id) => {
 })
 
 /** Dữ liệu cho các wizard phụ lục: phòng trống cùng cơ sở, đồng hồ đang chạy, khách cá nhân có thể làm người ở, loại phí. */
+
+registerWorkflowHandler('contracts', 'terminate', {
+  detail: async (_db, _ctx, row) => ({ href: `/contracts/${row.recordId}` }),
+})

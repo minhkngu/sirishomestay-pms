@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { CollectPaymentDialog } from '@/modules/leasing/ui'
@@ -110,7 +109,6 @@ export function DepositDialog({
   onOpenChange: (open: boolean) => void
   leases: LeaseTarget[]
 }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [leaseId, setLeaseId] = useState('')
   const [type, setType] = useState('collect')
@@ -135,7 +133,6 @@ export function DepositDialog({
       }
       toast.success('Đã ghi sổ cọc')
       onOpenChange(false)
-      router.refresh()
     })
   return (
     <FormDialog

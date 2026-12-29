@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { facilities, rooms, userPermissions, userProfiles } from '@/db'
+import { facilities, rooms, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
@@ -13,6 +13,7 @@ import {
   updateIncident,
 } from '@/modules/leasing/server/incidents/service'
 import { createTestDb } from '../helpers/db'
+import { grantPermissions } from '../../scripts/seed/grant'
 
 // Chỉ người có tên trong sự cố mới xem, sửa được: mặc định mọi ca đóng vai người thực hiện này.
 const workerId = crypto.randomUUID()
@@ -39,7 +40,7 @@ describe('gắn sự cố cũ để tham khảo', () => {
     fa = (await db.insert(facilities).values({ code: 'A', name: 'A' }).returning())[0].id
     fb = (await db.insert(facilities).values({ code: 'B', name: 'B' }).returning())[0].id
     await db.insert(userProfiles).values({ id: workerId, email: 'w@x.com', fullName: 'Kỹ thuật', allFacilities: true })
-    await db.insert(userPermissions).values({ userId: workerId, permission: 'incidents' })
+    await grantPermissions(db, workerId, ['incidents'])
   })
 
   it('gắn lúc báo sự cố mới, đọc lại đúng danh sách, và sửa lại được', async () => {

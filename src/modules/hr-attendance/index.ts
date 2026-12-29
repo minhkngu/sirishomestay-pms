@@ -28,25 +28,16 @@ export {
 } from './domain/checkin'
 export type { EmploymentTerms, Holiday, AttendanceRecord } from './server/attendance/service'
 export { getCorrectionNotice } from './server/corrections/notice'
-export { listCorrectionApprovalFeed } from './server/corrections/approval-feed'
 export {
   approveCorrection,
   cancelCorrection,
   createCorrection,
   getCorrection,
   getCorrectionDay,
-  listCorrectionApprovers,
-  loadCorrectionApproverIds,
-  saveCorrectionApprovers,
-  type CorrectionApproverRow,
   listPendingCorrections,
   rejectCorrection,
   submitCorrection,
   type CorrectionDay,
   type CorrectionItem,
 } from './server/corrections/service'
-export {
-  CORRECTION_CALLBACK_PREFIX,
-  handleCorrectionCallback,
-  handleCorrectionReply,
-} from './server/corrections/telegram-actions'
+export { CORRECTION_KIND_LABELS, CORRECTION_STATUS_LABELS } from './domain/correction'

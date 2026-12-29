@@ -34,7 +34,7 @@ export function TelegramTemplateDialog({
       open
       onOpenChange={(o) => !o && onClose()}
       title={`Sửa mẫu tin nhắn: ${draft.title}`}
-      description="Bấm vào thẻ biến bên dưới để chèn nhanh. Hỗ trợ thẻ HTML cơ bản như <b>in đậm</b>, <i>in nghiêng</i>."
+      description="Mẫu này dùng chung cho cả Chuông Web và Telegram. Bấm vào thẻ biến bên dưới để chèn nhanh. Hỗ trợ thẻ HTML cơ bản như <b>in đậm</b>, <i>in nghiêng</i>."
     >
       <div className="space-y-4">
         <div className="space-y-1.5">

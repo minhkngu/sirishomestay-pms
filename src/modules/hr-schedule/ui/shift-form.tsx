@@ -2,7 +2,6 @@
 import { DateField } from '@/components/date-field'
 import { TimeField } from '@/components/time-field'
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
@@ -35,14 +34,12 @@ export function ShiftForm({
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [pending, transition] = useTransition()
-  const router = useRouter()
   const finish = (result: { ok: true } | { ok: false; error: string }) => {
     if (!result.ok) {
       setError(result.error)
       return
     }
     onDone()
-    router.refresh()
   }
   const save = () =>
     transition(async () => {

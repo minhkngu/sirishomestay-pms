@@ -262,13 +262,13 @@ export function IncidentThread({
         {items?.map((c) =>
           c.kind === 'status' ? (
             <p key={c.id} className="text-center text-xs text-muted-foreground">
-              {c.authorName} đổi trạng thái: <span className="font-medium text-foreground/80">{c.body}</span> ·{' '}
+              {c.authorName} đổi trạng thái: <span className="font-medium text-foreground">{c.body}</span> ·{' '}
               <span className="tabular-nums">{formatTimeVN(c.createdAt)}</span>
             </p>
           ) : (
             <div key={c.id} className={cn('group/msg flex flex-col gap-0.5', c.mine ? 'items-end' : 'items-start')}>
               <div className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
-                <span className="font-medium text-foreground/80">{c.mine ? 'Bạn' : c.authorName}</span>
+                <span className="font-medium text-foreground">{c.mine ? 'Bạn' : c.authorName}</span>
                 <span className="tabular-nums">{formatTimeVN(c.createdAt)}</span>
                 {c.editedAt && <span>· đã sửa</span>}
                 <span className="flex opacity-0 transition-opacity focus-within:opacity-100 group-hover/msg:opacity-100 [@media(hover:none)]:opacity-100">

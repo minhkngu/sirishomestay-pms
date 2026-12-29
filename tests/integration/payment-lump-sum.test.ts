@@ -1,15 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
-import {
-  expenses,
-  facilities,
-  paymentRequestEvents,
-  paymentRequests,
-  rooms,
-  userProfiles,
-  userFacilities,
-  userPermissions,
-} from '@/db'
+import { expenses, facilities, paymentRequestEvents, paymentRequests, rooms, userProfiles, userFacilities } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
 import { ForbiddenError, ValidationError } from '@/domain/errors'
@@ -18,11 +9,14 @@ import { createIncident } from '@/modules/leasing/server/incidents/service'
 import { adjustRequestLine } from '@/modules/payments/server/requests/adjust'
 import { payRequest } from '@/modules/payments/server/requests/pay'
 import { reopenPaidRequest } from '@/modules/payments/server/requests/payout-edit'
-import { approveRequest, createRequest, deleteRequest, updateRequest } from '@/modules/payments/server/requests/service'
+import { createRequest, deleteRequest, updateRequest } from '@/modules/payments/server/requests/service'
 import type { StorageAdapter } from '@/modules/platform'
 import { addFinanceCashEntry, getFinanceCash } from '@/modules/cashbook/server/finance-cash/service'
 import type { RequestData } from '@/modules/payments/domain/payment-request'
 import { createTestDb } from '../helpers/db'
+import { enrolPayApprover, PAY_APPROVER } from '../helpers/approvers'
+import { approvePayment } from '../helpers/payment-approval'
+import { grantPermissions } from '../../scripts/seed/grant'
 
 const storage = { delete: async () => {} } as unknown as StorageAdapter
 
@@ -34,7 +28,7 @@ describe('phiếu thanh toán chỉ có tổng', () => {
     const userId = crypto.randomUUID()
     const email = `${userId}@test.invalid`
     await db.insert(userProfiles).values({ id: userId, email, fullName: name })
-    return {
+    return enrolPayApprover<AccessContext>(db, {
       userId,
       email,
       fullName: name,
@@ -42,9 +36,9 @@ describe('phiếu thanh toán chỉ có tổng', () => {
       facilityIds: new Set(facilityIds),
       facilityCount: 2,
       isAdmin: false,
-    }
+    })
   }
-  const admin = async () => ({ ...(await user('Quản trị', [], [])), isAdmin: true })
+  const admin = async () => enrolPayApprover(db, { ...(await user('Quản trị', [], [])), isAdmin: true })
 
   beforeEach(async () => {
     db = await createTestDb()
@@ -54,10 +48,10 @@ describe('phiếu thanh toán chỉ có tổng', () => {
     b = fb.id
     const [room] = await db.insert(rooms).values({ facilityId: a, code: '301' }).returning()
     roomA = room.id
-    sender = await user('An', ['payments', 'incidents'], [a])
-    approver = await user('Bình', ['payments_approve'], [a, b])
-    payer = await user('Chi', ['payments_pay', 'cashbook'], [a, b])
-    everyone = await user('Tổng', ['payments', 'payments_approve', 'payments_pay', 'cashbook'], [a, b])
+    sender = await user('An', ['payment_requests', 'incidents'], [a])
+    approver = await user('Bình', [PAY_APPROVER], [a, b])
+    payer = await user('Chi', ['payment_requests.pay', 'cashbook', 'finance_cash'], [a, b])
+    everyone = await user('Tổng', ['payment_requests', PAY_APPROVER, 'payment_requests.pay', 'cashbook'], [a, b])
   })
 
   const payee = { name: 'Anh Năm', bankName: 'MB', bankAccount: '0123456789', bankAccountName: 'NGUYEN VAN NAM' }
@@ -83,7 +77,7 @@ describe('phiếu thanh toán chỉ có tổng', () => {
 
   async function incidentLine() {
     // Người lập phiếu phải có tên trong sự cố mới mở được.
-    await db.insert(userPermissions).values({ userId: sender.userId, permission: 'incidents' }).onConflictDoNothing()
+    await grantPermissions(db, sender.userId, ['incidents'])
     await db.insert(userFacilities).values({ userId: sender.userId, facilityId: a }).onConflictDoNothing()
     const incident = await createIncident(db, await admin(), {
       assigneeIds: [sender.userId],
@@ -138,7 +132,7 @@ describe('phiếu thanh toán chỉ có tổng', () => {
       lines: [repair({ title: 'Máy lạnh P301', roomId: undefined }), repair({ title: 'Cửa P302' })],
       lumpSum: 1_900_000,
     })
-    await approveRequest(db, approver, { id, revision: 1 })
+    await approvePayment(db, approver, id)
     await payRequest(db, payer, paying(id))
     const rows = await db.select().from(expenses)
     expect(rows).toHaveLength(1)
@@ -153,10 +147,10 @@ describe('phiếu thanh toán chỉ có tổng', () => {
       lines: [repair({ facilityId: a }), repair({ facilityId: b, title: 'Cửa' })],
       lumpSum: 2_000_000,
     })
-    await approveRequest(db, approver, { id, revision: 1 })
+    await approvePayment(db, approver, id)
     await payRequest(db, payer, paying(id))
     const noFacility = await createRequest(db, everyone, { lines: [other()], lumpSum: 300_000 })
-    await approveRequest(db, approver, { id: noFacility.id, revision: 1 })
+    await approvePayment(db, approver, noFacility.id)
     await payRequest(db, payer, paying(noFacility.id))
     const rows = await db.select().from(expenses)
     expect(rows).toHaveLength(2)
@@ -166,7 +160,7 @@ describe('phiếu thanh toán chỉ có tổng', () => {
   it('chi tiền mặt trừ sổ tiền mặt đúng một lần theo tổng', async () => {
     await addFinanceCashEntry(db, payer, { kind: 'topup', amount: 5_000_000, occurredOn: '2026-12-01', note: '' })
     const { id } = await createRequest(db, sender, { lines: [repair(), repair({ title: 'Cửa' })], lumpSum: 1_200_000 })
-    await approveRequest(db, approver, { id, revision: 1 })
+    await approvePayment(db, approver, id)
     await payRequest(db, payer, paying(id, { expenseMethod: 'cash' }))
     expect((await getFinanceCash(db, await admin())).balance).toBe(5_000_000 - 1_200_000)
   })
@@ -174,7 +168,7 @@ describe('phiếu thanh toán chỉ có tổng', () => {
   it('sự cố chi được nhiều lần: lập được phiếu thứ hai cho cùng sự cố', async () => {
     const line = await incidentLine()
     const { id } = await createRequest(db, sender, { lines: [line], lumpSum: 800_000 })
-    await approveRequest(db, approver, { id, revision: 1 })
+    await approvePayment(db, approver, id)
     await payRequest(db, payer, paying(id))
     await createRequest(db, sender, { lines: [line], lumpSum: 800_000 })
   })
@@ -227,7 +221,7 @@ describe('phiếu thanh toán chỉ có tổng', () => {
       lines: [other(), other({ title: 'Phí khác' })],
       lumpSum: 900_000,
     })
-    await approveRequest(db, approver, { id, revision: 1 })
+    await approvePayment(db, approver, id)
     await payRequest(db, payer, paying(id, { expenseMethod: 'cash' }))
     expect(await db.select().from(expenses)).toHaveLength(1)
     await deleteRequest(db, boss, storage, id, true)
@@ -238,17 +232,17 @@ describe('phiếu thanh toán chỉ có tổng', () => {
   it('mở lại phiếu chỉ tổng đã chi về Chờ chi', async () => {
     const boss = await admin()
     const { id } = await createRequest(db, sender, { lines: [repair()], lumpSum: 600_000 })
-    await approveRequest(db, approver, { id, revision: 1 })
+    await approvePayment(db, approver, id)
     await payRequest(db, payer, paying(id))
     await reopenPaidRequest(db, boss, id)
-    expect((await row(id)).status).toBe('approved')
+    expect((await row(id)).status).toBe('open')
     expect(await db.select().from(expenses)).toHaveLength(0)
   })
 
   it('phiếu cũ không có lumpSum chạy như trước', async () => {
     const { id } = await createRequest(db, sender, { lines: [repair({ amount: 850_000, roomId: roomA })] })
     expect((await dataOf(id)).lumpSum).toBeUndefined()
-    await approveRequest(db, approver, { id, revision: 1 })
+    await approvePayment(db, approver, id)
     await payRequest(db, payer, paying(id))
     const rows = await db.select().from(expenses)
     expect(rows).toHaveLength(1)

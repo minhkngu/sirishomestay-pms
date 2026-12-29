@@ -41,6 +41,8 @@ describe('mẫu tin duyệt sửa chấm công', () => {
   })
 
   it('chỉ người có quyền cài đặt chung được sửa mẫu', async () => {
-    await expect(saveCorrectionNotice(db, person(['hr_attendance']), { template: 'x' })).rejects.toThrow(ForbiddenError)
+    await expect(saveCorrectionNotice(db, person(['hr_timesheet.attendance']), { template: 'x' })).rejects.toThrow(
+      ForbiddenError,
+    )
   })
 })

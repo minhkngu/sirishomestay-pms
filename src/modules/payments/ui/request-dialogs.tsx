@@ -1,8 +1,8 @@
 'use client'
 
 // Hộp thoại thao tác trên một phiếu, dùng chung cho danh sách và trang chi tiết.
-import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
@@ -14,6 +14,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { formatDateVN, todayVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import type { ActionResult } from '@/lib/action-result'
+import { decideWorkflowAction } from '@/modules/platform/actions'
 import { PhotoPicker, uploadOne } from '@/modules/platform/ui'
 import {
   deletePaymentRequestAction,
@@ -21,7 +22,6 @@ import {
   getPaidCashAction,
   getPaymentFormDataAction,
   payPaymentRequestAction,
-  returnPaymentRequestAction,
 } from '../actions'
 import {
   PAID_RECEIPT_KIND,
@@ -37,7 +37,6 @@ import { RequestForm, type EditingRequest } from './request-form'
 
 /** Gọi action, báo kết quả rồi làm mới; lỗi giữ lại để hiện ngay trong hộp thoại. */
 export function useRequestAction() {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState('')
   const run = (action: () => Promise<ActionResult<unknown>>, done: string, after?: () => void, toastError = false) =>
@@ -51,7 +50,6 @@ export function useRequestAction() {
       }
       toast.success(done)
       if (after) after()
-      router.refresh()
     })
   return { pending, error, run }
 }
@@ -66,16 +64,19 @@ function ErrorText({ children }: { children: string }) {
   ) : null
 }
 
-function ReturnForm({ target, onClose }: { target: Version; onClose: () => void }) {
+/** Bước đang chờ người xem quyết và số tiền họ đang thấy. */
+export type Decision = { approvalId: string; amount: number }
+
+function RejectForm({ target, onClose }: { target: Decision; onClose: () => void }) {
+  const router = useRouter()
   const { pending, error, run } = useRequestAction()
   const [reason, setReason] = useState('')
-  const { id, revision } = target
   return (
     <div className="space-y-4">
       <div className="space-y-1.5">
-        <Label htmlFor="return-reason">Lý do (bắt buộc)</Label>
+        <Label htmlFor="reject-reason">Lý do (bắt buộc)</Label>
         <Textarea
-          id="return-reason"
+          id="reject-reason"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           placeholder="Cần người gửi xem lại điều gì?"
@@ -86,7 +87,14 @@ function ReturnForm({ target, onClose }: { target: Version; onClose: () => void 
         <Button
           disabled={pending || !reason.trim()}
           onClick={() =>
-            run(() => returnPaymentRequestAction({ id, revision, reason }), 'Đã trả lại để xem lại', onClose)
+            run(
+              () => decideWorkflowAction({ id: target.approvalId, approve: false, reason, amount: target.amount }),
+              'Đã trả lại để xem lại',
+              () => {
+                onClose()
+                router.refresh()
+              },
+            )
           }
         >
           Từ chối và yêu cầu xem lại
@@ -96,10 +104,10 @@ function ReturnForm({ target, onClose }: { target: Version; onClose: () => void 
   )
 }
 
-export function ReturnDialog({ target, onClose }: { target: Version | null; onClose: () => void }) {
+export function RejectDialog({ target, onClose }: { target: Decision | null; onClose: () => void }) {
   return (
     <FormDialog title="Từ chối phiếu" size="sm" open={!!target} onOpenChange={(o) => !o && onClose()}>
-      {target && <ReturnForm target={target} onClose={onClose} />}
+      {target && <RejectForm target={target} onClose={onClose} />}
     </FormDialog>
   )
 }

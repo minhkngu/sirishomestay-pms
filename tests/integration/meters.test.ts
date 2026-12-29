@@ -41,7 +41,7 @@ describe('meters', () => {
   let r102: string
   let r201: string
   const m: Record<string, string> = {}
-  const hung = () => ctxOf(['meters', 'meters_delete'], [fa])
+  const hung = () => ctxOf(['meters', 'meters:delete'], [fa])
 
   async function addMeter(roomId: string, utility: 'electric' | 'water', key: string, startReading = 0) {
     const [row] = await db
@@ -212,7 +212,7 @@ describe('meters', () => {
   })
 
   describe('gắn đồng hồ của phòng cho dòng phí', () => {
-    const contractCtx = () => ctxOf(['tenants', 'contracts', 'meters'], [fa])
+    const contractCtx = () => ctxOf(['customers', 'contracts', 'meters'], [fa])
     async function leaseFee(roomId: string, code: string) {
       const [tenant] = await db
         .insert(tenants)
@@ -746,7 +746,7 @@ describe('meters', () => {
 
     it('người không có quyền meters nhận rỗng', async () => {
       const { lease } = await feeLease('2026-10-15')
-      expect(await listLeaseMeterInitials(db, ctxOf(['tenants', 'contracts'], [fa]), lease.id)).toEqual({})
+      expect(await listLeaseMeterInitials(db, ctxOf(['customers', 'contracts'], [fa]), lease.id)).toEqual({})
     })
   })
 

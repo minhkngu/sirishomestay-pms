@@ -33,11 +33,14 @@ test('Admin thêm quyền cho Vy và khôi phục sau khi kiểm tra', async ({ 
   await signIn(admin)
   await admin.goto('/users')
   await admin.getByRole('button', { name: /^Sửa Vy —/ }).click()
-  const billing = admin.getByRole('radio', { name: 'Hoá đơn: Sửa', exact: true })
-  const wasChecked = await billing.isChecked()
+  const roleSelect = admin.getByRole('combobox', { name: 'Vai trò' })
+  const billing = admin.getByRole('option', { name: 'Kế toán', exact: true })
+  await roleSelect.click()
+  const wasChecked = (await billing.getAttribute('aria-selected')) === 'true'
   try {
-    expect(wasChecked, 'Quyền hoá đơn của Vy phải tắt trước khi kiểm thử').toBe(false)
-    await billing.check()
+    expect(wasChecked, 'Vy phải chưa có vai trò Kế toán trước khi kiểm thử').toBe(false)
+    await billing.click()
+    await admin.keyboard.press('Escape')
     await admin.getByRole('button', { name: 'Lưu', exact: true }).click()
     await expect(admin.getByRole('dialog')).toHaveCount(0)
     await expect(admin).toHaveURL(/\/users$/)
@@ -46,7 +49,11 @@ test('Admin thêm quyền cho Vy và khôi phục sau khi kiểm tra', async ({ 
   } finally {
     await admin.goto('/users')
     await admin.getByRole('button', { name: /^Sửa Vy —/ }).click()
-    if (!wasChecked) await admin.getByRole('radio', { name: 'Hoá đơn: Không có' }).check()
+    if (!wasChecked) {
+      await roleSelect.click()
+      if ((await billing.getAttribute('aria-selected')) === 'true') await billing.click()
+      await admin.keyboard.press('Escape')
+    }
     await admin.getByRole('button', { name: 'Lưu', exact: true }).click()
     await expect(admin.getByRole('dialog')).toHaveCount(0)
     await expect(admin).toHaveURL(/\/users$/)

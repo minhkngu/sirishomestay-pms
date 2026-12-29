@@ -74,6 +74,12 @@ export function parseFlexibleDate(input: string | number | Date | null | undefin
 export const WEEKDAY_NAMES = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'] as const
 
 /** yyyy-mm-dd → dd/mm/yyyy ("" nếu rỗng). */
+/** Giờ trong ngày 00:00 là mốc thay cho ngày không rõ giờ (dữ liệu cũ): chỉ hiện ngày. */
+export function formatMomentVN(iso: string): string {
+  const at = new Date(iso)
+  return formatTimeVN(at).startsWith('00:00 ') ? formatDateVN(todayVN(at)) : formatTimeVN(at)
+}
+
 export function formatDateVN(iso: string | null): string {
   if (!iso) return ''
   const [y, m, d] = iso.split('-')
@@ -127,4 +133,12 @@ export function backdated(day: string, base: Date, field: string, label: string)
     hourCycle: 'h23',
   }).format(base)
   return new Date(`${day}T${hhmm}:00+07:00`)
+}
+
+/** Khoảng ngày của lưới lịch tháng: từ thứ Hai tuần đầu đến hết Chủ nhật tuần cuối (`to` không bao gồm). */
+export function calendarRange(month: string): { from: string; to: string } {
+  const first = `${month}-01`
+  const last = addDays(first, daysInMonth(month) - 1)
+  const weekday = (day: string) => (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7
+  return { from: addDays(first, -weekday(first)), to: addDays(last, 7 - weekday(last)) }
 }

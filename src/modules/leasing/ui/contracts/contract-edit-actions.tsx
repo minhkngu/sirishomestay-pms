@@ -356,7 +356,8 @@ export function ContractEditActions({
         else for (const w of r.data.warnings) toast.warning(w)
       }
       setEditing(false)
-      router.refresh()
+      // Hợp đồng thuê đã được refreshContractDocumentsAction làm mới; cọc có ảnh tải sau cùng thì làm mới tay.
+      if (contract.kind !== 'lease' && docs.photos.length) router.refresh()
       if (onSaved) onSaved()
       else onCompleted?.()
     })

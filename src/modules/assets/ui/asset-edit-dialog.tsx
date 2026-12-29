@@ -1,7 +1,7 @@
 'use client'
 
+import { approvalSent } from '@/components/approval-sent'
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
@@ -30,7 +30,6 @@ export function AssetEditDialog({
   purchaseInfo?: PurchaseHoverInfo
   onClose: () => void
 }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
 
@@ -61,10 +60,10 @@ export function AssetEditDialog({
         note: v.note,
         state: v.state,
       })
+      if (approvalSent(r)) return onClose()
       if (!r.ok) return void setError(r.fieldErrors?.code ?? r.error)
       toast.success('Đã lưu tài sản')
       onClose()
-      router.refresh()
     })
   }
 

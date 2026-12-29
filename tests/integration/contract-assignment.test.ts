@@ -63,7 +63,7 @@ it('chuyển nhượng đổi người đứng tên và người ở, giữ nguy
   const editor: AccessContext = {
     ...ctx,
     isAdmin: false,
-    permissions: new Set(['tenants', 'contracts']),
+    permissions: new Set(['customers', 'contracts']),
     facilityIds: new Set([facility.id]),
   }
   expect((await addendumFormData(db, editor, lease.id)).people.map((p) => p.id)).not.toContain(outside.id)

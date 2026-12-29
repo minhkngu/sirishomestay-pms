@@ -18,6 +18,6 @@ describe('mốc quyền hiện hành (đầu việc 01)', () => {
     expect(world.ctx.admin.isAdmin).toBe(true)
     expect(world.ctx.admin.facilityCount).toBe(3)
     // Người từng bị rút quyền chỉ giữ quyền cấp riêng, không lấy lại quyền của vai trò mẫu.
-    expect([...world.ctx.rutquyen.permissions].sort()).toEqual(['contracts', 'tenants'])
+    expect([...world.ctx.rutquyen.permissions].sort()).toEqual(['contracts', 'customers'])
   })
 })

@@ -26,7 +26,7 @@ const ctx: AccessContext = {
   userId: crypto.randomUUID(),
   email: 'payroll@test.invalid',
   fullName: 'Quản lý',
-  permissions: new Set(['hr', 'hr_payroll']),
+  permissions: new Set(['hr_staff', 'hr_payroll']),
   facilityIds: new Set(),
   isAdmin: false,
 }
@@ -80,7 +80,7 @@ describe('thực chi và thu hồi ứng', () => {
     expect(row.payrollDisbursementId).toBeNull()
     expect(row.reimbursedAt).toBeNull()
     // Khoản chi hộ không cơ sở là khoản Chung: người hoàn cần phạm vi tất cả cơ sở.
-    const cashCtx: AccessContext = { ...ctx, permissions: new Set(['short_term_cash']), allFacilities: true }
+    const cashCtx: AccessContext = { ...ctx, permissions: new Set(['operating_cash']), allFacilities: true }
     await reimburseStaffAdvance(db, cashCtx, expense.id, { reimbursementMethod: 'external' })
     ;[row] = await db.select().from(shortTermCashTransactions).where(eq(shortTermCashTransactions.id, expense.id))
     expect(row.reimbursedAt).not.toBeNull()
@@ -396,6 +396,6 @@ describe('thực chi và thu hồi ứng', () => {
         ],
       },
     ])
-    await expect(listRetainedTotals(db, { ...ctx, permissions: new Set(['hr']) })).rejects.toThrow()
+    await expect(listRetainedTotals(db, { ...ctx, permissions: new Set(['hr_staff']) })).rejects.toThrow()
   })
 })

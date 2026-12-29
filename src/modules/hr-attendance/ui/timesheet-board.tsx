@@ -1,4 +1,5 @@
 'use client'
+import { addMonths } from '@/domain/dates'
 import { toolbarSelect } from '@/components/list/toolbar-style'
 import { useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
@@ -6,7 +7,7 @@ import { useRouter } from 'next/navigation'
 import { useTableFilter } from '@/components/list/table-filter'
 import { EmptyState } from '@/components/list/empty-state'
 import { MonthSwitcher } from '@/components/list/month-switcher'
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { SummaryStrip } from '@/components/list/summary-strip'
 import { setListParams, useListParam } from '@/components/list/use-list-params'
 import { OptionSelect } from '@/components/option-select'
@@ -16,7 +17,7 @@ import type { EmployeeOption } from '@/modules/hr'
 import type { ShiftTemplateOption, ShiftView } from '@/modules/hr-schedule'
 import { ScheduleNoticeButton, ShiftForm } from '@/modules/hr-schedule/ui'
 import { moveShiftAction } from '@/modules/hr-schedule/actions'
-import { buildTimesheet, type TimesheetInput } from '../domain/timesheet'
+import { dayVN, buildTimesheet, type TimesheetInput } from '../domain/timesheet'
 import type { AttendanceRecord } from '../index'
 import { DayDialog } from './day-dialog'
 import { MonthlyEntry } from './monthly-entry'
@@ -81,10 +82,10 @@ export function TimesheetBoard({
     ],
     { compact: true },
   )
-  const sheet = useMemo(
-    () =>
+  const [sheet, around] = useMemo(() => {
+    const build = (of: string) =>
       buildTimesheet({
-        month,
+        month: of,
         today,
         employees: filteredEmployees.filter(
           (e) => (!group || e.group === group) && (!employeeFilter || e.id === employeeFilter),
@@ -93,9 +94,13 @@ export function TimesheetBoard({
         records,
         leaves,
         workWeekdays,
-      }),
-    [month, today, filteredEmployees, group, employeeFilter, shifts, records, leaves, workWeekdays],
-  )
+      })
+    // Bảng của tháng trước và sau chỉ dùng cho các ngày lẻ đầu, cuối tuần trên lịch.
+    const beside = (n: number) => build(addMonths(`${month}-01`, n).slice(0, 7))
+    return [build(month), [beside(-1), beside(1)]] as const
+  }, [month, today, filteredEmployees, group, employeeFilter, shifts, records, leaves, workWeekdays])
+  // Thông báo lịch chỉ đếm ca trong tháng đang xem.
+  const monthShifts = shifts.filter((shift) => dayVN(shift.startsAt).startsWith(month))
   const selectedRow = sheet.rows.find((row) => row.employeeId === selection?.employeeId)
   const selectedCell = selectedRow?.cells.find((cell) => cell.day === selection?.day)
   const selectedEmployee = employees.find((employee) => employee.id === selection?.employeeId)
@@ -118,7 +123,6 @@ export function TimesheetBoard({
         router.refresh()
         return
       }
-      router.refresh()
     })
   }
   const { workingToday, missingShifts, leaveDays, paidMinutes } = sheet.summary
@@ -137,7 +141,7 @@ export function TimesheetBoard({
       <PageHeader
         addMenu
         title="Lịch & chấm công"
-        action={
+        actions={
           (canEditSchedule || canEditAttendance) && shiftEmployees.length > 0 ? (
             <>
               {canEditSchedule && (
@@ -148,8 +152,8 @@ export function TimesheetBoard({
               {canEditSchedule && (
                 <ScheduleNoticeButton
                   month={month}
-                  employeeCount={new Set(shifts.map((shift) => shift.employeeId)).size}
-                  shiftCount={shifts.length}
+                  employeeCount={new Set(monthShifts.map((shift) => shift.employeeId)).size}
+                  shiftCount={monthShifts.length}
                 />
               )}
               {canEditAttendance && <AttendanceImportDialog />}
@@ -238,6 +242,7 @@ export function TimesheetBoard({
           )}
           {sheet.rows.length ? (
             <TimesheetViews
+              around={around}
               sheet={sheet}
               today={today}
               mode={mode}

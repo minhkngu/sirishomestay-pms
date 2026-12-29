@@ -1,5 +1,6 @@
 'use client'
 
+import { approvalSent } from '@/components/approval-sent'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { DateField } from '@/components/date-field'
@@ -64,6 +65,7 @@ export function ReceiveDialog({
         locationNote: area || (kind === 'common' ? locationNote : ''),
         note,
       })
+      if (approvalSent(r)) return onOpenChange(false)
       if (!r.ok) return void setError(r.error)
       toast.success('Đã xác nhận hàng về')
       onOpenChange(false)

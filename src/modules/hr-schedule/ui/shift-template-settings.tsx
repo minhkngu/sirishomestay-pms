@@ -1,7 +1,6 @@
 'use client'
 import { useState, useTransition } from 'react'
 import { TimeField } from '@/components/time-field'
-import { useRouter } from 'next/navigation'
 import { FormDialog } from '@/components/form-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,7 +11,6 @@ import { shiftTemplateName, type ShiftTemplateOption } from '../domain/shift-tem
 export type ShiftTemplateSetting = ShiftTemplateOption & { active: boolean }
 
 export function ShiftTemplateSettings({ templates, canEdit }: { templates: ShiftTemplateSetting[]; canEdit: boolean }) {
-  const router = useRouter()
   const [editing, setEditing] = useState<ShiftTemplateSetting | null>(null)
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
@@ -46,7 +44,6 @@ export function ShiftTemplateSettings({ templates, canEdit }: { templates: Shift
       }
       setOpen(false)
       setError('')
-      router.refresh()
     })
   const toggle = (item: ShiftTemplateSetting) =>
     transition(async () => {
@@ -56,7 +53,6 @@ export function ShiftTemplateSettings({ templates, canEdit }: { templates: Shift
         return
       }
       setError('')
-      router.refresh()
     })
   return (
     <section className="rounded-2xl border border-border/70 bg-card p-4 sm:p-5 lg:col-span-2">

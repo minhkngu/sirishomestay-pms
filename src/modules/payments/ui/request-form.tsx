@@ -293,7 +293,7 @@ export function RequestForm({
         setError(result.error)
         return
       }
-      // Ảnh của từng khoản chỉ tải được sau khi có phiếu; khoản hoàn tiền khách thiếu ảnh thì phiếu chưa duyệt được.
+      // Ảnh của từng khoản chỉ tải được sau khi có phiếu; khoản hoàn tiền khách thiếu ảnh thì chưa duyệt, chưa chi được.
       let failed = 0
       for (const l of lines) {
         for (const photo of l.photos) {
@@ -305,10 +305,11 @@ export function RequestForm({
         }
       }
       const announced = hasPhotos ? await announcePaymentRequestAction(result.data.id) : null
-      const approved = announced ? announced.ok && announced.data.approved : result.data.approved
+      const waiting = announced?.ok ? announced.data.waiting : result.data.waiting
       if (failed)
-        toast.error(`Đã gửi phiếu nhưng ${failed} ảnh chưa tải được. Mở phiếu để thêm lại ảnh cho từng khoản.`)
-      toast.success(approved ? 'Đã lưu phiếu, chờ chi' : editing ? 'Đã gửi lại phiếu' : 'Đã gửi duyệt')
+        toast.error(`Đã lưu phiếu nhưng ${failed} ảnh chưa tải được. Mở phiếu để thêm lại ảnh cho từng khoản.`)
+      const sentDone = editing ? 'Đã gửi lại phiếu' : 'Đã gửi duyệt'
+      toast.success(waiting ? `${sentDone}, theo dõi ở trang Duyệt` : 'Đã lưu phiếu, chờ chi')
       if (onDone) onDone()
       else if (inModal) router.back()
       else router.push(`/payments/${result.data.id}`)
@@ -341,7 +342,7 @@ export function RequestForm({
                     'relative flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-[13px] font-medium transition-colors duration-150',
                     on
                       ? 'border-primary bg-primary/10 font-semibold text-primary'
-                      : 'border-border/80 bg-card text-foreground/80 enabled:hover:bg-muted/60 enabled:hover:text-foreground',
+                      : 'border-border/80 bg-card text-foreground enabled:hover:bg-muted/60 enabled:hover:text-foreground',
                     off && 'cursor-not-allowed opacity-40',
                   )}
                 >
@@ -362,7 +363,7 @@ export function RequestForm({
                 disabled={!!locked}
                 onClick={() => setAdvancing(true)}
                 className={cn(
-                  'flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-border/80 bg-card px-2 py-2.5 text-[13px] font-medium text-foreground/80 transition-colors duration-150 enabled:hover:bg-muted/60 enabled:hover:text-foreground',
+                  'flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border border-border/80 bg-card px-2 py-2.5 text-[13px] font-medium text-foreground transition-colors duration-150 enabled:hover:bg-muted/60 enabled:hover:text-foreground',
                   locked && 'cursor-not-allowed opacity-40',
                 )}
               >
@@ -556,9 +557,9 @@ export function RequestForm({
           {error}
         </p>
       )}
-      {!editing && !options.selfApproves && (
+      {!editing && (
         <p className="text-[13px] text-muted-foreground">
-          Gửi xong phiếu chờ ở trang Duyệt. Muốn sửa thì sửa ở đó, trước khi được duyệt.
+          Gửi xong phiếu nằm ở tab Chờ duyệt. Chưa được duyệt hết thì vẫn sửa được.
         </p>
       )}
       <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-3">
@@ -604,15 +605,7 @@ export function RequestForm({
           onClick={submit}
           disabled={pending || lines.length === 0 || (lumpOn && !lumpTotal)}
         >
-          {pending
-            ? 'Đang gửi…'
-            : options.selfApproves
-              ? editing
-                ? 'Lưu'
-                : 'Lập phiếu'
-              : editing
-                ? 'Lưu và gửi lại'
-                : 'Gửi duyệt'}
+          {pending ? 'Đang lưu…' : editing ? 'Lưu thay đổi' : 'Lập phiếu'}
         </Button>
       </div>
     </div>

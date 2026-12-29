@@ -1,3 +1,4 @@
+import { assertAdd, assertColumn } from '@/domain/table-rules'
 import { assertUuid } from './identifiers'
 export {
   listGuestCredits,
@@ -37,7 +38,13 @@ import {
 } from '@/domain/access'
 import { todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
-import { recordAudit } from '@/modules/platform'
+import {
+  assertNoWorkflow,
+  loadAccessContext,
+  recordAudit,
+  registerWorkflowHandler,
+  requireEntry,
+} from '@/modules/platform'
 import type { z } from 'zod'
 import { staffRef } from '../../domain/staff-ref'
 import type { CashCategoryDirection, CashFundStatus, CashTransactionKind } from '../../domain/constants'
@@ -90,7 +97,7 @@ export async function listCashCategories(
   ctx: AccessContext,
   opts: { includeInactive?: boolean; direction?: CashCategoryDirection } = {},
 ): Promise<CashCategoryRow[]> {
-  assertCanView(ctx, 'short_term_cash')
+  assertCanView(ctx, 'operating_cash')
   const conditions = []
   if (!opts.includeInactive) conditions.push(eq(shortTermCashCategories.isActive, true))
   if (opts.direction) conditions.push(eq(shortTermCashCategories.direction, opts.direction))
@@ -169,7 +176,7 @@ export async function updateCashCategory(
 }
 
 export async function listCashFundStaff(db: DB, ctx: AccessContext): Promise<CashFundStaffItem[]> {
-  assertCanView(ctx, 'short_term_cash')
+  assertCanView(ctx, 'operating_cash')
   return activeStaff(db)
 }
 
@@ -235,8 +242,8 @@ export async function listCashLinkHistory(
   ctx: AccessContext,
   opts: { incidentIds: string[]; assetIds: string[] },
 ): Promise<Record<string, { occurredOn: string; amount: number; note: string }[]>> {
-  assertCanView(ctx, 'short_term_cash')
-  const scope = facilityScope(ctx)
+  assertCanView(ctx, 'operating_cash')
+  const scope = facilityScope(ctx, 'operating_cash')
   const links = [
     opts.incidentIds.length ? inArray(shortTermCashTransactions.incidentId, opts.incidentIds) : undefined,
     opts.assetIds.length ? inArray(shortTermCashTransactions.assetId, opts.assetIds) : undefined,
@@ -297,7 +304,7 @@ async function validateAndNormalizeTx(
   if (isFundOp) {
     const facilityId = cashFacilityOf(ctx, data.facilityId ?? null)
     if (facilityId) {
-      assertCan(ctx, 'short_term_cash', facilityId)
+      assertCan(ctx, 'operating_cash', facilityId)
       const [fac] = await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, facilityId))
       if (!fac) throw new NotFoundError()
     }
@@ -321,7 +328,7 @@ async function validateAndNormalizeTx(
   if (!data.facilityId) {
     throw new ValidationError('Chọn cơ sở / toà', { facilityId: 'Chọn cơ sở / toà' })
   }
-  assertCan(ctx, 'short_term_cash', data.facilityId)
+  assertCan(ctx, 'operating_cash', data.facilityId)
   const [fac] = await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, data.facilityId))
   if (!fac) throw new NotFoundError()
 
@@ -412,8 +419,27 @@ export async function createCashTransaction(
   ctx: AccessContext,
   input: unknown,
 ): Promise<typeof shortTermCashTransactions.$inferSelect> {
-  assertCan(ctx, 'short_term_cash')
+  assertAdd(ctx, 'operating_cash')
+  assertCan(ctx, 'operating_cash')
   const data = parseWithValidation(createCashTransactionSchema, input)
+  if (isSpend(data.kind)) {
+    const { facilityId } = await validateAndNormalizeTx(db, ctx, data)
+    await requireEntry(db, ctx, {
+      tableKey: 'operating_cash',
+      actionKey: 'spend_cash',
+      facilityId,
+      amount: data.amount,
+      title: data.note || 'Khoản chi tiền mặt',
+      summary: [{ label: 'Ngày chi', value: data.occurredOn }],
+      payload: data,
+    })
+  }
+  return insertCashTransaction(db, ctx, data)
+}
+
+const isSpend = (kind: string) => kind === 'cash_out' || kind === 'staff_advance'
+
+function insertCashTransaction(db: DB, ctx: AccessContext, data: ReturnType<typeof createCashTransactionSchema.parse>) {
   return db.transaction(async (tx) => {
     const payload = await validateAndNormalizeTx(tx, ctx, data)
     const [row] = await tx
@@ -440,7 +466,8 @@ export async function updateCashTransaction(
   id: string,
   input: unknown,
 ): Promise<typeof shortTermCashTransactions.$inferSelect> {
-  assertCan(ctx, 'short_term_cash')
+  assertColumn(ctx, 'operating_cash', 'entries')
+  assertCan(ctx, 'operating_cash')
   assertUuid(id)
   const data = parseWithValidation(updateCashTransactionSchema, input)
   return db.transaction(async (tx) => {
@@ -450,7 +477,7 @@ export async function updateCashTransaction(
       .where(eq(shortTermCashTransactions.id, id))
       .for('update')
     if (!before) throw new NotFoundError()
-    assertCanOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
+    assertCanOnRecord(ctx, 'operating_cash', before.facilityId ?? null, 'all_facilities')
     assertNotInPayroll(before)
     if (before.assetId || before.purchaseId)
       throw new ValidationError('Khoản chi mua hàng chỉ sửa hoặc xoá ở màn Mua hàng')
@@ -466,6 +493,13 @@ export async function updateCashTransaction(
     }
 
     const payload = await validateAndNormalizeTx(tx, ctx, data, before.categoryId, before.advancedByEmployeeId)
+    if (isSpend(data.kind) && (!isSpend(before.kind) || data.amount > before.amount))
+      await assertNoWorkflow(
+        tx,
+        ctx,
+        { tableKey: 'operating_cash', actionKey: 'spend_cash', facilityId: payload.facilityId, amount: data.amount },
+        'Mức chi này phải duyệt: hãy xoá khoản cũ rồi ghi lại',
+      )
     const clearCollected =
       payload.fundStatus === 'in_box' ? { collectedAt: null, collectedOn: null, collectedBy: null } : {}
 
@@ -495,6 +529,7 @@ async function reimburseInTx(
   ctx: AccessContext,
   id: string,
   data: z.output<typeof reimburseStaffAdvanceSchema>,
+  options?: { skipPermission?: boolean },
 ): Promise<typeof shortTermCashTransactions.$inferSelect> {
   const [before] = await tx
     .select()
@@ -502,7 +537,7 @@ async function reimburseInTx(
     .where(eq(shortTermCashTransactions.id, id))
     .for('update')
   if (!before) throw new NotFoundError()
-  assertCanOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
+  if (!options?.skipPermission) assertCanOnRecord(ctx, 'operating_cash', before.facilityId ?? null, 'all_facilities')
   assertNotInPayroll(before)
   if (before.kind !== 'staff_advance') {
     throw new ValidationError('Chỉ áp dụng hoàn ứng cho giao dịch nhân viên ứng tiền')
@@ -539,20 +574,30 @@ export async function reimburseStaffAdvance(
   id: string,
   input: unknown,
 ): Promise<typeof shortTermCashTransactions.$inferSelect> {
-  assertCan(ctx, 'short_term_cash')
+  assertColumn(ctx, 'operating_cash', 'advance')
+  assertCan(ctx, 'operating_cash')
   assertUuid(id)
   const data = parseWithValidation(reimburseStaffAdvanceSchema, input)
   return db.transaction((tx) => reimburseInTx(tx, ctx, id, data))
 }
 
 /** Hoàn nhiều khoản ứng một lượt: một khoản không hợp lệ thì không khoản nào đổi. */
-export async function reimburseStaffAdvances(db: DB, ctx: AccessContext, input: unknown): Promise<number> {
-  assertCan(ctx, 'short_term_cash')
+export async function reimburseStaffAdvances(
+  db: DB,
+  ctx: AccessContext,
+  input: unknown,
+  /** Chi phiếu ở Đề nghị chi đã kiểm quyền chi, không đòi thêm quyền Quỹ tiền mặt. */
+  options?: { skipPermission?: boolean },
+): Promise<number> {
+  if (!options?.skipPermission) {
+    assertColumn(ctx, 'operating_cash', 'advance')
+    assertCan(ctx, 'operating_cash')
+  }
   const data = parseWithValidation(reimburseStaffAdvancesSchema, input)
   // Khoá theo một thứ tự cố định để hai lượt hoàn cùng lúc không khoá chéo nhau.
   const ids = [...new Set(data.ids)].sort()
   await db.transaction(async (tx) => {
-    for (const id of ids) await reimburseInTx(tx, ctx, id, data)
+    for (const id of ids) await reimburseInTx(tx, ctx, id, data, options)
   })
   return ids.length
 }
@@ -564,7 +609,10 @@ export async function undoReimburseStaffAdvance(
   /** Xoá phiếu đã chi ở Đề nghị chi đã kiểm quyền xoá phiếu, không đòi thêm quyền Quỹ tiền mặt. */
   options?: { skipPermission?: boolean },
 ): Promise<typeof shortTermCashTransactions.$inferSelect> {
-  if (!options?.skipPermission) assertCan(ctx, 'short_term_cash')
+  if (!options?.skipPermission) {
+    assertColumn(ctx, 'operating_cash', 'advance')
+    assertCan(ctx, 'operating_cash')
+  }
   assertUuid(id)
   return db.transaction(async (tx) => {
     const [before] = await tx
@@ -573,7 +621,7 @@ export async function undoReimburseStaffAdvance(
       .where(eq(shortTermCashTransactions.id, id))
       .for('update')
     if (!before) throw new NotFoundError()
-    if (!options?.skipPermission) assertCanOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
+    if (!options?.skipPermission) assertCanOnRecord(ctx, 'operating_cash', before.facilityId ?? null, 'all_facilities')
     assertNotInPayroll(before)
     if (before.kind !== 'staff_advance' || !before.reimbursedAt) {
       throw new ValidationError('Khoản ứng này chưa được hoàn')
@@ -608,7 +656,7 @@ export async function collectBoxCash(
   id: string,
   input: unknown,
 ): Promise<typeof shortTermCashTransactions.$inferSelect> {
-  assertCan(ctx, 'short_term_cash')
+  assertCan(ctx, 'operating_cash')
   assertUuid(id)
   const data = parseWithValidation(collectBoxCashSchema, input)
   return db.transaction(async (tx) => {
@@ -618,7 +666,7 @@ export async function collectBoxCash(
       .where(eq(shortTermCashTransactions.id, id))
       .for('update')
     if (!before) throw new NotFoundError()
-    assertCanOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
+    assertCanOnRecord(ctx, 'operating_cash', before.facilityId ?? null, 'all_facilities')
     if (before.kind !== 'cash_in' || before.fundStatus !== 'in_box') {
       throw new ValidationError('Khoản thu này không ở trạng thái đang trong hộp')
     }
@@ -665,7 +713,7 @@ export async function returnCashChange(
   id: string,
   input: unknown,
 ): Promise<typeof shortTermCashTransactions.$inferSelect> {
-  assertCan(ctx, 'short_term_cash')
+  assertCan(ctx, 'operating_cash')
   assertUuid(id)
   const data = parseWithValidation(returnCashChangeSchema, input)
   return db.transaction(async (tx) => {
@@ -675,7 +723,7 @@ export async function returnCashChange(
       .where(eq(shortTermCashTransactions.id, id))
       .for('update')
     if (!before) throw new NotFoundError()
-    assertCanOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
+    assertCanOnRecord(ctx, 'operating_cash', before.facilityId ?? null, 'all_facilities')
     if (before.kind !== 'cash_in' || before.changeDueAmount <= 0) {
       throw new ValidationError('Giao dịch này không có tiền cần thối cho khách')
     }
@@ -807,7 +855,7 @@ export async function undoReturnCashChange(
   ctx: AccessContext,
   id: string,
 ): Promise<typeof shortTermCashTransactions.$inferSelect> {
-  assertCan(ctx, 'short_term_cash')
+  assertCan(ctx, 'operating_cash')
   assertUuid(id)
   return db.transaction(async (tx) => {
     const [before] = await tx
@@ -816,7 +864,7 @@ export async function undoReturnCashChange(
       .where(eq(shortTermCashTransactions.id, id))
       .for('update')
     if (!before) throw new NotFoundError()
-    assertCanOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
+    assertCanOnRecord(ctx, 'operating_cash', before.facilityId ?? null, 'all_facilities')
     if (before.kind !== 'cash_in' || !before.changeReturnedAt) {
       throw new ValidationError('Khoản tiền thối này chưa được đánh dấu đã thối')
     }
@@ -878,7 +926,8 @@ export async function undoReturnCashChange(
 }
 
 export async function deleteCashTransaction(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  assertCan(ctx, 'short_term_cash')
+  assertColumn(ctx, 'operating_cash', 'entries')
+  assertCan(ctx, 'operating_cash')
   assertUuid(id)
   await db.transaction(async (tx) => {
     const [before] = await tx
@@ -887,11 +936,11 @@ export async function deleteCashTransaction(db: DB, ctx: AccessContext, id: stri
       .where(eq(shortTermCashTransactions.id, id))
       .for('update')
     if (!before) throw new NotFoundError()
-    assertCanOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
+    assertCanOnRecord(ctx, 'operating_cash', before.facilityId ?? null, 'all_facilities')
     assertNotInPayroll(before)
     if (before.assetId || before.purchaseId)
       throw new ValidationError('Khoản chi mua hàng chỉ sửa hoặc xoá ở màn Mua hàng')
-    assertCanDeleteOnRecord(ctx, 'short_term_cash', before.facilityId ?? null, 'all_facilities')
+    assertCanDeleteOnRecord(ctx, 'operating_cash', before.facilityId ?? null, 'all_facilities')
 
     if (before.changeReturnAdvanceTxId) {
       const [adv] = await tx
@@ -934,3 +983,14 @@ export async function deleteCashTransaction(db: DB, ctx: AccessContext, id: stri
   })
 }
 import { cashFacilityOf } from './cash-facility'
+
+registerWorkflowHandler('operating_cash', 'spend_cash', {
+  // Ghi bằng quyền của người gửi, đọc lại lúc duyệt: mất quyền thì đơn không duyệt được.
+  apply: async (tx, row) => {
+    const requester = await loadAccessContext(tx, row.requesterId)
+    if (!requester) throw new ValidationError('Người gửi không còn hoạt động, hãy từ chối đơn')
+    const created = await insertCashTransaction(tx, requester, createCashTransactionSchema.parse(row.payload))
+    return created.id
+  },
+  detail: async () => ({ href: '/short-term-cash' }),
+})

@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import {
   CheckIcon as Check,
   CaretDownIcon as ChevronDown,
@@ -54,7 +53,6 @@ export function CategoryCombobox({
   defaultGroup?: AssetGroup
   placeholder?: string
 }) {
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [extra, setExtra] = useState<CategoryOption[]>([])
@@ -89,7 +87,6 @@ export function CategoryCombobox({
       setSearch('')
       setOpen(false)
       toast.success(`Đã thêm loại "${created.name}" vào Cài đặt`)
-      router.refresh()
     })
   }
 

@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -84,14 +83,12 @@ export function TaskList({
   const [openId, setOpenId] = useState(initialOpenId)
   const [editing, setEditing] = useState<TaskRow | null>(null)
   const [deleting, setDeleting] = useState<TaskRow | null>(null)
-  const router = useRouter()
   const remove = async (t: TaskRow) => {
     const r = await deleteTaskAction(t.id)
     setDeleting(null)
     if (!r.ok) toast.error(r.error)
     else {
       toast.success('Đã xoá công việc')
-      router.refresh()
     }
   }
 

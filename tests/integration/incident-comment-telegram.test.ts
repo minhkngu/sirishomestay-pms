@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { facilities, userFacilities, userPermissions, userProfiles } from '@/db'
+import { facilities, userFacilities, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
 import '@/modules/registrations'
@@ -11,6 +11,7 @@ import {
   notifyIncidentStatus,
 } from '@/modules/leasing/server/incidents/notify'
 import { createTestDb } from '../helpers/db'
+import { grantPermissions } from '../../scripts/seed/grant'
 
 vi.mock('@/lib/env', () => ({
   getServerEnv: () => ({ telegramBotToken: 'test-token', telegramBotUsername: 'siris_test_bot' }),
@@ -58,7 +59,7 @@ describe('bot nhắn riêng cho người thực hiện và người theo dõi s�
     ])
     for (const userId of [reporterId, doerId, followerId]) {
       await db.insert(userFacilities).values({ userId, facilityId })
-      await db.insert(userPermissions).values({ userId, permission: 'incidents' })
+      await grantPermissions(db, userId, ['incidents'])
     }
     reporter = ctxOf(reporterId, 'Người báo', ['incidents'], [facilityId])
   })

@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation'
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { db } from '@/db/client'
 import { can, canDelete, assertCanView, canView } from '@/domain/access'
 import { listAssetCategories, listAssetModels, listStock, getAsset } from '@/modules/assets'

@@ -21,10 +21,14 @@ export function readOnlyMessageOf(ctx: AccessContext, perm: UsePermission): stri
 const GUARDED_PAGES = [
   ...NAV_ITEMS.map((item) => ({ href: item.href, requires: item.requires })),
   ...SPACES.flatMap((space) =>
-    space.tabs.slice(1).map((tab) => ({
-      href: tab.href,
-      requires: tab.requires ?? NAV_ITEMS.find((item) => item.href === space.tabs[0].href)?.requires,
-    })),
+    space.tabs
+      .slice(1)
+      // Tab là một phần của trang, hoặc trang đã có mục riêng, thì không thêm lần nữa.
+      .filter((tab) => !tab.href.includes('?') && !NAV_ITEMS.some((item) => item.href === tab.href))
+      .map((tab) => ({
+        href: tab.href,
+        requires: tab.requires ?? NAV_ITEMS.find((item) => item.href === space.tabs[0].href)?.requires,
+      })),
   ),
 ]
 

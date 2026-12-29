@@ -28,7 +28,7 @@ export async function createAssetCategoryAction(input: unknown) {
 export async function quickCreateAssetCategoryAction(name: string, group: AssetGroup = 'asset') {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    if (!can(ctx, 'assets') && !can(ctx, 'catalog') && !can(ctx, 'purchasing')) throw new ForbiddenError()
+    if (!can(ctx, 'assets') && !can(ctx, 'assets.catalog') && !can(ctx, 'purchasing')) throw new ForbiddenError()
     const row = await db.transaction((tx) => ensureCategoryByName(tx as unknown as typeof db, ctx, name, group))
     refresh()
     return { id: row.id, name: row.name }

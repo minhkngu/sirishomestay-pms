@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { DateField } from '@/components/date-field'
@@ -32,7 +31,6 @@ export function RemovePaymentDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [preview, setPreview] = useState<Preview | null>(null)
   const [choice, setChoice] = useState<Choice>('to_wallet')
@@ -95,7 +93,6 @@ export function RemovePaymentDialog({
       }
       toast.success('Đã gỡ khoản thu')
       onOpenChange(false)
-      router.refresh()
     })
 
   return (

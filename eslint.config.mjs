@@ -54,7 +54,7 @@ const modulePolicies = [
     from: { element: { type: 'module-domain' } },
     allow: [
       { to: { element: { type: 'module-domain', captured: sameModule } } },
-      { to: { element: { type: 'domain' } } },
+      { to: { element: { types: { anyOf: ['core', 'domain'] } } } },
     ],
   },
   // server: domain, server của chính module; src/db, src/domain, src/lib.
@@ -62,7 +62,7 @@ const modulePolicies = [
     from: { element: { type: 'module-server' } },
     allow: [
       { to: { element: { types: { anyOf: ['module-domain', 'module-server'] }, captured: sameModule } } },
-      { to: { element: { types: { anyOf: ['db', 'domain', 'lib'] } } } },
+      { to: { element: { types: { anyOf: ['core', 'db', 'domain', 'lib'] } } } },
     ],
   },
   // ui: domain, cổng actions.ts và server/**/actions.ts của chính module; `import type` từ index.ts, server/** của chính module
@@ -77,7 +77,7 @@ const modulePolicies = [
         to: { element: { types: { anyOf: ['module', 'module-server'] }, captured: sameModule } },
         dependency: { kind: 'type' },
       },
-      { to: { element: { types: { anyOf: ['components', 'domain', 'lib'] } } } },
+      { to: { element: { types: { anyOf: ['components', 'core', 'domain', 'lib'] } } } },
     ],
   },
   // Giữa các module: chỉ module tầng thấp hơn, chỉ qua cổng. server → index.ts; ui → ui.ts, actions.ts và `import type` từ index.ts.
@@ -114,7 +114,7 @@ const modulePolicies = [
 ]
 
 // Quy tắc import giữa các lớp, khớp mục Architecture trong CLAUDE.md.
-const layers = ['components', 'domain', 'db', 'lib']
+const layers = ['components', 'core', 'domain', 'db', 'lib']
 const boundariesConfig = {
   files: ['src/**/*.{ts,tsx}'],
   plugins: { boundaries },
@@ -141,17 +141,22 @@ const boundariesConfig = {
       {
         default: 'disallow',
         policies: [
-          { from: { element: { type: 'domain' } }, allow: { to: { element: { type: 'domain' } } } },
+          {
+            from: { element: { type: 'domain' } },
+            allow: { to: { element: { types: { anyOf: ['core', 'domain'] } } } },
+          },
+          // core: sườn khai báo và luật thuần, chỉ dựa vào domain.
+          { from: { element: { type: 'core' } }, allow: { to: { element: { types: { anyOf: ['core', 'domain'] } } } } },
           { from: { element: { type: 'db' } }, allow: { to: { element: { type: 'db' } } } },
           // db chỉ được import kiểu từ domain (không phụ thuộc lúc chạy).
           {
             from: { element: { type: 'db' } },
-            allow: { to: { element: { type: 'domain' } }, dependency: { kind: 'type' } },
+            allow: { to: { element: { types: { anyOf: ['core', 'domain'] } } }, dependency: { kind: 'type' } },
           },
           { from: { element: { type: 'lib' } }, allow: { to: { element: { types: { anyOf: ['lib', 'domain'] } } } } },
           {
             from: { element: { type: 'components' } },
-            allow: { to: { element: { types: { anyOf: ['components', 'domain', 'lib'] } } } },
+            allow: { to: { element: { types: { anyOf: ['components', 'core', 'domain', 'lib'] } } } },
           },
           // proxy chạy ở edge, trước mọi route: chỉ dùng lib, domain.
           {

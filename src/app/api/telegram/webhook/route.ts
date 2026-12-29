@@ -34,15 +34,15 @@ import {
   listRoomsWithStatus,
   incidentAssigneeNames,
 } from '@/modules/leasing'
-import { CORRECTION_CALLBACK_PREFIX, handleCorrectionCallback, handleCorrectionReply } from '@/modules/hr-attendance'
-import { ADVANCE_CALLBACK_PREFIX, handleAdvanceCallback, handleAdvanceReply } from '@/modules/hr-payroll'
-import { handlePaymentCallback, handlePaymentReply, PAYMENT_CALLBACK_PREFIX } from '@/modules/payments'
 import {
   findUserByTelegramId,
   loadAccessContext,
   migrateTelegramChat,
   renameTelegramDestinations,
   upsertTelegramGroupFromWebhook,
+  telegramWorkflowCallback,
+  telegramWorkflowReply,
+  WORKFLOW_CALLBACK_PREFIX,
 } from '@/modules/platform'
 import { displayName, getTenant, searchTenants } from '@/modules/tenants'
 
@@ -204,7 +204,7 @@ function hasKindPermission(ctx: AccessContext, kind: KindCode): boolean {
   if (kind === 'i') return canView(ctx, 'incidents')
   if (kind === 'b') return canView(ctx, 'invoices')
   if (kind === 'p') return true
-  if (kind === 't') return canView(ctx, 'tenants')
+  if (kind === 't') return canView(ctx, 'customers')
   return canView(ctx, 'contracts')
 }
 
@@ -415,34 +415,14 @@ async function handleCallbackQuery(
     return
   }
 
-  if (data.startsWith(PAYMENT_CALLBACK_PREFIX)) {
-    const result = await handlePaymentCallback(db, ctx, data, String(chatId), (code) =>
-      sendReasonPrompt(botToken, cb, `phiếu ${code}`),
-    )
-    await callTelegram(botToken, 'answerCallbackQuery', {
-      callback_query_id: cb.id,
-      text: result.text,
-      show_alert: result.alert,
-    })
-    return
-  }
-
-  if (data.startsWith(CORRECTION_CALLBACK_PREFIX)) {
-    const result = await handleCorrectionCallback(db, ctx, data, String(chatId), (subject) =>
-      sendReasonPrompt(botToken, cb, subject),
-    )
-    await callTelegram(botToken, 'answerCallbackQuery', {
-      callback_query_id: cb.id,
-      text: result.text,
-      show_alert: result.alert,
-    })
-    return
-  }
-
-  if (data.startsWith(ADVANCE_CALLBACK_PREFIX)) {
-    const result = await handleAdvanceCallback(db, ctx, data, String(chatId), (subject) =>
-      sendReasonPrompt(botToken, cb, subject),
-    )
+  // Nút Duyệt / Từ chối của mọi loại đơn; nút trên tin cũ (trước khi gộp một bộ) thì chỉ đường.
+  const prompt = (subject: string) => sendReasonPrompt(botToken, cb, subject)
+  const result = data.startsWith(WORKFLOW_CALLBACK_PREFIX)
+    ? await telegramWorkflowCallback(db, ctx, data, String(chatId), prompt)
+    : /^(pr|ac|ad|pu):/.test(data)
+      ? { text: 'Nút này đã cũ. Mở trang Duyệt trong ứng dụng để xử lý.', alert: true }
+      : null
+  if (result) {
     await callTelegram(botToken, 'answerCallbackQuery', {
       callback_query_id: cb.id,
       text: result.text,
@@ -777,11 +757,7 @@ async function handleUpdate(req: Request) {
     if (repliedTo && text && update.message.from?.id) {
       const profile = await findUserByTelegramId(db, String(update.message.from.id))
       const ctx = profile && profile.isActive ? await loadAccessContext(db, profile.id) : null
-      const answer = ctx
-        ? ((await handlePaymentReply(db, ctx, String(chat.id), repliedTo, text)) ??
-          (await handleCorrectionReply(db, ctx, String(chat.id), repliedTo, text)) ??
-          (await handleAdvanceReply(db, ctx, String(chat.id), repliedTo, text)))
-        : null
+      const answer = ctx ? await telegramWorkflowReply(db, ctx, String(chat.id), repliedTo, text) : null
       if (answer) {
         await callTelegram(botToken, 'sendMessage', {
           chat_id: chat.id,
@@ -864,7 +840,7 @@ async function handleUpdate(req: Request) {
   const { scope, q } = parseInlineQuery(iq.query ?? '')
   const keyword = q.toLocaleLowerCase('vi')
   const wantContracts = (scope === 'all' || scope === 'contracts') && canView(ctx, 'contracts')
-  const wantTenants = (scope === 'all' || scope === 'tenants') && canView(ctx, 'tenants')
+  const wantTenants = (scope === 'all' || scope === 'tenants') && canView(ctx, 'customers')
   const wantIncidents = (scope === 'all' || scope === 'incidents') && canView(ctx, 'incidents')
 
   const [botUsername, leases, tenantRows, incidentRows] = await Promise.all([

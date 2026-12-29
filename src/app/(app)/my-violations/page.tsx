@@ -1,6 +1,6 @@
 import { db } from '@/db/client'
 import { parseMonthView } from '@/components/list/month-view'
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { getMyEmployee } from '@/modules/hr'
 import { getMyAdjustments, toEditableAdjustment } from '@/modules/hr-payroll'
 import { ViolationList } from '@/modules/hr-payroll/ui'

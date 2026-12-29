@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -38,7 +37,6 @@ export function ReadingHistory({
   canDelete: boolean
   canEdit?: boolean
 }) {
-  const router = useRouter()
   const { filtered, controls, active, filterKey } = useTableFilter(allRows, [
     { id: 'meter', label: 'Đồng hồ', value: (row) => row.meterName },
     { id: 'room', label: 'Phòng', value: (row) => row.roomCode },
@@ -91,7 +89,6 @@ export function ReadingHistory({
       toast.success(
         `Đã xoá ${r.data.deleted} lần chốt${r.data.skipped ? `, bỏ qua ${r.data.skipped} dòng không xoá được` : ''}`,
       )
-      router.refresh()
     })
   }
 
@@ -139,7 +136,6 @@ export function ReadingHistory({
       }
       toast.success('Đã sửa chỉ số')
       setEditing(null)
-      router.refresh()
     })
   }
   const remove = () => {
@@ -153,7 +149,6 @@ export function ReadingHistory({
         return
       }
       toast.success('Đã xoá chỉ số')
-      router.refresh()
     })
   }
 

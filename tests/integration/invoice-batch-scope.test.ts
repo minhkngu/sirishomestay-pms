@@ -12,7 +12,7 @@ const adminCtx: AccessContext = {
   userId: '11111111-1111-4111-8111-111111111111',
   email: 'admin@siris.vn',
   fullName: 'Admin',
-  permissions: new Set(['invoices', 'contracts', 'tenants', 'settings']),
+  permissions: new Set(['invoices', 'contracts', 'customers', 'settings']),
   facilityIds: new Set(),
   isAdmin: true,
 }

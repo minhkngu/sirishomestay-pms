@@ -1,7 +1,6 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
-import { useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
@@ -11,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { todayVN } from '@/domain/dates'
 import { INTERVAL_UNIT_LABELS, SCHEDULE_MODE_LABELS, type IntervalUnit, type ScheduleMode } from '../domain/due-date'
-import { createJobAction, updateJobAction } from '../server/jobs/actions'
+import { createJobAction, listJobAssetOptionsAction, updateJobAction } from '../server/jobs/actions'
 import { ContactField, type ContactOption } from '@/modules/contacts/ui'
 import { RoomChecklist } from './room-checklist'
 import { Segmented } from './segmented'
@@ -41,7 +40,6 @@ export function JobFormDialog({
   job,
   facilities,
   rooms,
-  assetOptions = [],
   initialFacilityId,
   initialRoomId,
   contactOptions = null,
@@ -51,7 +49,6 @@ export function JobFormDialog({
   job?: JobFormValue
   facilities: { id: string; name: string }[]
   rooms: { id: string; code: string; facilityId: string }[]
-  assetOptions?: { id: string; code: string; name: string; facilityId: string }[]
   initialFacilityId?: string
   initialRoomId?: string
   /** null: người dùng không có quyền Liên hệ, ẩn ô người liên hệ. */
@@ -59,7 +56,6 @@ export function JobFormDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const router = useRouter()
   const [name, setName] = useState(job?.name ?? '')
   const [facilityId, setFacilityId] = useState(job?.facilityId ?? initialFacilityId ?? facilities[0]?.id ?? '')
   const [roomIds, setRoomIds] = useState<string[]>(() => {
@@ -77,7 +73,18 @@ export function JobFormDialog({
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
   const roomOptions = rooms.filter((r) => r.facilityId === facilityId)
-  const facAssets = assetOptions.filter((a) => a.facilityId === facilityId)
+  const [assetsByFacility, setAssetsByFacility] = useState<
+    Record<string, { id: string; code: string; name: string }[]>
+  >({})
+  const facAssets = assetsByFacility[facilityId] ?? []
+  const loaded = facilityId in assetsByFacility
+
+  useEffect(() => {
+    if (!open || !facilityId || loaded) return
+    void listJobAssetOptionsAction(facilityId).then((r) => {
+      if (r.ok) setAssetsByFacility((c) => ({ ...c, [facilityId]: r.data }))
+    })
+  }, [open, facilityId, loaded])
 
   const submit = () =>
     start(async () => {
@@ -98,7 +105,6 @@ export function JobFormDialog({
       if (!r.ok) return void setError(r.error)
       toast.success(job ? 'Đã sửa việc' : 'Đã thêm việc')
       onOpenChange(false)
-      router.refresh()
     })
 
   return (

@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { DateField } from '@/components/date-field'
@@ -21,7 +20,6 @@ const METHOD_OPTIONS = (['cash', 'transfer'] as const).map((value) => ({ value, 
  * Nút mở nằm ngay trong component để trang chỉ cần đặt một chỗ.
  */
 export function AdvanceRequestDialog({ disabled = false }: { disabled?: boolean }) {
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [pending, start] = useTransition()
   const [amount, setAmount] = useState('')
@@ -41,11 +39,10 @@ export function AdvanceRequestDialog({ disabled = false }: { disabled?: boolean 
         setFields(result.fieldErrors ?? {})
         return
       }
-      toast.success('Đã gửi yêu cầu ứng lương, chờ duyệt')
+      toast.success(result.data.ready ? 'Đã ghi yêu cầu ứng lương, chờ chi' : 'Đã gửi yêu cầu ứng lương, chờ duyệt')
       setOpen(false)
       setAmount('')
       setReason('')
-      router.refresh()
     })
 
   return (

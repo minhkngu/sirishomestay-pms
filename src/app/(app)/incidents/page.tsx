@@ -1,26 +1,37 @@
+import { HistoryNotice } from '@/components/list/history-notice'
+import { LIST_HISTORY_LIMIT } from '@/domain/list-history'
 import { canManageAsMember, noMembers } from '@/domain/members'
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { buttonVariants } from '@/components/ui/button'
 import { db } from '@/db/client'
 import { assertCanView, can } from '@/domain/access'
 import { IncidentList } from '@/modules/leasing/ui'
-import { canDeleteIncident, incidentBoardExtras, listIncidentPlaces, listIncidents } from '@/modules/leasing'
-import { formatDateVN, dayVN } from '@/domain/dates'
+import {
+  canDeleteIncident,
+  countIncidents,
+  incidentBoardExtras,
+  listIncidentPlaces,
+  listIncidents,
+} from '@/modules/leasing'
+import { formatDateVN, dayVN, todayVN } from '@/domain/dates'
 import { getAccessContext } from '@/modules/platform'
 import { listFacilities, listRooms } from '@/modules/facilities'
 
-export default async function IncidentsPage() {
+export default async function IncidentsPage({ searchParams }: { searchParams: Promise<{ all?: string }> }) {
   const ctx = await getAccessContext()
   try {
     assertCanView(ctx, 'incidents')
   } catch {
     notFound()
   }
+  const showAll = (await searchParams).all === '1'
+  const year = todayVN().slice(0, 4)
+  const trimmed = !showAll && (await countIncidents(db, ctx)) > LIST_HISTORY_LIMIT
   // Nạp mọi sự cố trong quyền một lần; "Việc của tôi" và lọc toà làm ở trình duyệt
   const [list, facilities, allRooms] = await Promise.all([
-    listIncidents(db, ctx, {}),
+    listIncidents(db, ctx, trimmed ? { since: new Date(`${year}-01-01T00:00:00+07:00`) } : {}),
     listFacilities(db, ctx),
     // Gồm cả phòng đã ngưng để sự cố cũ vẫn hiện mã phòng.
     listRooms(db, ctx, { includeInactive: true }),
@@ -40,7 +51,7 @@ export default async function IncidentsPage() {
       <div className="space-y-1">
         <PageHeader
           title="Sự cố & sửa chữa"
-          action={
+          actions={
             can(ctx, 'incidents') ? (
               <Link prefetch={false} data-add href="/incidents/new" className={buttonVariants()}>
                 Báo sự cố
@@ -52,6 +63,7 @@ export default async function IncidentsPage() {
           Theo dõi tiếp nhận, phân công xử lý và lịch sử sửa chữa tại các cơ sở.
         </p>
       </div>
+      {trimmed && <HistoryNotice text={`Đang hiện sự cố năm ${year} và sự cố chưa xong.`} href="/incidents?all=1" />}
       <IncidentList
         userId={ctx.userId}
         editableIds={manageable.map((i) => i.id)}

@@ -19,7 +19,7 @@ test('admin vào xem thử từ nút, đổi người bằng dropdown trên than
   await banner.getByRole('combobox', { name: 'Xem như tài khoản' }).click()
   await page.getByRole('option', { name: /^Vy/ }).click()
   await expect(banner.getByRole('combobox', { name: 'Xem như tài khoản' })).toContainText('Vy')
-  await expect(page.getByRole('link', { name: 'Người dùng', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Người dùng & Quyền', exact: true })).toHaveCount(0)
 
   // Dropdown Quyền mở ra ma trận quyền để chỉnh ngay trên thanh
   await banner.getByRole('button', { name: 'Chỉnh tạm quyền' }).click()

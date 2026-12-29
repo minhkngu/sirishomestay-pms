@@ -2,7 +2,6 @@
  * Lấp các bảng mà những module seed khác không chạm tới, để màn nào cũng có dữ liệu thử.
  * Chỉ ghi vào bảng đang trống: chạy trên DB đã có dữ liệu thì không đụng dòng sẵn có.
  */
-import { randomUUID } from 'node:crypto'
 import { and, asc, eq, isNull } from 'drizzle-orm'
 import type { PgTable } from 'drizzle-orm/pg-core'
 import {
@@ -14,9 +13,6 @@ import {
   assets,
   auditLogs,
   contractVersions,
-  customerLinkMap,
-  customerMerges,
-  customerReviewItems,
   expenses,
   feeDefaults,
   feeTypePrices,
@@ -26,14 +22,12 @@ import {
   housekeepingSchedules,
   housekeepingTasks,
   hrAdvanceRecoveries,
-  hrAttendanceRequestPrompts,
   hrAttendanceRequests,
   hrEmployees,
   hrPayrollCoordinator,
   hrPayrollDisbursementEvents,
   hrPayrollDisbursements,
   hrPayrollVersions,
-  hrSalaryAdvancePrompts,
   hrSalaryAdvances,
   incidentComments,
   incidentLinks,
@@ -50,10 +44,12 @@ import {
   maintenanceLogs,
   meterTypes,
   meters,
+  notificationReads,
+  notifications,
   paymentRequestSources,
   paymentRequests,
-  paymentTelegramPrompts,
   pendingAdjustments,
+  recordApprovals,
   roles,
   roomAmenities,
   rooms,
@@ -73,6 +69,10 @@ import {
   tenantWalletEntries,
   tenants,
   userRoles,
+  roleFieldPermissions,
+  roleTablePermissions,
+  userFieldPermissions,
+  userTablePermissions,
 } from '@/db'
 import type { AccessContext } from '@/domain/access'
 import { addDays, addMonths } from '@/domain/dates'
@@ -80,7 +80,6 @@ import { calculate, finalizePayroll } from '@/modules/hr-payroll/server/payroll/
 import { saveDisbursement } from '@/modules/hr-payroll/server/payroll/disbursement'
 import { captureContractVersion } from '@/modules/leasing/server/contracts/history'
 import { recordAudit } from '@/modules/platform/server/audit'
-import { mergeCustomers } from '@/modules/tenants/server/customers/review'
 import type { SeedCtx, SeedModule } from './types'
 
 /** Ảnh PNG 1×1 dùng làm tệp đính kèm mẫu. */
@@ -91,6 +90,7 @@ const PIXEL = Buffer.from(
 
 /** Các bảng module này chịu trách nhiệm lấp. */
 export const COVERAGE_TABLES: PgTable[] = [
+  recordApprovals,
   amenities,
   appSettings,
   assetCategories,
@@ -98,9 +98,6 @@ export const COVERAGE_TABLES: PgTable[] = [
   assetMoves,
   auditLogs,
   contractVersions,
-  customerLinkMap,
-  customerMerges,
-  customerReviewItems,
   expenses,
   feeDefaults,
   feeTypePrices,
@@ -108,13 +105,11 @@ export const COVERAGE_TABLES: PgTable[] = [
   housekeepingSchedules,
   housekeepingTasks,
   hrAdvanceRecoveries,
-  hrAttendanceRequestPrompts,
   hrAttendanceRequests,
   hrPayrollCoordinator,
   hrPayrollDisbursementEvents,
   hrPayrollDisbursements,
   hrPayrollVersions,
-  hrSalaryAdvancePrompts,
   incidentComments,
   incidentLinks,
   incidentMembers,
@@ -125,7 +120,6 @@ export const COVERAGE_TABLES: PgTable[] = [
   maintenanceLogs,
   meterTypes,
   paymentRequestSources,
-  paymentTelegramPrompts,
   pendingAdjustments,
   roomAmenities,
   shortTermGuestCreditUsages,
@@ -142,6 +136,12 @@ export const COVERAGE_TABLES: PgTable[] = [
   telegramNotificationRules,
   tenantWalletEntries,
   userRoles,
+  roleFieldPermissions,
+  roleTablePermissions,
+  userTablePermissions,
+  userFieldPermissions,
+  notifications,
+  notificationReads,
 ]
 
 async function isEmpty({ db }: SeedCtx, table: PgTable): Promise<boolean> {
@@ -354,11 +354,6 @@ export const coverageSeed: SeedModule = {
       await fill(paymentRequestSources, () =>
         db.insert(paymentRequestSources).values({ sourceKey: `seed:request:${request.id}`, requestId: request.id }),
       )
-      await fill(paymentTelegramPrompts, () =>
-        db
-          .insert(paymentTelegramPrompts)
-          .values({ chatId: 'seed', messageId: 1, requestId: request.id, userId: adminId, revision: 1 }),
-      )
     }
 
     // Lượt ở cũ (trước khi gộp danh bạ), dọn phòng và tiền giữ hộ khách
@@ -389,19 +384,6 @@ export const coverageSeed: SeedModule = {
           phone: tenant.phone ?? '',
         })
       }
-    })
-    await fill(customerLinkMap, async () => {
-      const guests = await db.select().from(shortTermGuests).limit(2)
-      const batchId = randomUUID()
-      for (const g of guests)
-        if (g.tenantId)
-          await db.insert(customerLinkMap).values({
-            sourceTable: 'short_term_guests',
-            sourceId: g.id,
-            tenantId: g.tenantId,
-            method: 'existing_link',
-            batchId,
-          })
     })
     await fill(housekeepingSchedules, () =>
       db.insert(housekeepingSchedules).values(
@@ -464,34 +446,6 @@ export const coverageSeed: SeedModule = {
       })
     })
 
-    // Gộp hồ sơ khách: một cặp đã gộp và một cặp còn chờ đối chiếu
-    const twin = async (name: string, phone: string) =>
-      db
-        .insert(tenants)
-        .values(
-          [name, `${name} (trùng)`].map((fullName) => ({
-            kind: 'unclassified' as const,
-            fullName,
-            phone,
-            profileStatus: 'needs_info' as const,
-            homeFacilityId: facilityId,
-            createdVia: 'import' as const,
-            searchText: fullName.toLowerCase(),
-            isDemo: true,
-          })),
-        )
-        .returning()
-    await fill(customerMerges, async () => {
-      const [keep, drop] = await twin('Ngô Minh Đức', '+84911222333')
-      await mergeCustomers(db, admin, { fromTenantId: drop.id, toTenantId: keep.id, note: 'Trùng số điện thoại (mẫu)' })
-    })
-    await fill(customerReviewItems, async () => {
-      const [a, b] = await twin('Hoàng Thu Hà', '+84944555666')
-      await db
-        .insert(customerReviewItems)
-        .values({ kind: 'possible_duplicate', tenantAId: a.id, tenantBId: b.id, evidence: { phone: '+84944555666' } })
-    })
-
     // Công việc
     await fill(tasks, () =>
       db.insert(tasks).values([
@@ -545,13 +499,6 @@ export const coverageSeed: SeedModule = {
         })
       }
     })
-    await fill(hrAttendanceRequestPrompts, async () => {
-      const [pending] = await db.select().from(hrAttendanceRequests).limit(1)
-      if (pending)
-        await db
-          .insert(hrAttendanceRequestPrompts)
-          .values({ chatId: 'seed', messageId: 1, requestId: pending.id, userId: adminId })
-    })
     await fill(hrPayrollCoordinator, () => db.insert(hrPayrollCoordinator).values({ id: 1 }))
 
     const month = addDays(`${today.slice(0, 7)}-01`, -1).slice(0, 7)
@@ -601,14 +548,6 @@ export const coverageSeed: SeedModule = {
       const draft = await calculate(db, lockedMonth)
       if (draft.employees.length && !draft.missing.length) await finalizePayroll(db, admin, lockedMonth)
     })
-    const [advance] = await db.select().from(hrSalaryAdvances).where(eq(hrSalaryAdvances.status, 'paid')).limit(1)
-    if (advance)
-      await fill(hrSalaryAdvancePrompts, () =>
-        db
-          .insert(hrSalaryAdvancePrompts)
-          .values({ chatId: 'seed', messageId: 2, advanceId: advance.id, userId: adminId }),
-      )
-
     // Telegram: nhóm giả và quy tắc TẮT để không gửi tin đi đâu
     await fill(telegramGroups, () =>
       db.insert(telegramGroups).values({ chatId: '-1000000000001', title: '[Mẫu] Nhóm vận hành' }),
@@ -633,6 +572,46 @@ export const coverageSeed: SeedModule = {
       await db.insert(roles).values({ name: '[Mẫu] Không kèm quyền' }).onConflictDoNothing()
       const [role] = await db.select().from(roles).where(eq(roles.name, '[Mẫu] Không kèm quyền'))
       await db.insert(userRoles).values({ userId: staffId, roleId: role.id })
+    })
+    // Quy tắc bảng quyền mẫu gắn vào vai trò không kèm quyền, nên không đổi quyền của ai.
+    const sampleRole = async () => {
+      await db.insert(roles).values({ name: '[Mẫu] Không kèm quyền' }).onConflictDoNothing()
+      const [role] = await db.select().from(roles).where(eq(roles.name, '[Mẫu] Không kèm quyền'))
+      return role.id
+    }
+    await fill(roleTablePermissions, async () => {
+      await db
+        .insert(roleTablePermissions)
+        .values({ roleId: await sampleRole(), tableKey: 'approvals', tableAccess: 'view' })
+    })
+    await fill(roleFieldPermissions, async () => {
+      await db
+        .insert(roleFieldPermissions)
+        .values({ roleId: await sampleRole(), tableKey: 'approvals', fieldKey: 'payment', fieldAccess: 'view' })
+    })
+
+    // Chỉnh riêng mẫu đặt cho quản trị viên: quản trị luôn toàn quyền nên không đổi quyền của ai.
+    await fill(userTablePermissions, () =>
+      db.insert(userTablePermissions).values({ userId: adminId, tableKey: 'approvals', tableAccess: 'view' }),
+    )
+    await fill(userFieldPermissions, () =>
+      db
+        .insert(userFieldPermissions)
+        .values({ userId: adminId, tableKey: 'approvals', fieldKey: 'payment', fieldAccess: 'view' }),
+    )
+
+    // Một tin chuông chung, quản trị viên đã đọc
+    await fill(notifications, () =>
+      db.insert(notifications).values({
+        kind: 'general',
+        eventType: 'custom_button',
+        title: 'Nhắc họp giao ban',
+        body: 'Thông báo mẫu trên chuông web.',
+      }),
+    )
+    await fill(notificationReads, async () => {
+      const [note] = await db.select().from(notifications).limit(1)
+      if (note) await db.insert(notificationReads).values({ userId: adminId, notificationId: note.id })
     })
 
     // Tệp đính kèm mẫu
@@ -663,6 +642,25 @@ export const coverageSeed: SeedModule = {
     })
 
     // Cài đặt mang đúng giá trị mặc định, và vài dòng nhật ký
+    await fill(recordApprovals, async () => {
+      const [request] = await db.select().from(paymentRequests).limit(1)
+      if (!request) return
+      await db.insert(recordApprovals).values({
+        tableKey: 'payment_requests',
+        actionKey: 'pay',
+        effectType: 'unlock_action',
+        recordId: request.id,
+        facilityId: request.facilityId,
+        stepOrder: 1,
+        stepName: 'Duyệt',
+        title: 'Phiếu đề nghị chi mẫu',
+        status: 'approved',
+        requesterId: adminId,
+        decidedBy: adminId,
+        decidedAt: new Date(),
+      })
+    })
+
     await fill(appSettings, () =>
       db.insert(appSettings).values([
         { key: 'visaWarningDays', value: 30 },

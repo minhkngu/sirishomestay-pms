@@ -176,7 +176,7 @@ describe('fees & rates', () => {
       isActive: true,
     })
     await updateFeeType(db, admin, t.id, { defaultPrice: 250_000 })
-    expect((await listFeeTypes(db, ctxOf(['tenants', 'contracts'], [fa])))[0].defaultPrice).toBe(250_000)
+    expect((await listFeeTypes(db, ctxOf(['customers', 'contracts'], [fa])))[0].defaultPrice).toBe(250_000)
     await archiveFeeType(db, admin, t.id)
     expect(await listFeeTypes(db, admin)).toHaveLength(0)
     expect(await listFeeTypes(db, admin, { includeArchived: true })).toHaveLength(1)

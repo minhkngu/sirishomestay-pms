@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { WarningCircleIcon } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -59,7 +58,6 @@ const range = (shift: { startsAt: string; endsAt: string }) =>
 
 /** Thẻ Vào ca, Ra ca ở đầu Lịch & chấm công của tôi. */
 export function ClockCard({ clock }: { clock: ClockView }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState<ClockError | null>(null)
   const [picked, setPicked] = useState<string | null>(null)
@@ -77,7 +75,6 @@ export function ClockCard({ clock }: { clock: ClockView }) {
         if (!result.ok) return setError({ title: result.error })
         setError(null)
         toast.success(kind === 'in' ? 'Đã ghi giờ vào ca' : 'Đã ghi giờ ra ca')
-        router.refresh()
       } catch (e) {
         setError(e instanceof GeoError ? e.detail : { title: 'Không lấy được vị trí' })
       }

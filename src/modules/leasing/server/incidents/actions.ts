@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache'
 import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
 import { runAfterSafe } from '@/lib/telegram/run-after'
+import { listAssets } from '@/modules/assets'
 import { getAccessContext } from '@/modules/platform'
 import {
   addIncidentComment,
@@ -109,6 +110,21 @@ export async function getIncidentDialogAction(id: string) {
 export async function listIncidentLinkCandidatesAction(id: string) {
   const ctx = await getAccessContext()
   return toActionResult(() => listLinkCandidates(db, ctx, id))
+}
+
+/** Tài sản của một toà cho ô chọn trên form báo sự cố; chỉ tải khi bấm chọn. */
+export async function listIncidentAssetOptionsAction(facilityId: string) {
+  const ctx = await getAccessContext()
+  return toActionResult(async () =>
+    (await listAssets(db, ctx, { facilityId })).map((a) => ({
+      id: a.id,
+      code: a.code,
+      name: a.name,
+      category: a.category,
+      facilityId: a.facilityId,
+      roomId: a.locationKind === 'room' ? a.locationId : null,
+    })),
+  )
 }
 
 /** Thread trao đổi của sự cố; chỉ đọc. */

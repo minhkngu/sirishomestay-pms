@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/components/form-dialog'
@@ -41,7 +40,6 @@ export function ContactFormDialog({
   onOpenChange: (open: boolean) => void
   onSaved?: (id: string) => void
 }) {
-  const router = useRouter()
   const [form, setForm] = useState({
     name: contact?.name ?? '',
     phone: contact?.phone ?? '',
@@ -68,7 +66,6 @@ export function ContactFormDialog({
       toast.success(contact ? 'Đã sửa liên hệ' : 'Đã thêm liên hệ')
       onOpenChange(false)
       onSaved?.(r.data.id)
-      router.refresh()
     })
 
   return (

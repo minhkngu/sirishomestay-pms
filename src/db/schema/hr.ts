@@ -8,7 +8,6 @@ import {
   jsonb,
   numeric,
   pgTable,
-  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -216,7 +215,6 @@ export const hrAttendanceRequests = pgTable(
     decidedBy: uuid('decided_by'),
     decidedAt: timestamp('decided_at', { withTimezone: true }),
     rejectReason: text('reject_reason').notNull().default(''),
-    telegramMessages: jsonb('telegram_messages').$type<{ chatId: string; messageId: number }[]>().notNull().default([]),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -228,21 +226,6 @@ export const hrAttendanceRequests = pgTable(
     check('hr_attendance_requests_time_check', sql`${t.actualEnd} > ${t.actualStart}`),
     check('hr_attendance_requests_time_present_check', sql`${t.actualStart} is not null or ${t.actualEnd} is not null`),
   ],
-).enableRLS()
-
-/** Tin bot hỏi lý do từ chối yêu cầu sửa chấm công. */
-export const hrAttendanceRequestPrompts = pgTable(
-  'hr_attendance_request_prompts',
-  {
-    chatId: text('chat_id').notNull(),
-    messageId: integer('message_id').notNull(),
-    requestId: uuid('request_id')
-      .notNull()
-      .references(() => hrAttendanceRequests.id, { onDelete: 'cascade' }),
-    userId: uuid('user_id').notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [primaryKey({ columns: [t.chatId, t.messageId] })],
 ).enableRLS()
 
 /** Một dòng điều phối chung: mọi thay đổi đầu vào và thao tác chốt lấy khóa này trước. */
@@ -346,7 +329,6 @@ export const hrSalaryAdvances = pgTable(
     decidedBy: uuid('decided_by').references(() => userProfiles.id),
     decidedAt: timestamp('decided_at', { withTimezone: true }),
     rejectReason: text('reject_reason').notNull().default(''),
-    telegramMessages: jsonb('telegram_messages').$type<{ chatId: string; messageId: number }[]>().notNull().default([]),
     /** Thời điểm nhân sự bấm Đã chi; trống khi đang chờ chi. */
     disbursedAt: timestamp('disbursed_at', { withTimezone: true }),
     createdBy: uuid('created_by')
@@ -365,20 +347,6 @@ export const hrSalaryAdvances = pgTable(
   ],
 ).enableRLS()
 
-/** Tin bot hỏi lý do từ chối yêu cầu ứng lương. */
-export const hrSalaryAdvancePrompts = pgTable(
-  'hr_salary_advance_prompts',
-  {
-    chatId: text('chat_id').notNull(),
-    messageId: integer('message_id').notNull(),
-    advanceId: uuid('advance_id')
-      .notNull()
-      .references(() => hrSalaryAdvances.id, { onDelete: 'cascade' }),
-    userId: uuid('user_id').notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [primaryKey({ columns: [t.chatId, t.messageId] })],
-).enableRLS()
 export const hrAdvanceRecoveries = pgTable(
   'hr_advance_recoveries',
   {

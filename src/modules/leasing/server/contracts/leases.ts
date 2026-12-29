@@ -1,3 +1,4 @@
+import { assertAdd, assertColumn } from '@/domain/table-rules'
 import { and, eq, inArray, ne } from 'drizzle-orm'
 import { assets, depositContracts, docTemplates, invoiceTemplates, leaseOccupants, leases, rooms, tenants } from '@/db'
 import type { DB } from '@/db/client'
@@ -16,6 +17,7 @@ export type { LeaseListItem, LeaseDetail } from './lease-queries'
 export type { LeaseFeeInput, LeaseInput, LeaseCreated, LeaseEditInput } from './lease-types'
 
 export async function createLease(db: DB, ctx: AccessContext, input: LeaseInput): Promise<LeaseCreated> {
+  assertAdd(ctx, 'contracts')
   return db.transaction(async (tx) => insertLease(tx as unknown as DB, ctx, input, null))
 }
 
@@ -25,6 +27,7 @@ export async function convertDepositToLease(
   depositId: string,
   input: LeaseInput,
 ): Promise<LeaseCreated> {
+  assertAdd(ctx, 'contracts')
   return db.transaction(async (tx) => {
     const [c] = await tx.select().from(depositContracts).where(eq(depositContracts.id, depositId))
     if (!c) throw new NotFoundError()
@@ -49,6 +52,7 @@ export async function updateLease(
   input: LeaseEditInput,
   confirmedSigned: boolean,
 ): Promise<void> {
+  assertColumn(ctx, 'contracts', 'lease')
   await db.transaction(async (raw) => {
     const tx = raw as unknown as DB
     const [before] = await tx.select().from(leases).where(eq(leases.id, id)).for('update')
@@ -138,6 +142,7 @@ export async function updateLeaseOccupants(
   leaseId: string,
   occupantIds: string[],
 ): Promise<void> {
+  assertColumn(ctx, 'contracts', 'occupants')
   await db.transaction(async (raw) => {
     const tx = raw as unknown as DB
     const [lease] = await tx.select().from(leases).where(eq(leases.id, leaseId)).for('update')

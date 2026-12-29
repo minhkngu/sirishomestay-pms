@@ -13,3 +13,4 @@ export {
 export { listAmenities } from './server/amenities/service'
 export { listFeeDefaults, listFeeTypes, listFeeUnits, listFeeTypePrices } from './server/fees/service'
 export { roomInput } from './server/rooms/schemas'
+export { BILLING_OPTIONS, QUANTITY_OPTIONS } from './ui/fee-options'

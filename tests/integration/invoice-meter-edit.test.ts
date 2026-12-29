@@ -96,7 +96,7 @@ describe('sửa chỉ số điện trong hoá đơn', () => {
       .returning()
     feeId = fee.id
     await db.insert(leaseFeeMeters).values({ leaseFeeId: feeId, meterId })
-    const [inv] = await createDrafts(db, context(['invoices', 'invoices_delete'], facilityId), {
+    const [inv] = await createDrafts(db, context(['invoices', 'invoices:delete'], facilityId), {
       facilityId,
       period: '2026-12',
     })
@@ -256,7 +256,7 @@ describe('sửa chỉ số điện trong hoá đơn', () => {
     ).toBe(260)
     expect((await db.select().from(invoices)).length).toBe(before)
     await expect(
-      savePreviewMeterReading(db, context(['invoices', 'invoices_delete'], facilityId), {
+      savePreviewMeterReading(db, context(['invoices', 'invoices:delete'], facilityId), {
         leaseId,
         invoicePeriod: '2026-12',
         leaseFeeId: feeId,
@@ -294,7 +294,7 @@ describe('sửa chỉ số điện trong hoá đơn', () => {
   })
   it('thiếu quyền meters thì từ chối', async () => {
     await expect(
-      updateInvoiceMeterReading(db, context(['invoices', 'invoices_delete'], facilityId), invoiceId, {
+      updateInvoiceMeterReading(db, context(['invoices', 'invoices:delete'], facilityId), invoiceId, {
         leaseFeeId: feeId,
         value: 260,
       }),
@@ -352,7 +352,7 @@ describe('sửa chỉ số điện trong hoá đơn', () => {
 
 describe('sửa chỉ số đầu hợp đồng khi đã có hoá đơn', () => {
   let db: DB, facilityId: string, leaseId: string, roomId: string, tenantId: string, meterId: string, feeId: string
-  const ctx = () => context(['invoices', 'meters', 'tenants', 'contracts'], facilityId)
+  const ctx = () => context(['invoices', 'meters', 'customers', 'contracts'], facilityId)
   const electricLine = async (invoiceId: string) =>
     (await db.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, invoiceId))).find(
       (l) => (l.meta as { leaseFeeId?: string } | null)?.leaseFeeId === feeId,
@@ -412,7 +412,7 @@ describe('sửa chỉ số đầu hợp đồng khi đã có hoá đơn', () => 
   })
 
   it('hoá đơn đã lập giữ số cũ, xoá và lập lại thì dùng chỉ số đầu mới', async () => {
-    const [old] = await createDrafts(db, context(['invoices', 'invoices_delete'], facilityId), {
+    const [old] = await createDrafts(db, context(['invoices', 'invoices:delete'], facilityId), {
       facilityId,
       period: '2026-02',
     })
@@ -435,8 +435,8 @@ describe('sửa chỉ số đầu hợp đồng khi đã có hoá đơn', () => 
     )
     expect((await electricLine(old.id)).quantity).toBe(50)
 
-    await deleteInvoice(db, context(['invoices', 'invoices_delete'], facilityId), old.id)
-    const [fresh] = await createDrafts(db, context(['invoices', 'invoices_delete'], facilityId), {
+    await deleteInvoice(db, context(['invoices', 'invoices:delete'], facilityId), old.id)
+    const [fresh] = await createDrafts(db, context(['invoices', 'invoices:delete'], facilityId), {
       facilityId,
       period: '2026-02',
     })
@@ -446,7 +446,7 @@ describe('sửa chỉ số đầu hợp đồng khi đã có hoá đơn', () => 
 
 describe('hoá đơn đầu giữ số riêng', () => {
   let db: DB, facilityId: string, leaseId: string, roomId: string, tenantId: string, meterId: string, feeId: string
-  const ctx = () => context(['invoices', 'meters', 'tenants', 'contracts'], facilityId)
+  const ctx = () => context(['invoices', 'meters', 'customers', 'contracts'], facilityId)
   const electric = async (invoiceId: string) =>
     (await db.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, invoiceId))).find(
       (l) => (l.meta as { leaseFeeId?: string } | null)?.leaseFeeId === feeId,
@@ -505,7 +505,7 @@ describe('hoá đơn đầu giữ số riêng', () => {
   })
 
   it('hoá đơn đầu chép số đầu, số cuối từ chỉ số ban đầu, tiêu thụ 0', async () => {
-    const [inv] = await createDrafts(db, context(['invoices', 'invoices_delete'], facilityId), {
+    const [inv] = await createDrafts(db, context(['invoices', 'invoices:delete'], facilityId), {
       facilityId,
       period: '2026-02',
     })
@@ -515,7 +515,7 @@ describe('hoá đơn đầu giữ số riêng', () => {
   })
 
   it('sửa số đầu, số cuối của hoá đơn đầu không đổi khi lưu chỉ số của tháng khác', async () => {
-    const [inv] = await createDrafts(db, context(['invoices', 'invoices_delete'], facilityId), {
+    const [inv] = await createDrafts(db, context(['invoices', 'invoices:delete'], facilityId), {
       facilityId,
       period: '2026-02',
     })
@@ -536,7 +536,7 @@ describe('hoá đơn đầu giữ số riêng', () => {
       ),
     )
     // Hoá đơn tháng 3 sửa được chỉ số tháng 2 (chỉ số ghi thường của tháng ký hợp đồng), không đụng dòng hoá đơn đầu
-    const [mar] = await createDrafts(db, context(['invoices', 'invoices_delete'], facilityId), {
+    const [mar] = await createDrafts(db, context(['invoices', 'invoices:delete'], facilityId), {
       facilityId,
       period: '2026-03',
     })
@@ -548,7 +548,7 @@ describe('hoá đơn đầu giữ số riêng', () => {
     await db
       .insert(meterReadings)
       .values({ meterId, period: '2026-02', readOn: '2026-02-28', value: 1400, opening: 1250, kind: 'monthly' })
-    const [inv] = await createDrafts(db, context(['invoices', 'invoices_delete'], facilityId), {
+    const [inv] = await createDrafts(db, context(['invoices', 'invoices:delete'], facilityId), {
       facilityId,
       period: '2026-02',
     })
@@ -580,7 +580,7 @@ describe('hoá đơn đầu giữ số riêng', () => {
   })
 
   it('đổi chỉ số ban đầu ở hợp đồng không đổi hoá đơn đầu đã tạo; xoá và lập lại thì dùng số mới', async () => {
-    const [inv] = await createDrafts(db, context(['invoices', 'invoices_delete'], facilityId), {
+    const [inv] = await createDrafts(db, context(['invoices', 'invoices:delete'], facilityId), {
       facilityId,
       period: '2026-02',
     })
@@ -601,8 +601,8 @@ describe('hoá đơn đầu giữ số riêng', () => {
     )
     expect((await electric(inv.id)).meta).toMatchObject({ opening: 1250, closing: 1250 })
 
-    await deleteInvoice(db, context(['invoices', 'invoices_delete'], facilityId), inv.id)
-    const [fresh] = await createDrafts(db, context(['invoices', 'invoices_delete'], facilityId), {
+    await deleteInvoice(db, context(['invoices', 'invoices:delete'], facilityId), inv.id)
+    const [fresh] = await createDrafts(db, context(['invoices', 'invoices:delete'], facilityId), {
       facilityId,
       period: '2026-02',
     })
@@ -611,7 +611,7 @@ describe('hoá đơn đầu giữ số riêng', () => {
 
   it('chi tiết hoá đơn của hợp đồng không có chỉ số bàn giao thì chỉ số đầu để trống, không lấy chỉ số lúc lắp', async () => {
     await db.delete(meterReadings).where(eq(meterReadings.kind, 'handover'))
-    const [mar] = await createDrafts(db, context(['invoices', 'invoices_delete'], facilityId), {
+    const [mar] = await createDrafts(db, context(['invoices', 'invoices:delete'], facilityId), {
       facilityId,
       period: '2026-03',
     })

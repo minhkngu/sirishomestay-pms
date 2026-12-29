@@ -1,7 +1,6 @@
 'use client'
 import { DateField } from '@/components/date-field'
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { FormDialog } from '@/components/form-dialog'
 import { OptionSelect } from '@/components/option-select'
 import { Button } from '@/components/ui/button'
@@ -22,7 +21,6 @@ export function GenerateShiftsButton({
     [weekStart, setWeekStart] = useState(initialWeekStart),
     [error, setError] = useState(''),
     [pending, start] = useTransition()
-  const router = useRouter()
   return (
     <>
       <Button variant="outline" onClick={() => setOpen(true)}>
@@ -57,7 +55,6 @@ export function GenerateShiftsButton({
                     return
                   }
                   setOpen(false)
-                  router.refresh()
                 })
               }
             >

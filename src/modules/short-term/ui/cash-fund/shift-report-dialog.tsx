@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { sentNotice } from '@/components/telegram/use-telegram-enabled-events'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -18,7 +19,7 @@ import { Msg, useRun } from '@/components/use-run'
 import { formatVND } from '@/domain/money'
 import { reportCashFundShiftAction } from '../../server/cash-fund/actions'
 
-/** Cuối ca: nhân viên nhập tiền đếm trong két, app so với tồn quỹ theo sổ rồi gửi vào nhóm Telegram. */
+/** Cuối ca: nhân viên nhập tiền đếm trong két, app so với tồn quỹ theo sổ rồi gửi thông báo. */
 export function ShiftReportDialog({
   open,
   onOpenChange,
@@ -42,7 +43,7 @@ export function ShiftReportDialog({
     run(async () => {
       const res = await reportCashFundShiftAction({ drawerCash: counted, note: note.trim() || undefined })
       if (!res.ok) return res
-      toast.success(`Đã gửi báo quỹ cuối ca tới ${res.data.sent} nhóm Telegram`)
+      toast.success(sentNotice('báo quỹ cuối ca', res.data.sent))
       setDrawerCash('')
       setNote('')
       onOpenChange(false)
@@ -55,9 +56,7 @@ export function ShiftReportDialog({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Báo quỹ cuối ca</DialogTitle>
-          <DialogDescription>
-            Nhập số tiền đếm được trong két, app so với sổ quỹ rồi gửi vào nhóm Telegram.
-          </DialogDescription>
+          <DialogDescription>Nhập số tiền đếm được trong két, app so với sổ quỹ rồi gửi thông báo.</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -116,7 +115,7 @@ export function ShiftReportDialog({
             Huỷ
           </Button>
           <Button type="button" disabled={pending || counted === null} onClick={handleSubmit}>
-            Gửi vào nhóm Telegram
+            Gửi thông báo
           </Button>
         </DialogFooter>
       </DialogContent>

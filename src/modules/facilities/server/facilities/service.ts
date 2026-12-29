@@ -1,3 +1,4 @@
+import { assertColumn } from '@/domain/table-rules'
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { facilities, leases, rooms } from '@/db'
 import type { DB } from '@/db/client'
@@ -15,7 +16,8 @@ export async function listFacilities(
   ctx: AccessContext,
   opts: { includeInactive?: boolean; orderBy?: 'name' | 'code' } = {},
 ): Promise<Facility[]> {
-  const scope = facilityScope(ctx)
+  // Bảng nào mở "Tất cả dòng" thì cũng phải chọn được tên cơ sở đó ở bộ lọc.
+  const scope = ctx.allRows?.size ? 'all' : facilityScope(ctx)
   if (scope !== 'all' && scope.length === 0) return []
   const conds = []
   if (scope !== 'all') conds.push(inArray(facilities.id, scope))
@@ -28,7 +30,7 @@ export async function listFacilities(
 }
 
 export async function getFacility(db: DB, ctx: AccessContext, id: string): Promise<Facility> {
-  const scope = facilityScope(ctx)
+  const scope = ctx.allRows?.size ? 'all' : facilityScope(ctx)
   if (scope !== 'all' && !scope.includes(id)) throw new NotFoundError()
   const [f] = await db.select().from(facilities).where(eq(facilities.id, id))
   if (!f) throw new NotFoundError()
@@ -65,6 +67,7 @@ export async function createFacility(db: DB, ctx: AccessContext, input: Facility
 }
 
 export async function updateFacility(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<Facility> {
+  assertColumn(ctx, 'facilities', 'info')
   assertCan(ctx, 'facilities', id)
   const data = facilityUpdateInput.parse(input)
   return db.transaction(async (tx) => {
@@ -101,6 +104,7 @@ export async function updateFacility(db: DB, ctx: AccessContext, id: string, inp
 
 /** Không xoá cứng: ngừng/dùng lại cơ sở. Chỉ ngừng được khi không còn hợp đồng thuê đang hiệu lực. */
 export async function setFacilityActive(db: DB, ctx: AccessContext, id: string, isActive: boolean): Promise<Facility> {
+  assertColumn(ctx, 'facilities', 'lifecycle')
   assertCan(ctx, 'facilities', id)
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(facilities).where(eq(facilities.id, id))

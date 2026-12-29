@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { useTableFilter } from '@/components/list/table-filter'
 import { DeleteButton } from '@/components/delete-button'
 import { DepartmentHeading } from '@/components/department-heading'
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { RowActions, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
@@ -100,7 +100,7 @@ export function EmployeeList({
     <div className="space-y-4">
       <PageHeader
         title="Nhân viên"
-        action={
+        actions={
           canEdit && (
             <Button data-add onClick={() => setAdding(true)}>
               Thêm nhân viên

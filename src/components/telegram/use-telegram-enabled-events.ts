@@ -14,3 +14,7 @@ export function useTelegramEnabledEvents() {
     staleTime: 60_000,
   })
 }
+
+/** Câu báo sau khi bấm nút gửi tay; `sent` là số nơi Telegram nhận được, 0 khi quy tắc chỉ đăng Web. */
+export const sentNotice = (what: string, sent: number) =>
+  sent ? `Đã gửi ${what} tới ${sent} nơi nhận Telegram` : `Đã đưa ${what} lên Chuông Web`

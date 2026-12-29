@@ -59,7 +59,7 @@ export const shortTermGuests = pgTable(
     /** Hồ sơ khách dùng chung; null với dòng cũ chưa nối. Các cột nhận diện bên dưới là ảnh chụp lúc ở. */
     tenantId: uuid('tenant_id').references(() => tenants.id, { onDelete: 'restrict' }),
     /**
-     * `normal`: có mã khách thì đã nối, chưa có thì chưa chuyển. `pending`: chờ đối chiếu, chưa gắn mã khách.
+     * `normal`: có mã khách thì đã nối, chưa có thì chưa chuyển. `pending`: chưa đủ căn cứ, chưa gắn mã khách.
      * `duplicate_confirmed`: người đối chiếu xác nhận là cùng người với dòng chính cùng lượt; dòng giữ ID, ảnh, giá trị gốc.
      */
     linkState: text('link_state').$type<'normal' | 'pending' | 'duplicate_confirmed'>().notNull().default('normal'),

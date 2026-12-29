@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation'
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { db } from '@/db/client'
 import { canView } from '@/domain/access'
 import { getEmployee } from '@/modules/hr'
@@ -8,7 +8,7 @@ import { EmployeeDetailBody } from '../employee-detail'
 
 export default async function EmployeePage({ params }: { params: Promise<{ employeeId: string }> }) {
   const ctx = await getAccessContext()
-  if (!canView(ctx, 'hr')) notFound()
+  if (!canView(ctx, 'hr_staff')) notFound()
   const { employeeId } = await params
   const employee = await getEmployee(db, ctx, employeeId)
   return (

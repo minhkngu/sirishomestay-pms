@@ -3,34 +3,51 @@ import { facilities, files, paymentRequestEvents, paymentRequests, paymentReques
 import type { DB } from '@/db/client'
 import { type AccessContext } from '@/domain/access'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
+import { isWorkflowBlocked, type WorkflowState } from '@/core/workflow-rules'
 import { parseInput } from '@/lib/zod-errors'
-import { purgeOwnerFiles, recordAudit, registerOwnerResolver, type StorageAdapter } from '@/modules/platform'
+import {
+  pendingSteps,
+  recordApproverIds,
+  recordGates,
+  recordSteps,
+  purgeOwnerFiles,
+  loadAccessContext,
+  recordAudit,
+  registerOwnerResolver,
+  registerWorkflowHandler,
+  submitApproval,
+  withdrawRecord,
+  type StorageAdapter,
+} from '@/modules/platform'
 import { getFinanceCashByRequest } from '@/modules/cashbook'
 import {
-  canAdjustPrice,
-  canApprove,
   canAttach,
   canDeleteRequest,
   canEditRequest,
-  canResendRequest,
-  resendAvailableAt,
+  canManagePaidPayout,
   canPay,
-  canReturn,
+  canReachRequest,
   canSeeBank,
   canSeeRequest,
-  canSkipApproval,
   facilityIdsOf,
   paidExpenseRows,
   maskBank,
+  paidMethodOf,
   type RequestData,
   type RequestStatus,
 } from '../../domain/payment-request'
-import { getApprovalSettings } from '../settings/service'
 import { getSourceStates } from './source-states'
 import { buildDraft, type RequestDraft } from './draft'
-import { requestInput, returnInput, versionInput } from './schemas'
+import { notifyPaymentApproved, pendingNotice } from './notify'
+import { requestInput, versionInput } from './schemas'
 import { assertStillOwed } from './sources'
 import { undoPaidRequest } from './undo'
+
+/**
+ * Điểm duyệt của phiếu chi: có quy tắc ở /workflows thì phải duyệt đủ mới mở nút "Xác nhận đã chi".
+ * Tin chờ duyệt đi qua Telegram chung, phần riêng ở `./notify`.
+ */
+const POINT = ['payment_requests', 'pay'] as const
 
 type Row = typeof paymentRequests.$inferSelect
 export type PaymentRequestRow = Omit<Row, 'status' | 'data'> & {
@@ -41,10 +58,18 @@ const typed = (row: Row) => row as PaymentRequestRow
 /** Bản ghi vào nhật ký không mang số tài khoản đầy đủ. */
 export const forAudit = (row: Row) => ({ ...row, data: maskBank(typed(row).data) })
 
+/** Người xem đứng tên duyệt phiếu này trên quy trình. */
+const isApprover = async (db: Pick<DB, 'select'>, ctx: AccessContext, id: string) =>
+  (await recordApproverIds(db, ...POINT, id)).has(ctx.userId)
+
+/** Được mở phiếu theo quyền, hoặc vì đứng tên duyệt nó (chỉ hỏi quy trình khi quyền thường chưa đủ). */
+export const mayOpen = async (db: Pick<DB, 'select'>, ctx: AccessContext, row: PaymentRequestRow) =>
+  canSeeRequest(ctx, row) || canSeeRequest(ctx, row, await isApprover(db, ctx, row.id))
+
 /** Khoá dòng phiếu trong transaction; phiếu không được xem coi như không tồn tại. */
 export async function lockRequest(tx: DB, ctx: AccessContext, id: string): Promise<PaymentRequestRow> {
   const [row] = await tx.select().from(paymentRequests).where(eq(paymentRequests.id, id)).for('update')
-  if (!row || !canSeeRequest(ctx, typed(row))) throw new NotFoundError('Không tìm thấy phiếu')
+  if (!row || !(await mayOpen(tx, ctx, typed(row)))) throw new NotFoundError('Không tìm thấy phiếu')
   return typed(row)
 }
 
@@ -55,6 +80,20 @@ export function assertRevision(row: PaymentRequestRow, revision: number) {
 export async function addRequestEvent(tx: DB, ctx: AccessContext, requestId: string, action: string, note = '') {
   await tx.insert(paymentRequestEvents).values({ requestId, action, note, actorId: ctx.userId })
 }
+
+const approvalInput = (row: Row) => ({
+  tableKey: POINT[0],
+  actionKey: POINT[1],
+  amount: row.amount,
+  facilityId: row.facilityId,
+  internal: !!(row.data as RequestData).internal,
+  recordId: row.id,
+  title: `Đề nghị chi ${row.code}`,
+  summary: [
+    { label: 'Nội dung', value: row.title },
+    { label: 'Người nhận', value: row.payee },
+  ].filter((s) => s.value),
+})
 
 async function holdSources(tx: DB, requestId: string, keys: string[]) {
   if (!keys.length) return
@@ -95,6 +134,8 @@ export async function createRequest(db: DB, ctx: AccessContext, input: unknown):
       .values({ ...columns(draft), code: await nextCode(tx), createdBy: ctx.userId })
       .returning()
     await holdSources(tx, row.id, draft.sourceKeys)
+    // Có quy tắc khớp ở /workflows thì tạo đơn chờ; không thì phiếu chi được ngay.
+    await submitApproval(tx, ctx, approvalInput(row))
     await addRequestEvent(tx, ctx, row.id, 'created', draft.adjusted.join('\n'))
     await recordAudit(tx, ctx, {
       action: 'create',
@@ -108,37 +149,29 @@ export async function createRequest(db: DB, ctx: AccessContext, input: unknown):
   })
 }
 
-/** Sửa phiếu chưa chi (ai sửa được thì xem `canEditRequest`); lưu xong là duyệt lại từ đầu. */
+/** Sửa phiếu chưa chi (ai sửa được thì xem `canEditRequest`); đơn duyệt cũ bị huỷ, quy trình chạy lại từ đầu. */
 export async function updateRequest(db: DB, ctx: AccessContext, input: unknown): Promise<{ id: string }> {
   const version = parseInput(versionInput, input)
   const data = parseInput(requestInput, input)
   return db.transaction(async (trx) => {
     const tx = trx as unknown as DB
     const before = await lockRequest(tx, ctx, version.id)
-    if (!canEditRequest(ctx, before))
-      throw new ForbiddenError(
-        before.status === 'approved'
-          ? 'Phiếu đã duyệt không sửa được, hãy xoá rồi lập lại'
-          : 'Phiếu này không sửa được nữa',
-      )
+    if (!canEditRequest(ctx, before)) throw new ForbiddenError('Phiếu này không sửa được nữa')
     assertRevision(before, version.revision)
     await tx.delete(paymentRequestSources).where(eq(paymentRequestSources.requestId, before.id))
     const draft = await buildDraft(tx, ctx, data, before.data)
-    const wasApproved = before.status === 'approved'
+    const wasApproved = (await recordGates(tx, ...POINT, [before.id])).get(before.id)?.state === 'approved'
     const [after] = await tx
       .update(paymentRequests)
       .set({
         ...columns(draft),
-        status: 'pending',
-        returnReason: '',
-        approvedBy: null,
-        approvedAt: null,
         revision: before.revision + 1,
         updatedAt: new Date(),
       })
       .where(eq(paymentRequests.id, before.id))
       .returning()
     await holdSources(tx, before.id, draft.sourceKeys)
+    await submitApproval(tx, ctx, approvalInput(after))
     const note = [wasApproved ? 'Sửa phiếu đã duyệt' : '', ...draft.adjusted].filter(Boolean)
     await addRequestEvent(tx, ctx, before.id, 'updated', note.join('\n'))
     await recordAudit(tx, ctx, {
@@ -156,8 +189,8 @@ export async function updateRequest(db: DB, ctx: AccessContext, input: unknown):
   })
 }
 
-/** Mỗi khoản hoàn tiền khách phải có ít nhất một ảnh riêng (ảnh tải lên sau khi lưu phiếu nên chỉ kiểm lúc duyệt). */
-async function assertRefundPhotos(tx: DB, row: PaymentRequestRow) {
+/** Mỗi khoản hoàn tiền khách phải có ít nhất một ảnh riêng (ảnh tải lên sau khi lưu phiếu nên kiểm lúc duyệt, chi). */
+export async function assertRefundPhotos(tx: DB, row: PaymentRequestRow) {
   const refunds = row.data.lines.filter((l) => l.type === 'manual_refund')
   if (!refunds.length) return
   const photos = await tx
@@ -174,85 +207,6 @@ async function assertRefundPhotos(tx: DB, row: PaymentRequestRow) {
   const have = new Set(photos.map((p) => p.lineId))
   const missing = refunds.find((l) => !l.id || !have.has(l.id))
   if (missing) throw new ValidationError(`${missing.title}: chưa có hình ảnh`)
-}
-
-export async function approveRequest(db: DB, ctx: AccessContext, input: unknown): Promise<void> {
-  await markApproved(db, ctx, input, canApprove)
-}
-
-/** `allowed` là quy tắc ai được chuyển phiếu sang Chờ chi: người duyệt, hoặc người không cần duyệt. */
-async function markApproved(db: DB, ctx: AccessContext, input: unknown, allowed: typeof canApprove) {
-  const data = parseInput(versionInput, input)
-  await db.transaction(async (trx) => {
-    const tx = trx as unknown as DB
-    const row = await lockRequest(tx, ctx, data.id)
-    if (row.status !== 'pending') throw new ValidationError('Phiếu đã được xử lý')
-    if (!allowed(ctx, row))
-      throw new ForbiddenError(
-        row.createdBy === ctx.userId ? 'Không tự duyệt phiếu mình lập' : 'Bạn không có quyền duyệt phiếu này',
-      )
-    assertRevision(row, data.revision)
-    for (const line of row.data.lines) await assertStillOwed(tx, line)
-    await assertRefundPhotos(tx, row)
-    await tx
-      .update(paymentRequests)
-      .set({ status: 'approved', approvedBy: ctx.userId, approvedAt: new Date(), updatedAt: new Date() })
-      .where(eq(paymentRequests.id, row.id))
-    await addRequestEvent(tx, ctx, row.id, 'approved')
-    await recordAudit(tx, ctx, {
-      action: 'update',
-      entity: 'payment_request',
-      entityId: row.id,
-      facilityId: row.facilityId ?? undefined,
-      summary: `Duyệt yêu cầu thanh toán ${row.code}`,
-    })
-  })
-}
-
-/**
- * Phiếu không cần duyệt (xem `canSkipApproval`): lưu xong, lập hay sửa, là vào thẳng Chờ chi. Gọi sau khi ảnh đã
- * tải xong: phiếu còn vướng (khoản hoàn tiền khách thiếu ảnh) thì vẫn chờ duyệt. Trả true khi vừa chuyển.
- */
-export async function approveSavedDirectly(db: DB, ctx: AccessContext, id: string): Promise<boolean> {
-  const [row] = await db.select().from(paymentRequests).where(eq(paymentRequests.id, id))
-  if (!row || !canSkipApproval(ctx, typed(row))) return false
-  try {
-    await markApproved(db, ctx, { id, revision: row.revision }, canSkipApproval)
-  } catch (error) {
-    if (error instanceof ValidationError) return false
-    throw error
-  }
-  return true
-}
-
-/** Từ chối: bắt buộc lý do, phiếu về "Từ chối" để người lập sửa và gửi lại. */
-export async function returnRequest(db: DB, ctx: AccessContext, input: unknown): Promise<void> {
-  const data = parseInput(returnInput, input)
-  await db.transaction(async (trx) => {
-    const tx = trx as unknown as DB
-    const row = await lockRequest(tx, ctx, data.id)
-    if (row.status !== 'pending' && row.status !== 'approved') throw new ValidationError('Phiếu đã được xử lý')
-    if (!canReturn(ctx, row)) throw new ForbiddenError('Bạn không có quyền từ chối phiếu này')
-    assertRevision(row, data.revision)
-    await tx
-      .update(paymentRequests)
-      .set({
-        status: 'returned',
-        returnReason: data.reason,
-        approvedBy: null,
-        approvedAt: null,
-        updatedAt: new Date(),
-      })
-      .where(eq(paymentRequests.id, row.id))
-    await addRequestEvent(tx, ctx, row.id, 'returned', data.reason)
-    await recordAudit(tx, ctx, {
-      action: 'update',
-      entity: 'payment_request',
-      entityId: row.id,
-      facilityId: row.facilityId ?? undefined,
-      summary: `Từ chối yêu cầu thanh toán ${row.code}: ${data.reason}`,
-    })
-  })
 }
 
 /** Xoá phiếu chưa chi (người gửi hoặc quản trị). Trả lại phiếu vừa xoá để cập nhật tin Telegram. */
@@ -279,8 +233,8 @@ export async function deleteRequest(
         ctx,
         { id: row.id, code: row.code, lines: row.data.lines, expenses: paidExpenseRows(row.data) },
         refund,
-        // Quyền xoá phiếu đã chi đã kiểm ở trên, không đòi thêm quyền Chi tiền hay Quỹ tiền mặt để hoàn tác.
-        { skipExpensePermission: true, skipAdvancePermission: true },
+        // Quyền xoá phiếu đã chi đã kiểm ở trên, không đòi thêm quyền Chi tiền, Mua hàng hay Quỹ tiền mặt.
+        { skipPermission: true },
       )
     }
     if (row.status !== 'paid' || refund) {
@@ -297,6 +251,7 @@ export async function deleteRequest(
     })
     return row
   })
+  await withdrawRecord(db, ctx, ...POINT, id)
   await purgeOwnerFiles(db, ctx, storage, 'payment_request', id)
   return removed
 }
@@ -322,72 +277,73 @@ const facilityText = (data: RequestData, names: Map<string, string>) =>
     .filter(Boolean)
     .join(', ')
 
-/** Phiếu đã chi bằng gì, suy từ phần đã trừ Quỹ kế toán nên đúng cả khi đổi phương thức sau khi chi. */
-const paidMethodOf = (cash: number, amount: number): 'transfer' | 'mixed' | 'cash' =>
-  cash <= 0 ? 'transfer' : cash < amount ? 'mixed' : 'cash'
-
 export async function listRequests(db: DB, ctx: AccessContext) {
   const rows = await db.select().from(paymentRequests).orderBy(desc(paymentRequests.createdAt))
   const visible = rows.map(typed).filter((r) => canSeeRequest(ctx, r))
-  const resendable = visible.filter((r) => canResendRequest(ctx, r)).map((r) => r.id)
-  const [cashByRequest, { resendHours }, names, facilityById, events] = await Promise.all([
+  const [cashByRequest, gates, names, facilityById] = await Promise.all([
     getFinanceCashByRequest(
       db,
       visible.filter((r) => r.status === 'paid').map((r) => r.id),
     ),
-    getApprovalSettings(db),
+    recordGates(
+      db,
+      ...POINT,
+      visible.map((r) => r.id),
+    ),
     namesOf(
       db,
       visible.map((r) => r.createdBy),
     ),
     facilityNames(db),
-    resendable.length
-      ? db.select().from(paymentRequestEvents).where(inArray(paymentRequestEvents.requestId, resendable))
-      : [],
   ])
-  return visible.map((r) => ({
-    ...r,
-    /** null khi người xem không gửi lại được; `availableAt` null là gửi được ngay. */
-    resend: resendable.includes(r.id)
-      ? {
-          availableAt: resendAvailableAt(
-            events.filter((e) => e.requestId === r.id),
-            r.telegramMessages.length > 0,
-            resendHours,
-          ),
-        }
-      : null,
-    data: canSeeBank(ctx, r) ? r.data : maskBank(r.data),
-    facilityName: facilityText(r.data, facilityById),
-    creatorName: names.get(r.createdBy) ?? '',
-    allowed: {
-      approve: canApprove(ctx, r),
-      reject: canReturn(ctx, r),
-      pay: canPay(ctx, r),
-      edit: canEditRequest(ctx, r),
-      remove: canDeleteRequest(ctx, r),
-    },
-    mine: r.createdBy === ctx.userId,
-    payMethod: r.status === 'paid' ? paidMethodOf(cashByRequest.get(r.id) ?? 0, r.amount) : null,
-  }))
+  return visible.map((r) => {
+    const gate = gates.get(r.id)
+    const workflowState: WorkflowState = gate?.state ?? 'none'
+    return {
+      ...r,
+      workflowState,
+      /** Tên bước đang chờ hoặc đã từ chối; rỗng khi phiếu không vướng bước nào. */
+      stepName: gate && isWorkflowBlocked(gate.state) ? gate.stepName : '',
+      rejectReason: gate?.rejectReason ?? '',
+      data: canSeeBank(ctx, r) ? r.data : maskBank(r.data),
+      facilityName: facilityText(r.data, facilityById),
+      creatorName: names.get(r.createdBy) ?? '',
+      allowed: {
+        pay: canPay(ctx, r) && !isWorkflowBlocked(workflowState),
+        edit: canEditRequest(ctx, r),
+        remove: canDeleteRequest(ctx, r),
+        managePaid: canManagePaidPayout(ctx, r),
+      },
+      mine: r.createdBy === ctx.userId,
+      payMethod: r.status === 'paid' ? paidMethodOf(cashByRequest.get(r.id) ?? 0, r.amount) : null,
+    }
+  })
 }
 export type PaymentRequestItem = Awaited<ReturnType<typeof listRequests>>[number]
 
 export async function getRequest(db: DB, ctx: AccessContext, id: string) {
   const [found] = await db.select().from(paymentRequests).where(eq(paymentRequests.id, id))
-  if (!found || !canSeeRequest(ctx, typed(found))) throw new NotFoundError('Không tìm thấy phiếu')
+  if (!found) throw new NotFoundError('Không tìm thấy phiếu')
   const row = typed(found)
+  const approver = await isApprover(db, ctx, id)
+  if (!canSeeRequest(ctx, row, approver)) throw new NotFoundError('Không tìm thấy phiếu')
   const events = await db
     .select()
     .from(paymentRequestEvents)
     .where(eq(paymentRequestEvents.requestId, id))
     .orderBy(asc(paymentRequestEvents.createdAt))
-  const [{ resendHours }, names, facilityById] = await Promise.all([
-    getApprovalSettings(db),
-    namesOf(db, [row.createdBy, row.approvedBy, row.paidBy, ...events.map((e) => e.actorId)]),
+  const [gates, waiting, steps, names, facilityById] = await Promise.all([
+    recordGates(db, ...POINT, [id]),
+    pendingSteps(db, ctx, ...POINT, [id]),
+    recordSteps(db, ...POINT, id),
+    namesOf(db, [row.createdBy, row.paidBy, ...events.map((e) => e.actorId)]),
     facilityNames(db),
   ])
-  const data = canSeeBank(ctx, row) ? row.data : maskBank(row.data)
+  const gate = gates.get(id)
+  const workflowState: WorkflowState = gate?.state ?? 'none'
+  const step = waiting.get(id)
+  const decidable = row.status === 'open' && !!step?.canDecide && canReachRequest(ctx, row)
+  const data = canSeeBank(ctx, row, approver) ? row.data : maskBank(row.data)
   const sourceStates = await getSourceStates(db, ctx, row.data.lines)
   return {
     ...row,
@@ -401,17 +357,22 @@ export async function getRequest(db: DB, ctx: AccessContext, id: string) {
     },
     facilityName: facilityText(row.data, facilityById),
     creatorName: names.get(row.createdBy) ?? '',
+    mine: row.createdBy === ctx.userId,
     events: events.map((e) => ({ ...e, actorName: names.get(e.actorId) ?? '' })),
-    resendAt: resendAvailableAt(events, row.telegramMessages.length > 0, resendHours),
+    workflowState,
+    stepName: gate && isWorkflowBlocked(gate.state) ? gate.stepName : '',
+    rejectReason: gate?.rejectReason ?? '',
+    /** Tiến độ duyệt của lần gửi mới nhất; rỗng khi không qua bước duyệt nào. */
+    steps,
+    /** Bước đang chờ người này quyết: nút Duyệt, Từ chối ở trang Duyệt gọi thẳng quy trình bằng mã này. */
+    approvalId: decidable ? step.id : null,
     allowed: {
-      resend: canResendRequest(ctx, row),
-      approve: canApprove(ctx, row),
-      reject: canReturn(ctx, row),
-      pay: canPay(ctx, row),
-      adjust: canAdjustPrice(ctx, row),
+      pay: canPay(ctx, row) && !isWorkflowBlocked(workflowState),
+      adjust: decidable,
       edit: canEditRequest(ctx, row),
       remove: canDeleteRequest(ctx, row),
       attach: canAttach(ctx, row),
+      managePaid: canManagePaidPayout(ctx, row),
     },
   }
 }
@@ -422,6 +383,72 @@ registerOwnerResolver('payment_request', async (db, id) => {
   if (!row) throw new NotFoundError()
   return {
     facilityId: row.facilityId,
-    allows: (ctx, write) => (write ? canAttach(ctx, typed(row)) : canSeeRequest(ctx, typed(row))),
+    allows: (ctx, write) => (write ? canAttach(ctx, typed(row)) : mayOpen(db, ctx, typed(row))),
   }
+})
+
+/** Người quyết trên quy trình phải phụ trách mọi cơ sở có trong phiếu, và phiếu còn chưa chi. */
+async function deciding(tx: DB, ctx: AccessContext, id: string): Promise<PaymentRequestRow> {
+  const [found] = await tx.select().from(paymentRequests).where(eq(paymentRequests.id, id)).for('update')
+  if (!found) throw new NotFoundError('Không tìm thấy phiếu')
+  const row = typed(found)
+  if (row.status === 'paid') throw new ValidationError('Phiếu đã được chi')
+  if (!canReachRequest(ctx, row)) throw new ForbiddenError('Bạn không phụ trách đủ cơ sở của phiếu này')
+  return row
+}
+
+/** Quyết định không đổi trạng thái phiếu (nằm ở `record_approvals`), chỉ ghi vào lịch sử và nhật ký. */
+async function logDecision(
+  tx: DB,
+  ctx: AccessContext,
+  row: PaymentRequestRow,
+  action: 'approved' | 'returned',
+  summary: string,
+  note = '',
+) {
+  await addRequestEvent(tx, ctx, row.id, action, note)
+  await recordAudit(tx, ctx, {
+    action: 'update',
+    entity: 'payment_request',
+    entityId: row.id,
+    facilityId: row.facilityId ?? undefined,
+    summary,
+  })
+}
+
+/** Phiếu của các dòng duyệt, đọc một lần. */
+async function requestsOf(db: Pick<DB, 'select'>, approvals: { recordId: string | null }[]) {
+  const ids = approvals.flatMap((a) => (a.recordId ? [a.recordId] : []))
+  if (!ids.length) return new Map<string, PaymentRequestRow>()
+  const rows = await db.select().from(paymentRequests).where(inArray(paymentRequests.id, ids))
+  return new Map(rows.map((r) => [r.id, typed(r)]))
+}
+
+registerWorkflowHandler(...POINT, {
+  notice: pendingNotice,
+  approved: async (tx, approval, ctx) => {
+    const row = await deciding(tx, ctx, approval.recordId!)
+    for (const line of row.data.lines) await assertStillOwed(tx, line)
+    await assertRefundPhotos(tx, row)
+    await logDecision(tx, ctx, row, 'approved', `Duyệt yêu cầu thanh toán ${row.code}`)
+  },
+  // Duyệt xong bước cuối: nhóm Chờ chi nhận tin ngay.
+  decided: async (db, approval) => {
+    if (approval.status !== 'approved' || !approval.decidedBy) return
+    const actor = await loadAccessContext(db, approval.decidedBy)
+    if (actor) await notifyPaymentApproved(db, approval.recordId!, actor, actor.fullName)
+  },
+  rejected: async (tx, approval, ctx) => {
+    const row = await deciding(tx, ctx, approval.recordId!)
+    const reason = approval.rejectReason ?? ''
+    await logDecision(tx, ctx, row, 'returned', `Từ chối yêu cầu thanh toán ${row.code}: ${reason}`, reason)
+  },
+  href: (approval) => `/approvals/payments/${approval.recordId}`,
+  // Sửa và gửi lại làm ngay trên phiếu mở ở trang Duyệt.
+  resubmitHref: (approval) => `/approvals/payments/${approval.recordId}`,
+  detail: async (_db, _ctx, approval) => ({ href: `/approvals/payments/${approval.recordId}` }),
+  watches: async (db, ctx, approvals) => {
+    const rows = await requestsOf(db, approvals)
+    return approvals.filter((a) => rows.has(a.recordId!) && canSeeRequest(ctx, rows.get(a.recordId!)!)).map((a) => a.id)
+  },
 })

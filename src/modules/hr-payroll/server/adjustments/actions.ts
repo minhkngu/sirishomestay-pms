@@ -22,14 +22,8 @@ import {
   setSalaryAdvanceStatus,
 } from './service'
 import { runAfterSafe } from '@/lib/telegram/run-after'
-import { notifyAdvanceCancelled, notifyAdvanceDecided, notifyAdvanceRequested, notifyAdvanceToPay } from './notify'
-import {
-  approveSalaryAdvance,
-  cancelSalaryAdvanceRequest,
-  rejectSalaryAdvance,
-  requestSalaryAdvance,
-  saveAdvanceApprovers,
-} from './requests'
+import { notifyAdvanceApproved } from './notify'
+import { approveSalaryAdvance, cancelSalaryAdvanceRequest, rejectSalaryAdvance, requestSalaryAdvance } from './requests'
 
 export async function saveViolationRuleAction(input: unknown) {
   const ctx = await getAccessContext()
@@ -76,7 +70,7 @@ export async function recordSalaryAdvanceAction(input: unknown) {
   return toActionResult(async () => {
     const result = await recordSalaryAdvance(db, ctx, input)
     if ((input as { notify?: unknown } | null)?.notify === true)
-      runAfterSafe(async () => void (await notifyAdvanceToPay(db, result)))
+      runAfterSafe(async () => void (await notifyAdvanceApproved(db, result)))
     revalidatePath('/payments')
     revalidatePath('/hr/payroll')
     revalidatePath('/hr/advances')
@@ -183,17 +177,17 @@ export async function requestSalaryAdvanceAction(input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const row = await requestSalaryAdvance(db, ctx, input)
-    runAfterSafe(() => notifyAdvanceRequested(db, row))
+    // Còn chờ duyệt thì quy trình đã nhắn người duyệt.
+    if (row.status === 'pending') runAfterSafe(() => notifyAdvanceApproved(db, row))
     revalidateRequests()
-    return { id: row.id }
+    return { id: row.id, ready: row.status === 'pending' }
   })
 }
 
 export async function cancelSalaryAdvanceRequestAction(id: string) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const row = await cancelSalaryAdvanceRequest(db, ctx, idOf(id))
-    runAfterSafe(() => notifyAdvanceCancelled(row))
+    await cancelSalaryAdvanceRequest(db, ctx, idOf(id))
     revalidateRequests()
   })
 }
@@ -201,8 +195,7 @@ export async function cancelSalaryAdvanceRequestAction(id: string) {
 export async function approveSalaryAdvanceAction(id: string) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const row = await approveSalaryAdvance(db, ctx, idOf(id))
-    runAfterSafe(() => notifyAdvanceDecided(db, row, ctx))
+    await approveSalaryAdvance(db, ctx, idOf(id))
     revalidateRequests()
   })
 }
@@ -210,18 +203,7 @@ export async function approveSalaryAdvanceAction(id: string) {
 export async function rejectSalaryAdvanceAction(input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const row = await rejectSalaryAdvance(db, ctx, input)
-    runAfterSafe(() => notifyAdvanceDecided(db, row, ctx))
+    await rejectSalaryAdvance(db, ctx, input)
     revalidateRequests()
-  })
-}
-
-export async function saveAdvanceApproversAction(input: unknown) {
-  const ctx = await getAccessContext()
-  return toActionResult(async () => {
-    const userIds = await saveAdvanceApprovers(db, ctx, input)
-    revalidatePath('/settings')
-    revalidatePath('/approvals')
-    return { userIds }
   })
 }

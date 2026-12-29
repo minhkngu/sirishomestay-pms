@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { facilities, roles, userPermissions, userProfiles, userRoles } from '@/db'
+import { facilities, userProfiles, userRoles } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { can } from '@/domain/access'
@@ -8,6 +8,8 @@ import { resolveSandbox } from '@/modules/platform'
 import { encodeSandboxCookie } from '@/modules/platform/server/sandbox/state'
 import { createXrayStore, withXray } from '@/modules/platform/server/sandbox/xray'
 import { createTestDb } from '../helpers/db'
+import { setGate } from '../helpers/approvers'
+import { createRoleWith, grantPermissions, saveRolePermissions } from '../../scripts/seed/grant'
 
 describe('resolveSandbox', () => {
   let db: DB
@@ -24,10 +26,8 @@ describe('resolveSandbox', () => {
       { id: lanId, email: 'lan@x.com', fullName: 'Lan' },
       { id: lockedId, email: 'locked@x.com', fullName: 'Bị khoá', isActive: false },
     ])
-    await db.insert(userPermissions).values([
-      { userId: lanId, permission: 'payments' },
-      { userId: lanId, permission: 'payments_approve' },
-    ])
+    await grantPermissions(db, lanId, ['payment_requests'])
+    await setGate(db, 'payment_requests.pay', { approverUserIds: [lanId] })
     admin = {
       userId: adminId,
       email: 'admin@x.com',
@@ -42,13 +42,14 @@ describe('resolveSandbox', () => {
     const ctx = await resolveSandbox(db, admin, cookieOf(lanId))
     expect(ctx?.userId).toBe(lanId)
     expect(ctx?.isAdmin).toBe(false)
-    expect([...(ctx?.permissions ?? [])].sort()).toEqual(['payments', 'payments_approve'])
+    // Đứng tên duyệt đề nghị chi trên quy trình không sinh thêm mã quyền.
+    expect([...(ctx?.permissions ?? [])].sort()).toEqual(['payment_requests'])
     expect(ctx?.sandbox).toEqual({ realUserId: adminId, realName: 'Admin' })
   })
 
   it('chỉnh tạm trong cookie được áp dụng', async () => {
-    const ctx = await resolveSandbox(db, admin, cookieOf(lanId, { permissions: ['tenants'] }))
-    expect([...(ctx?.permissions ?? [])]).toEqual(['tenants'])
+    const ctx = await resolveSandbox(db, admin, cookieOf(lanId, { permissions: ['customers'] }))
+    expect([...(ctx?.permissions ?? [])]).toEqual(['customers'])
   })
 
   it('người thật không phải admin thì trả null dù cookie hợp lệ', async () => {
@@ -73,23 +74,21 @@ describe('resolveSandbox', () => {
   })
 
   it('quyền của đích gồm cả vai trò sống và hiện nguồn cấp từng quyền', async () => {
-    const [role] = await db
-      .insert(roles)
-      .values({ name: 'Kế toán', permissions: ['payments', 'cashbook'] })
-      .returning()
-    await db.insert(userRoles).values({ userId: lanId, roleId: role.id })
+    const roleId = await createRoleWith(db, 'Kế toán', ['payment_requests', 'cashbook'])
+    await db.insert(userRoles).values({ userId: lanId, roleId })
     const ctx = await resolveSandbox(db, admin, cookieOf(lanId))
-    expect([...(ctx?.permissions ?? [])].sort()).toEqual(['cashbook', 'payments', 'payments_approve'])
-    expect(ctx?.permissionSources?.get('payments')).toEqual(['Cấp riêng', 'Vai trò Kế toán'])
+    expect([...(ctx?.permissions ?? [])].sort()).toEqual(['cashbook', 'payment_requests'])
+    expect(ctx?.permissionSources?.get('payment_requests')).toHaveLength(2)
+    expect(ctx?.permissionSources?.get('payment_requests')).toContain('Vai trò Kế toán')
     expect(ctx?.permissionSources?.get('cashbook')).toEqual(['Vai trò Kế toán'])
     // Sửa vai trò rồi vào lại: thấy ngay quyền mới
-    await db.update(roles).set({ permissions: ['cashbook'] })
+    await saveRolePermissions(db, roleId, ['cashbook'])
     const after = await resolveSandbox(db, admin, cookieOf(lanId))
-    expect(after?.permissionSources?.get('payments')).toEqual(['Cấp riêng'])
+    expect(after?.permissionSources?.get('payment_requests')).toEqual([expect.stringMatching(/^Vai trò Riêng: /)])
   })
 
   it('chỉnh tạm quyền thì bỏ nguồn cấp thật để không hiện sai', async () => {
-    const ctx = await resolveSandbox(db, admin, cookieOf(lanId, { permissions: ['tenants'] }))
+    const ctx = await resolveSandbox(db, admin, cookieOf(lanId, { permissions: ['customers'] }))
     expect(ctx?.permissionSources).toBeUndefined()
   })
 
@@ -106,13 +105,8 @@ describe('resolveSandbox', () => {
   })
 
   it('hai vai trò cùng cấp một quyền: gỡ vai trò A vẫn thấy nguồn B, và Soi quyền ghi đúng nguồn', async () => {
-    const [a, b] = await db
-      .insert(roles)
-      .values([
-        { name: 'Soi A', permissions: ['invoices'] },
-        { name: 'Soi B', permissions: ['invoices'] },
-      ])
-      .returning()
+    const a = { id: await createRoleWith(db, 'Soi A', ['invoices']) }
+    const b = { id: await createRoleWith(db, 'Soi B', ['invoices']) }
     await db.insert(userRoles).values([
       { userId: lanId, roleId: a!.id },
       { userId: lanId, roleId: b!.id },

@@ -1,12 +1,5 @@
-import { and, asc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm'
-import {
-  appSettings,
-  telegramDeliveries,
-  telegramGroups,
-  telegramNotificationRules,
-  userFacilities,
-  userProfiles,
-} from '@/db'
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
+import { appSettings, telegramGroups, telegramNotificationRules, userFacilities, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import { inSandbox } from '@/db/sandbox-tx'
 import { assertGlobalSettings, type AccessContext } from '@/domain/access'
@@ -16,13 +9,10 @@ import {
   TELEGRAM_EVENT_META,
   isCustomMessageEvent,
   isScheduledEventType,
-  renderTelegramTemplate,
   type TelegramNotificationEventType,
-  type TelegramRealtimeEventType,
 } from '@/lib/telegram/notifications'
 import { MEMBER_TEMPLATE_MAX, MEMBER_TEMPLATES, type MemberTemplateCode } from '@/lib/telegram/member-messages'
 import { splitDestinationTitle, topicTitle } from '@/lib/telegram/destination'
-import { currentOperationId } from '@/lib/operation'
 import { recordAudit } from './audit'
 
 export type TelegramGroupRow = typeof telegramGroups.$inferSelect
@@ -389,6 +379,18 @@ export async function deleteTelegramGroup(db: DB, ctx: AccessContext, id: string
   assertGlobalSettings(ctx)
   const botScope = currentBotScope()
   await db.transaction(async (tx) => {
+    // Quy tắc được giữ lại để gắn nơi nhận khác: Telegram chỉ còn bật khi có người nhận riêng,
+    // hết cả Web lẫn người nhận thì tạm tắt. Không tìm thấy nhóm thì giao dịch huỷ cả bước này.
+    const hasUsers = sql`jsonb_array_length(${telegramNotificationRules.userIds}) > 0`
+    await tx
+      .update(telegramNotificationRules)
+      .set({
+        groupId: null,
+        telegramEnabled: sql`${telegramNotificationRules.telegramEnabled} and ${hasUsers}`,
+        enabled: sql`${telegramNotificationRules.enabled} and (${telegramNotificationRules.webEnabled} or ${hasUsers})`,
+        updatedAt: new Date(),
+      })
+      .where(eq(telegramNotificationRules.groupId, id))
     const [removed] = await tx
       .delete(telegramGroups)
       .where(and(eq(telegramGroups.id, id), eq(telegramGroups.botUsername, botScope)))
@@ -479,7 +481,7 @@ async function telegramIdsOfUsers(db: Pick<DB, 'select'>, userIds: string[]): Pr
   return rows.flatMap((r) => (r.telegramId ? [r.telegramId] : []))
 }
 
-type RuleTarget = { chatId: string | null; threadId: number | null; allowForward: boolean; userIds: string[] }
+export type RuleTarget = { chatId: string | null; threadId: number | null; allowForward: boolean; userIds: string[] }
 type TargetMessage = {
   text: string
   replyMarkup?: unknown
@@ -570,6 +572,10 @@ export async function saveNotificationRule(
     id?: string
     name: string
     eventType: TelegramNotificationEventType
+    /** Đăng lên chuông web. Bỏ trống: giữ như cũ, quy tắc mới thì bật. */
+    webEnabled?: boolean
+    /** Chuyển tiếp ra Telegram. Bỏ trống: giữ như cũ, quy tắc mới thì bật. */
+    telegramEnabled?: boolean
     /** Nhóm nhận tin; để trống nếu chỉ gửi cho người. */
     groupId?: string | null
     /** Người nhận tin riêng, đã liên kết Telegram. */
@@ -604,9 +610,18 @@ export async function saveNotificationRule(
     clean.sort((a, b) => a - b)
     if (clean.length > 0 && clean.length < 7) scheduleDays = clean
   }
-  const groupId = input.groupId || null
-  const userIds = [...new Set(input.userIds ?? [])]
-  if (!groupId && userIds.length === 0) throw new ValidationError('Chọn nhóm hoặc ít nhất một người nhận thông báo')
+  const [before] = input.id
+    ? await db.select().from(telegramNotificationRules).where(eq(telegramNotificationRules.id, input.id))
+    : []
+  if (input.id && !before) throw new ValidationError('Không tìm thấy quy tắc')
+  const webEnabled = input.webEnabled ?? before?.webEnabled ?? true
+  const telegramEnabled = input.telegramEnabled ?? before?.telegramEnabled ?? true
+  if (!webEnabled && !telegramEnabled) throw new ValidationError('Bật ít nhất một kênh: trên Web hoặc qua Telegram')
+  // Tắt Telegram thì quy tắc không còn nơi nhận Telegram.
+  const groupId = telegramEnabled ? input.groupId || null : null
+  const userIds = telegramEnabled ? [...new Set(input.userIds ?? [])] : []
+  if (telegramEnabled && !groupId && userIds.length === 0)
+    throw new ValidationError('Chọn nhóm hoặc ít nhất một người nhận thông báo')
   if (groupId) {
     const [group] = await db
       .select({ id: telegramGroups.id })
@@ -632,6 +647,8 @@ export async function saveNotificationRule(
       groupId,
       userIds,
       facilityIds: scopeFacilityIds,
+      webEnabled,
+      telegramEnabled,
       enabled: input.enabled ?? true,
       scheduleTime,
       scheduleDate: rawDate,
@@ -651,12 +668,7 @@ export async function saveNotificationRule(
           set: { value: reminderHour },
         })
     }
-    if (input.id) {
-      const [before] = await tx
-        .select()
-        .from(telegramNotificationRules)
-        .where(eq(telegramNotificationRules.id, input.id))
-      if (!before) throw new ValidationError('Không tìm thấy quy tắc')
+    if (input.id && before) {
       if (isCustomMessageEvent(input.eventType) && messageTemplate === undefined && !before.messageTemplate?.trim()) {
         throw new ValidationError('Nhập nội dung thông báo cần gửi')
       }
@@ -769,8 +781,13 @@ export async function findTelegramGroup(db: Pick<DB, 'select'>, id: string): Pro
   return row ?? null
 }
 
+/** Đã có bot để gửi (xem thử thì không cần: không gửi thật). */
+export function canSendTelegram(): boolean {
+  return inSandbox() || Boolean(getBotConfig())
+}
+
 /** Cột nhóm đi kèm một quy tắc; nhóm không hoạt động hoặc của bot khác thì coi như không có nhóm. */
-const ruleGroupColumns = {
+export const ruleGroupColumns = {
   chatId: telegramGroups.chatId,
   threadId: telegramGroups.messageThreadId,
   allowForward: telegramGroups.allowForward,
@@ -786,7 +803,7 @@ type RuleGroupColumns = {
   groupBot: string | null
 }
 
-function usableTarget(row: RuleGroupColumns, userIds: string[]): RuleTarget | null {
+export function usableTarget(row: RuleGroupColumns, userIds: string[]): RuleTarget | null {
   const groupOk = !!row.chatId && row.groupActive === true && row.groupBot === currentBotScope()
   if (!groupOk && userIds.length === 0) return null
   return {
@@ -797,98 +814,27 @@ function usableTarget(row: RuleGroupColumns, userIds: string[]): RuleTarget | nu
   }
 }
 
-export async function dispatchTelegramEvent(
-  db: DB,
-  payload: {
-    eventType: TelegramRealtimeEventType
-    facilityId?: string | null
-    text: string
-    variables?: Record<string, string | null | undefined>
-    replyMarkup?: unknown
-    protectContent?: boolean
-    /** Ảnh gửi ngay trước tin, ở cùng nhóm và topic. */
-    photos?: TelegramPhoto[]
-    photoCaption?: string
-  },
-): Promise<{ matched: number; sent: number; errors: string[]; messages: { chatId: string; messageId: number }[] }> {
-  let matched = 0
-  let sent = 0
-  const errors: string[] = []
-  const messages: { chatId: string; messageId: number }[] = []
-  try {
-    const rows = await db
-      .select({ rule: telegramNotificationRules, ...ruleGroupColumns })
-      .from(telegramNotificationRules)
-      .leftJoin(telegramGroups, eq(telegramGroups.id, telegramNotificationRules.groupId))
-      .where(
-        and(eq(telegramNotificationRules.eventType, payload.eventType), eq(telegramNotificationRules.enabled, true)),
-      )
-
-    for (const row of rows) {
-      const facs = row.rule.facilityIds ?? []
-      if (payload.facilityId && facs.length > 0 && !facs.includes(payload.facilityId)) continue
-      const target = usableTarget(row, row.rule.userIds ?? [])
-      if (!target) continue
-      matched += 1
-      const finalText =
-        row.rule.messageTemplate?.trim() && payload.variables
-          ? renderTelegramTemplate(row.rule.messageTemplate, payload.variables)
-          : payload.text
-      const res = await sendToRuleTargets(db, target, {
-        text: finalText,
-        replyMarkup: payload.replyMarkup,
-        protectContent: payload.protectContent,
-        photos: payload.photos,
-        photoCaption: payload.photoCaption,
-      })
-      sent += res.sent
-      errors.push(...res.errors)
-      messages.push(...res.messages)
-      // Lưu dấu vết lần gửi; lỗi khi lưu không làm hỏng việc gửi.
-      await db
-        .insert(telegramDeliveries)
-        .values({
-          operationId: currentOperationId(),
-          eventType: payload.eventType,
-          ruleId: row.rule.id,
-          facilityId: payload.facilityId ?? null,
-          attempted: res.attempted,
-          sent: res.sent,
-          error: res.errors.join('; ') || null,
-        })
-        .catch((e) => console.error('Không lưu được lần gửi Telegram:', e))
-      // Quy tắc báo thành công khi ít nhất một nơi nhận được tin.
-      const ok = res.sent > 0
-      await db
-        .update(telegramNotificationRules)
-        .set({
-          lastSentAt: ok ? new Date() : row.rule.lastSentAt,
-          lastError: ok ? null : (res.errors[0] ?? null),
-          updatedAt: new Date(),
-        })
-        .where(eq(telegramNotificationRules.id, row.rule.id))
-    }
-  } catch (e) {
-    console.error('dispatchTelegramEvent failed:', e)
-    errors.push(e instanceof Error ? e.message : 'Lỗi gửi thông báo Telegram')
-  }
-  return { matched, sent, errors, messages }
-}
-
+/** Loại tin đang bật ít nhất một kênh dùng được, để màn hình biết hiện nút gửi nào. */
 export async function listEnabledEventTypes(db: Pick<DB, 'select'>): Promise<string[]> {
   const rows = await db
     .select({
       eventType: telegramNotificationRules.eventType,
+      webEnabled: telegramNotificationRules.webEnabled,
+      telegramEnabled: telegramNotificationRules.telegramEnabled,
       userIds: telegramNotificationRules.userIds,
       ...ruleGroupColumns,
     })
     .from(telegramNotificationRules)
     .leftJoin(telegramGroups, eq(telegramGroups.id, telegramNotificationRules.groupId))
     .where(eq(telegramNotificationRules.enabled, true))
-  return [...new Set(rows.filter((r) => usableTarget(r, r.userIds ?? [])).map((r) => r.eventType))]
+  const usable = rows.filter((r) => r.webEnabled || (r.telegramEnabled && usableTarget(r, r.userIds ?? [])))
+  return [...new Set(usable.map((r) => r.eventType))]
 }
 
-/** Quy tắc đang bật có ít nhất một nơi nhận dùng được (nhóm đang hoạt động hoặc người đã chọn). */
+/**
+ * Quy tắc đang bật có kênh dùng được: chuông web, hoặc Telegram với ít nhất một nơi nhận
+ * (`target` là null khi không gửi Telegram).
+ */
 export async function listActiveScheduledRules(db: Pick<DB, 'select'>) {
   const rows = await db
     .select({ rule: telegramNotificationRules, ...ruleGroupColumns })
@@ -896,8 +842,8 @@ export async function listActiveScheduledRules(db: Pick<DB, 'select'>) {
     .leftJoin(telegramGroups, eq(telegramGroups.id, telegramNotificationRules.groupId))
     .where(eq(telegramNotificationRules.enabled, true))
   return rows.flatMap((row) => {
-    const target = usableTarget(row, row.rule.userIds ?? [])
-    return target ? [{ rule: row.rule, target }] : []
+    const target = row.rule.telegramEnabled ? usableTarget(row, row.rule.userIds ?? []) : null
+    return row.rule.webEnabled || target ? [{ rule: row.rule, target }] : []
   })
 }
 

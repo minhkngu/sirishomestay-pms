@@ -1,3 +1,4 @@
+import { assertAdd, assertColumn } from '@/domain/table-rules'
 import { and, asc, eq, ilike, inArray } from 'drizzle-orm'
 import { amenities, leases, roomAmenities, rooms } from '@/db'
 import type { DB } from '@/db/client'
@@ -77,7 +78,7 @@ export async function roomAmenitiesOf(db: Pick<DB, 'select'>, roomId: string): P
 export async function getRoom(db: DB, ctx: AccessContext, id: string): Promise<Room> {
   const [r] = await db.select().from(rooms).where(eq(rooms.id, id))
   if (!r) throw new NotFoundError()
-  const scope = facilityScope(ctx)
+  const scope = facilityScope(ctx, 'rooms')
   if (scope !== 'all' && !scope.includes(r.facilityId)) throw new NotFoundError()
   return canView(ctx, 'contracts', r.facilityId) || canView(ctx, 'invoices', r.facilityId)
     ? r
@@ -90,7 +91,7 @@ export async function listRooms(
   opts: { facilityId?: string; facilityIds?: string[]; q?: string; floor?: string; includeInactive?: boolean },
 ): Promise<Room[]> {
   if (opts.facilityId) await getFacility(db, ctx, opts.facilityId)
-  const scope = facilityScope(ctx)
+  const scope = facilityScope(ctx, 'rooms')
   if (scope !== 'all' && scope.length === 0) return []
   const conds = []
   if (scope !== 'all') conds.push(inArray(rooms.facilityId, scope))
@@ -127,6 +128,7 @@ export async function countRoomsByFacility(db: DB, facilityIds: string[]): Promi
 }
 
 export async function createRoom(db: DB, ctx: AccessContext, input: RoomInput): Promise<Room> {
+  assertAdd(ctx, 'rooms')
   assertCan(ctx, 'rooms')
   const data = roomInput.parse(input)
   assertCan(ctx, 'rooms', data.facilityId)
@@ -163,6 +165,7 @@ export async function updateRoom(
   id: string,
   input: Partial<Omit<RoomInput, 'facilityId'>>,
 ): Promise<Room> {
+  assertColumn(ctx, 'rooms', 'info')
   assertCan(ctx, 'rooms')
   const data = roomUpdateInput.parse(input)
   return db.transaction(async (tx) => {
@@ -201,6 +204,7 @@ export async function updateRoom(
 
 /** Không xoá cứng: chỉ ngừng/dùng lại phòng. */
 export async function setRoomActive(db: DB, ctx: AccessContext, id: string, isActive: boolean): Promise<Room> {
+  assertColumn(ctx, 'rooms', 'lifecycle')
   assertCan(ctx, 'rooms')
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(rooms).where(eq(rooms.id, id))
@@ -262,6 +266,7 @@ export async function deleteRoom(db: DB, ctx: AccessContext, id: string): Promis
 
 /** Sửa nhanh hàng loạt các thuộc tính chung cho nhiều phòng. */
 export async function updateRoomsBulk(db: DB, ctx: AccessContext, input: BulkRoomUpdateInput): Promise<number> {
+  assertColumn(ctx, 'rooms', 'bulk')
   assertCan(ctx, 'rooms')
   const { ids, areaM2, ...rest } = bulkRoomUpdateInput.parse(input)
   const uniqueIds = [...new Set(ids)]
@@ -307,6 +312,7 @@ export async function setRoomsActiveBulk(
   ids: string[],
   isActive: boolean,
 ): Promise<number> {
+  assertColumn(ctx, 'rooms', 'lifecycle')
   assertCan(ctx, 'rooms')
   const parsed = bulkRoomIdsInput.parse({ ids })
   const uniqueIds = [...new Set(parsed.ids)]
@@ -383,6 +389,7 @@ export async function createRoomsBulk(
   facilityId: string,
   input: BulkInput,
 ): Promise<{ created: number; skipped: string[] }> {
+  assertAdd(ctx, 'rooms')
   assertCan(ctx, 'rooms')
   const data = bulkInput.parse(input)
   if (data.from > data.to || data.to - data.from + 1 > MAX_BULK) throw new ValidationError('Dải phòng không hợp lệ')

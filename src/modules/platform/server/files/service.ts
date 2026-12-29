@@ -131,7 +131,7 @@ async function loadFile(
         .from(tenants)
         .where(inArray(tenants.id, ids))
       if (people.length !== ids.length) throw new NotFoundError()
-      for (const person of people) assertCan(ctx, 'tenants', facilityKey(person.facilityId))
+      for (const person of people) assertCan(ctx, 'customers', facilityKey(person.facilityId))
     }
   }
   return { row: { ...f, facilityId }, permission, allowsDelete: resolved?.allowsDelete }

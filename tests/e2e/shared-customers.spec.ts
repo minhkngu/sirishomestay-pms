@@ -23,7 +23,7 @@ test.describe('hồ sơ khách dùng chung (10A)', () => {
     await expect(page.getByRole('button', { name: /Bộ lọc/ })).toBeVisible()
   })
 
-  test('⋯ của danh sách: Cần đối chiếu và Xem khách đã lưu trữ, giữ nguyên ô tìm kiếm', async ({ page }) => {
+  test('⋯ của danh sách: Xem khách đã lưu trữ, giữ nguyên ô tìm kiếm', async ({ page }) => {
     await page.goto('/tenants?q=a')
     await page.getByRole('button', { name: 'Thao tác khác của danh sách' }).click()
     await page.getByRole('menuitem', { name: 'Xem khách đã lưu trữ' }).click()
@@ -31,12 +31,6 @@ test.describe('hồ sơ khách dùng chung (10A)', () => {
     await expect(page).toHaveURL(/q=a/)
     await page.getByRole('button', { name: 'Quay lại danh sách đang dùng' }).click()
     await expect(page).not.toHaveURL(/archived=1/)
-    await page.getByRole('button', { name: 'Thao tác khác của danh sách' }).click()
-    await page.getByRole('menuitem', { name: /Cần đối chiếu/ }).click()
-    await expect(page).toHaveURL(/\/tenants\/review$/)
-    await expect(page.getByRole('heading', { name: /Cần đối chiếu/ })).toBeVisible()
-    await page.getByRole('link', { name: 'Về danh sách khách' }).click()
-    await expect(page).toHaveURL(/\/tenants$/)
   })
 
   test('chỉ một nút Thêm khách mở popup, Esc về đúng URL cũ; không còn đăng ký lượt ở', async ({ page }) => {

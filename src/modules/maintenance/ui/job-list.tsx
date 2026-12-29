@@ -1,7 +1,6 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { OptionSelect } from '@/components/option-select'
@@ -24,7 +23,6 @@ export function JobList({
   jobs,
   facilities,
   rooms,
-  assetOptions = [],
   staff,
   contactOptions,
   userId,
@@ -38,7 +36,6 @@ export function JobList({
   jobs: JobItem[]
   facilities: { id: string; name: string }[]
   rooms: { id: string; code: string; facilityId: string }[]
-  assetOptions?: { id: string; code: string; name: string; facilityId: string }[]
   staff: { id: string; name: string }[]
   contactOptions: ContactOption[] | null
   userId: string
@@ -56,7 +53,6 @@ export function JobList({
   const [adding, setAdding] = useState(false)
   const [openId, setOpenId] = useState<string | null>(initialOpenId ?? null)
   const [logging, setLogging] = useState<JobItem | null>(null)
-  const router = useRouter()
   const [editing, setEditing] = useState<JobItem | null>(null)
   const [deleting, setDeleting] = useState<JobItem | null>(null)
 
@@ -190,7 +186,6 @@ export function JobList({
           job={{ ...editing, contactIds: editing.contacts.map((c) => c.id) }}
           facilities={facilities}
           rooms={rooms}
-          assetOptions={assetOptions}
           contactOptions={contactOptions}
           open
           onOpenChange={(o) => !o && setEditing(null)}
@@ -209,14 +204,12 @@ export function JobList({
           if (!r.ok) return void toast.error(r.error)
           toast.success('Đã xoá việc')
           setDeleting(null)
-          router.refresh()
         }}
       />
       {adding && (
         <JobFormDialog
           facilities={facilities}
           rooms={rooms}
-          assetOptions={assetOptions}
           contactOptions={contactOptions}
           open
           onOpenChange={setAdding}
@@ -228,7 +221,6 @@ export function JobList({
           highlightLogId={highlightLogId}
           facilities={facilities}
           rooms={rooms}
-          assetOptions={assetOptions}
           staff={staff}
           contactOptions={contactOptions}
           userId={userId}

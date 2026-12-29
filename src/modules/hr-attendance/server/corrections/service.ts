@@ -8,23 +8,22 @@ import { parseInput } from '@/lib/zod-errors'
 import { getMyEmployee } from '@/modules/hr'
 import { lockPayroll } from '@/modules/hr-core'
 import {
+  announceWorkflowStep,
+  decideRecord,
   listFiles,
   loadAccessContext,
+  pendingSteps,
   purgeOwnerFiles,
-  readAppSetting,
   recordAudit,
   registerOwnerResolver,
+  registerWorkflowHandler,
+  submitApproval,
+  withdrawRecord,
   type StorageAdapter,
-  writeAppSetting,
 } from '@/modules/platform'
-import { clockAt, SELF_PICKED_NOTE, templateShift } from '../../domain/checkin'
+import { approvalOf, correctionNotice } from './notify'
+import { clockAt, SELF_PICKED_NOTE, templateShift, toMinute } from '../../domain/checkin'
 import {
-  CORRECTION_APPROVERS_KEY,
-  correctionApproversSchema,
-  type CorrectionApproverIds,
-} from '../../domain/correction-approvers'
-import {
-  canDecideCorrection,
   clockText,
   CORRECTION_MAX_PHOTOS,
   CORRECTION_NOTE,
@@ -37,6 +36,9 @@ import { deleteAttendance, saveAttendance } from '../attendance/service'
 import { assertPayrollOpen, replaceShifts } from '../checkin/service'
 
 export type CorrectionRow = typeof hrAttendanceRequests.$inferSelect
+
+const POINT = ['hr_timesheet', 'correction'] as const
+const NOT_APPROVER = 'Bạn không được duyệt yêu cầu này'
 
 const WORK_KIND = 'shift'
 
@@ -222,8 +224,11 @@ export async function submitCorrection(db: DB, ctx: AccessContext, id: string): 
   const photos = await listFiles(db, ctx, CORRECTION_OWNER, id)
   if (!photos.length) throw new ValidationError('Đính kèm ít nhất một ảnh')
   if (photos.length > CORRECTION_MAX_PHOTOS) throw new ValidationError(`Tối đa ${CORRECTION_MAX_PHOTOS} ảnh`)
-  return db.transaction(async (trx) => {
+  let waiting: Awaited<ReturnType<typeof submitApproval>> = null
+  const sent = await db.transaction(async (trx) => {
     const tx = trx as unknown as DB
+    // Khoá kỳ lương trước khoá yêu cầu, cùng thứ tự với lúc duyệt: đường ghi thẳng cũng đi qua đây.
+    await lockPayroll(trx)
     const row = await lockRequest(tx, id)
     if (row.createdBy !== ctx.userId) throw new ForbiddenError()
     if (row.status !== 'draft') throw new ValidationError('Yêu cầu đã được gửi')
@@ -232,6 +237,7 @@ export async function submitCorrection(db: DB, ctx: AccessContext, id: string): 
       .set({ status: 'pending', updatedAt: new Date() })
       .where(eq(hrAttendanceRequests.id, id))
       .returning()
+    waiting = await submitApproval(tx, ctx, await approvalOf(tx, sent))
     await recordAudit(tx, ctx, {
       action: 'create',
       entity: 'hr_attendance_request',
@@ -239,8 +245,14 @@ export async function submitCorrection(db: DB, ctx: AccessContext, id: string): 
       summary: 'Gửi yêu cầu sửa chấm công',
       after: sent,
     })
-    return sent
+    if (waiting) return sent
+    // Không cần duyệt: ghi luôn vào bảng công trong cùng giao dịch. Vướng (kỳ lương đã ghi, trùng ca) thì báo người
+    // gửi, yêu cầu vẫn là bản nháp. Người gửi thường không có quyền Chấm công: hệ thống ghi thay, nhật ký đứng tên họ.
+    return applyCorrection(tx, { ...ctx, isAdmin: true }, id, { auto: true })
   })
+  const request = waiting as Awaited<ReturnType<typeof submitApproval>>
+  if (request) await announceWorkflowStep(db, request.id)
+  return sent
 }
 
 /** Người gửi rút yêu cầu chưa duyệt (quản trị viên xoá được mọi yêu cầu chưa duyệt). */
@@ -265,6 +277,7 @@ export async function cancelCorrection(
     })
     return row
   })
+  await withdrawRecord(db, ctx, ...POINT, id)
   await purgeOwnerFiles(db, ctx, storage, CORRECTION_OWNER, id)
   return removed
 }
@@ -325,13 +338,25 @@ async function targetShift(tx: DB, ctx: AccessContext, request: CorrectionRow) {
   return created
 }
 
-/** Duyệt: ghi giờ đúng vào bảng công; bản ghi sai ở ngày hoặc ca khác thì gỡ. */
+/** Duyệt bước đang chờ; hết bước thì quy trình gọi `applyCorrection`. */
 export async function approveCorrection(db: DB, ctx: AccessContext, id: string): Promise<CorrectionRow> {
+  await decideRecord(db, ctx, POINT, id, { approve: true }, NOT_APPROVER)
+  return requestOf(db, id)
+}
+
+async function requestOf(db: Pick<DB, 'select'>, id: string): Promise<CorrectionRow> {
+  const [row] = await db.select().from(hrAttendanceRequests).where(eq(hrAttendanceRequests.id, id))
+  if (!row) throw new NotFoundError()
+  return row
+}
+
+/** Ghi giờ đúng vào bảng công; bản ghi sai ở ngày hoặc ca khác thì gỡ. Nơi gọi đã xét xong chuyện duyệt. */
+/** `auto`: không qua duyệt, nên không ghi ai là người duyệt. */
+async function applyCorrection(db: DB, ctx: AccessContext, id: string, { auto = false } = {}): Promise<CorrectionRow> {
   return db.transaction(async (trx) => {
     const tx = trx as unknown as DB
     await lockPayroll(trx)
     const request = await lockRequest(tx, id)
-    if (!canDecideCorrection(ctx, request)) throw new ForbiddenError('Bạn không được duyệt yêu cầu này')
     if (request.status !== 'pending') throw new ValidationError('Yêu cầu đã được xử lý')
     await assertPayrollOpen(tx, request.day)
     await assertPayrollOpen(tx, request.wrongDay)
@@ -355,8 +380,11 @@ export async function approveCorrection(db: DB, ctx: AccessContext, id: string):
           .where(and(eq(hrShifts.id, old.shiftId), eq(hrShifts.note, SELF_PICKED_NOTE)))
     }
     // Mốc giờ nhân viên không nhập thì giữ nguyên ở bản ghi trên chính ca này.
-    const start = request.actualStart ?? target?.actualStart ?? null
-    const end = request.actualEnd ?? target?.actualEnd ?? null
+    // Bản ghi chấm trước đây còn giây thì cắt về phút.
+    const keptStart = request.actualStart ?? target?.actualStart
+    const keptEnd = request.actualEnd ?? target?.actualEnd
+    const start = keptStart ? toMinute(keptStart) : null
+    const end = keptEnd ? toMinute(keptEnd) : null
     if (!start && !end) throw new ValidationError('Bản ghi đã đổi, không còn giờ nào để ghi')
     const note = target?.note.includes(CORRECTION_NOTE)
       ? target.note
@@ -375,14 +403,14 @@ export async function approveCorrection(db: DB, ctx: AccessContext, id: string):
     })
     const [done] = await tx
       .update(hrAttendanceRequests)
-      .set({ status: 'approved', decidedBy: ctx.userId, decidedAt: new Date(), updatedAt: new Date() })
+      .set({ status: 'approved', decidedBy: auto ? null : ctx.userId, decidedAt: new Date(), updatedAt: new Date() })
       .where(eq(hrAttendanceRequests.id, id))
       .returning()
     await recordAudit(tx, ctx, {
       action: 'update',
       entity: 'hr_attendance_request',
       entityId: id,
-      summary: 'Duyệt yêu cầu sửa chấm công',
+      summary: auto ? 'Ghi sửa chấm công (không cần duyệt)' : 'Duyệt yêu cầu sửa chấm công',
       before: request,
       after: done,
     })
@@ -392,32 +420,31 @@ export async function approveCorrection(db: DB, ctx: AccessContext, id: string):
 
 export async function rejectCorrection(db: DB, ctx: AccessContext, input: unknown): Promise<CorrectionRow> {
   const data = parseInput(correctionRejectInput, input)
-  return db.transaction(async (trx) => {
-    const tx = trx as unknown as DB
-    const request = await lockRequest(tx, data.id)
-    if (!canDecideCorrection(ctx, request)) throw new ForbiddenError('Bạn không được duyệt yêu cầu này')
-    if (request.status !== 'pending') throw new ValidationError('Yêu cầu đã được xử lý')
-    const [done] = await tx
-      .update(hrAttendanceRequests)
-      .set({
-        status: 'rejected',
-        rejectReason: data.reason,
-        decidedBy: ctx.userId,
-        decidedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(hrAttendanceRequests.id, data.id))
-      .returning()
-    await recordAudit(tx, ctx, {
-      action: 'update',
-      entity: 'hr_attendance_request',
-      entityId: data.id,
-      summary: 'Từ chối yêu cầu sửa chấm công',
-      before: request,
-      after: done,
+  await decideRecord(db, ctx, POINT, data.id, { approve: false, reason: data.reason }, NOT_APPROVER)
+  return requestOf(db, data.id)
+}
+
+async function markRejected(tx: DB, ctx: AccessContext, request: CorrectionRow, reason: string) {
+  const [done] = await tx
+    .update(hrAttendanceRequests)
+    .set({
+      status: 'rejected',
+      rejectReason: reason,
+      decidedBy: ctx.userId,
+      decidedAt: new Date(),
+      updatedAt: new Date(),
     })
-    return done
+    .where(eq(hrAttendanceRequests.id, request.id))
+    .returning()
+  await recordAudit(tx, ctx, {
+    action: 'update',
+    entity: 'hr_attendance_request',
+    entityId: request.id,
+    summary: 'Từ chối yêu cầu sửa chấm công',
+    before: request,
+    after: done,
   })
+  return done
 }
 
 async function withDetails(db: DB, ctx: AccessContext, rows: CorrectionRow[]) {
@@ -440,6 +467,12 @@ async function withDetails(db: DB, ctx: AccessContext, rows: CorrectionRow[]) {
         .where(inArray(userProfiles.id, deciderIds))
     : []
   const names = new Map(deciders.map((d) => [d.id, d.name]))
+  const waiting = await pendingSteps(
+    db,
+    ctx,
+    ...POINT,
+    rows.map((r) => r.id),
+  )
   return Promise.all(
     rows.map(async (r) => ({
       id: r.id,
@@ -457,7 +490,7 @@ async function withDetails(db: DB, ctx: AccessContext, rows: CorrectionRow[]) {
       decidedAt: r.decidedAt?.toISOString() ?? null,
       reason: r.reason,
       rejectReason: r.rejectReason,
-      canDecide: r.status === 'pending' && canDecideCorrection(ctx, r),
+      canDecide: waiting.get(r.id)?.canDecide ?? false,
       canCancel: r.status === 'pending' && (r.createdBy === ctx.userId || ctx.isAdmin),
       photoIds: (await listFiles(db, ctx, CORRECTION_OWNER, r.id)).map((f) => f.id),
     })),
@@ -469,71 +502,18 @@ export type CorrectionItem = Awaited<ReturnType<typeof withDetails>>[number]
 export async function getCorrection(db: DB, ctx: AccessContext, id: string): Promise<CorrectionItem> {
   const [row] = await db.select().from(hrAttendanceRequests).where(eq(hrAttendanceRequests.id, id))
   const mine = row?.createdBy === ctx.userId
-  if (!row || !(mine || (can(ctx, 'hr_attendance') && row.status !== 'draft'))) throw new NotFoundError()
+  if (!row || !(mine || (can(ctx, 'hr_timesheet.attendance') && row.status !== 'draft'))) throw new NotFoundError()
   return (await withDetails(db, ctx, [row]))[0]
 }
 
 export async function listPendingCorrections(db: DB, ctx: AccessContext): Promise<CorrectionItem[]> {
-  if (!can(ctx, 'hr_attendance')) return []
+  if (!can(ctx, 'hr_timesheet.attendance')) return []
   const rows = await db
     .select()
     .from(hrAttendanceRequests)
     .where(eq(hrAttendanceRequests.status, 'pending'))
     .orderBy(asc(hrAttendanceRequests.createdAt))
   return withDetails(db, ctx, rows)
-}
-
-/** Người được chọn nhận tin duyệt; `null` khi chưa chọn ai (mọi người có quyền Duyệt sửa chấm công đều nhận tin). */
-export async function loadCorrectionApproverIds(db: Pick<DB, 'select'>): Promise<CorrectionApproverIds> {
-  const parsed = correctionApproversSchema.safeParse(await readAppSetting(db, CORRECTION_APPROVERS_KEY))
-  return parsed.success && parsed.data.userIds.length > 0 ? new Set(parsed.data.userIds) : null
-}
-
-export type CorrectionApproverRow = {
-  id: string
-  name: string
-  telegramId: string | null
-  isAdmin: boolean
-  /** Được chọn nhận tin duyệt. */
-  selected: boolean
-  /** Đang nhận tin thật: người được chọn, hoặc mọi người có quyền khi chưa chọn ai. */
-  active: boolean
-}
-
-/**
- * Những người duyệt được yêu cầu sửa chấm công (quản trị viên và người có quyền Duyệt sửa chấm công),
- * kèm việc họ có được chọn và có đang nhận tin hay không.
- */
-export async function listCorrectionApprovers(db: DB): Promise<CorrectionApproverRow[]> {
-  const chosen = await loadCorrectionApproverIds(db)
-  const users = await db
-    .select({ id: userProfiles.id, name: userProfiles.fullName, telegramId: userProfiles.telegramUserId })
-    .from(userProfiles)
-    .where(eq(userProfiles.isActive, true))
-    .orderBy(asc(userProfiles.fullName))
-  const found: CorrectionApproverRow[] = []
-  for (const user of users) {
-    const ctx = await loadAccessContext(db, user.id)
-    if (!ctx || !can(ctx, 'hr_attendance_approve')) continue
-    const selected = chosen?.has(user.id) ?? false
-    found.push({ ...user, isAdmin: ctx.isAdmin, selected, active: chosen === null || selected })
-  }
-  return found
-}
-
-/** Chọn người nhận tin duyệt (quản trị, cài đặt chung). Chỉ chọn được người đang hoạt động và có quyền Duyệt sửa chấm công; rỗng là bỏ chọn hết. */
-export async function saveCorrectionApprovers(db: DB, ctx: AccessContext, input: unknown): Promise<string[]> {
-  const { userIds } = parseInput(correctionApproversSchema, input)
-  const ids = [...new Set(userIds)]
-  // Chỉ kiểm những người được chọn, không quét cả danh sách người dùng.
-  for (const id of ids) {
-    const ctx = await loadAccessContext(db, id)
-    if (!ctx || !can(ctx, 'hr_attendance_approve')) {
-      throw new ValidationError('Chỉ chọn được người có quyền Duyệt sửa chấm công và đang hoạt động')
-    }
-  }
-  await writeAppSetting(db, ctx, CORRECTION_APPROVERS_KEY, { userIds: ids }, 'Chọn người nhận tin duyệt sửa chấm công')
-  return ids
 }
 
 registerOwnerResolver(CORRECTION_OWNER, async (db, id) => {
@@ -544,6 +524,44 @@ registerOwnerResolver(CORRECTION_OWNER, async (db, id) => {
     allows: (ctx, write) =>
       write
         ? row.createdBy === ctx.userId && row.status === 'draft'
-        : row.createdBy === ctx.userId || can(ctx, 'hr_attendance'),
+        : row.createdBy === ctx.userId || can(ctx, 'hr_timesheet.attendance'),
   }
+})
+
+/** Người quyết trên quy trình được ghi bảng công thay, như khi tự áp lúc không cần duyệt. */
+async function deciderOf(tx: DB, userId: string | null): Promise<AccessContext> {
+  const ctx = userId ? await loadAccessContext(tx, userId) : null
+  if (!ctx) throw new ForbiddenError(NOT_APPROVER)
+  return ctx
+}
+
+registerWorkflowHandler(...POINT, {
+  apply: async (tx, row) => {
+    const decider = await deciderOf(tx, row.decidedBy)
+    await applyCorrection(tx, { ...decider, isAdmin: true }, row.recordId!)
+    return row.recordId!
+  },
+  rejected: async (tx, row) => {
+    const request = await lockRequest(tx, row.recordId!)
+    await markRejected(tx, await deciderOf(tx, row.decidedBy), request, row.rejectReason ?? '')
+  },
+  watches: async (_db, ctx, rows) => (can(ctx, 'hr_timesheet.attendance') ? rows.map((r) => r.id) : []),
+  // Rút ở trang Duyệt: yêu cầu về nháp, chỉ người gửi còn thấy.
+  withdrawn: async (tx, row) => {
+    await tx
+      .update(hrAttendanceRequests)
+      .set({ status: 'draft', updatedAt: new Date() })
+      .where(eq(hrAttendanceRequests.id, row.recordId!))
+  },
+  notice: async (db, row) => {
+    const request = await requestOf(db, row.recordId!)
+    const requester = await loadAccessContext(db, row.requesterId)
+    return correctionNotice(db, request, requester)
+  },
+  detail: async (db, ctx, row) => ({
+    href: `/hr/corrections/${row.recordId}`,
+    photos: await listFiles(db, ctx, CORRECTION_OWNER, row.recordId!)
+      .then((rows) => rows.map((f) => ({ id: f.id })))
+      .catch(() => []),
+  }),
 })

@@ -59,7 +59,7 @@ describe('templates', () => {
   })
 
   it('chỉ nhóm settings tạo, đặt mặc định, xoá mẫu', async () => {
-    const staff = ctxOf(['tenants', 'contracts'], [fa])
+    const staff = ctxOf(['customers', 'contracts'], [fa])
     await expect(createTemplate(db, staff, { docType: 'lease', name: 'x' })).rejects.toThrow(ForbiddenError)
     const a = await addTemplate('lease', 'A')
     await expect(setDefaultTemplate(db, staff, a.id)).rejects.toThrow(ForbiddenError)
@@ -91,7 +91,7 @@ describe('templates', () => {
     it('chỉ nhóm settings sửa mẫu; nội dung rỗng, quá dài hoặc kiểu lạ bị từ chối', async () => {
       const t = await createTemplate(db, admin, { docType: 'lease', name: 'Mẫu' })
       await expect(
-        updateTemplate(db, ctxOf(['tenants', 'contracts'], [fa]), t.id, { body: '<p>x</p>' }),
+        updateTemplate(db, ctxOf(['customers', 'contracts'], [fa]), t.id, { body: '<p>x</p>' }),
       ).rejects.toThrow(ForbiddenError)
       await expect(updateTemplate(db, admin, t.id, { body: '   ' })).rejects.toThrow('Nhập nội dung mẫu')
       await expect(updateTemplate(db, admin, t.id, { body: '<p>' + 'a'.repeat(200_001) + '</p>' })).rejects.toThrow(
@@ -133,7 +133,7 @@ describe('templates', () => {
     it('điền mẫu mặc định, lưu bản xuất vào files với đúng cơ sở và loại giấy tờ', async () => {
       await addTemplate('lease', 'Mặc định')
       const id = crypto.randomUUID()
-      const r = await exportDocument(db, ctxOf(['tenants', 'contracts'], [fa]), storage, {
+      const r = await exportDocument(db, ctxOf(['customers', 'contracts'], [fa]), storage, {
         docType: 'lease',
         entityId: id,
       })
@@ -221,7 +221,7 @@ describe('templates', () => {
     it('cơ sở khác → NotFoundError; thiếu nhóm quyền → ForbiddenError', async () => {
       await addTemplate('lease', 'Mặc định')
       await expect(
-        exportDocument(db, ctxOf(['tenants', 'contracts'], [fa]), storage, { docType: 'lease', entityId: 'in-b' }),
+        exportDocument(db, ctxOf(['customers', 'contracts'], [fa]), storage, { docType: 'lease', entityId: 'in-b' }),
       ).rejects.toThrow(NotFoundError)
       await expect(
         exportDocument(db, ctxOf(['invoices'], [fa]), storage, { docType: 'lease', entityId: crypto.randomUUID() }),

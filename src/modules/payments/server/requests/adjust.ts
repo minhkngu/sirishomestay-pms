@@ -4,11 +4,11 @@ import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { ForbiddenError, ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
-import { recordAudit } from '@/modules/platform'
+import { canDecideRow, pendingApproval, recordAudit, reviseApproval } from '@/modules/platform'
 import {
   adjustmentText,
   canAdjustAmount,
-  canAdjustPrice,
+  canReachRequest,
   isLump,
   payableAmounts,
   requestTotal,
@@ -39,6 +39,7 @@ async function adjustLump(tx: DB, ctx: AccessContext, row: Row, data: ReturnType
     .where(eq(paymentRequests.id, row.id))
     .returning()
   const note = adjustmentText('Tổng', lumpSum, data.amount, data.reason)
+  await reviseApproval(tx, 'payment_requests', 'pay', row.id, after.amount)
   await addRequestEvent(tx, ctx, row.id, 'adjusted', note)
   await recordAudit(tx, ctx, {
     action: 'update',
@@ -52,15 +53,17 @@ async function adjustLump(tx: DB, ctx: AccessContext, row: Row, data: ReturnType
 }
 
 /**
- * Người duyệt hoặc người chi chỉnh giá một khoản ngay trên phiếu, trạng thái giữ nguyên.
- * Tăng revision để người đang mở bản cũ không duyệt, chi theo số cũ.
+ * Người duyệt bước đang chờ chỉnh giá một khoản ngay trên phiếu, trạng thái giữ nguyên.
+ * Tăng revision và đổi số trên đơn chờ để người còn xem số cũ không chi, không duyệt theo số đó.
  */
 export async function adjustRequestLine(db: DB, ctx: AccessContext, input: unknown): Promise<void> {
   const data = parseInput(adjustInput, input)
   await db.transaction(async (trx) => {
     const tx = trx as unknown as DB
     const row = await lockRequest(tx, ctx, data.id)
-    if (!canAdjustPrice(ctx, row)) throw new ForbiddenError('Bạn không điều chỉnh được giá phiếu này')
+    const waiting = await pendingApproval(tx, 'payment_requests', 'pay', row.id)
+    if (row.status !== 'open' || !waiting || !canReachRequest(ctx, row) || !(await canDecideRow(tx, ctx, waiting)))
+      throw new ForbiddenError('Chỉ người duyệt bước đang chờ chỉnh được giá')
     assertRevision(row, data.revision)
     if (isLump(row.data)) return adjustLump(tx, ctx, row, data)
     if (data.index === undefined) throw new ValidationError('Chọn khoản cần chỉnh')
@@ -94,6 +97,7 @@ export async function adjustRequestLine(db: DB, ctx: AccessContext, input: unkno
       .where(eq(paymentRequests.id, row.id))
       .returning()
     const note = adjustmentText(line.title, line.amount, data.amount, data.reason)
+    await reviseApproval(tx, 'payment_requests', 'pay', row.id, after.amount)
     await addRequestEvent(tx, ctx, row.id, 'adjusted', note)
     await recordAudit(tx, ctx, {
       action: 'update',

@@ -4,14 +4,13 @@ import { dayHref } from '../domain/day-href'
 import { CardLabels } from '@/components/table-cards'
 import { useState, useTransition } from 'react'
 import { TimeField } from '@/components/time-field'
-import { useRouter } from 'next/navigation'
 import { DateField } from '@/components/date-field'
 import { DeleteButton } from '@/components/delete-button'
 import { FormDialog } from '@/components/form-dialog'
 import { useTableFilter } from '@/components/list/table-filter'
 import { EmptyState } from '@/components/list/empty-state'
 import { YearMonthAccordion } from '@/components/list/year-month-accordion'
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { SummaryStrip } from '@/components/list/summary-strip'
 import { OptionSelect } from '@/components/option-select'
 import { RowActions, RowEditButton } from '@/components/row-actions'
@@ -74,7 +73,7 @@ export function OvertimeList({
     <div className="space-y-4">
       <PageHeader
         title="Tăng ca"
-        action={
+        actions={
           canEdit ? (
             <Button data-add disabled={employees.length === 0} onClick={() => setEditing('new')}>
               Thêm tăng ca
@@ -197,7 +196,6 @@ function OvertimeDialog({
   const [note, setNote] = useState(record?.note ?? '')
   const [error, setError] = useState('')
   const [pending, transition] = useTransition()
-  const router = useRouter()
   const submit = () =>
     transition(async () => {
       if (!start || !end) {
@@ -223,7 +221,6 @@ function OvertimeDialog({
         return
       }
       onClose()
-      router.refresh()
     })
   return (
     <FormDialog

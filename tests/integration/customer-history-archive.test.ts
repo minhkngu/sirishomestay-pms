@@ -1,16 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
-import {
-  customerReviewItems,
-  facilities,
-  files,
-  leases,
-  rooms,
-  shortTermGuests,
-  shortTermStays,
-  tenants,
-  tenantWalletEntries,
-} from '@/db'
+import { facilities, files, leases, rooms, shortTermGuests, shortTermStays, tenants, tenantWalletEntries } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
@@ -73,14 +63,14 @@ describe('danh bạ cũ đã nối theo quyền, lưu trữ và chặn xoá hồ
     await stay(fa, t.id)
     await stay(fb, t.id)
     expect(await listLinkedGuestRecords(db, admin, t.id)).toHaveLength(2)
-    const onlyA = await listLinkedGuestRecords(db, ctxOf(['tenants'], [fa]), t.id)
+    const onlyA = await listLinkedGuestRecords(db, ctxOf(['customers'], [fa]), t.id)
     expect(onlyA).toHaveLength(1)
     expect(onlyA[0].facilityName).toBe('A')
   })
 
   it('lưu trữ: ẩn khỏi ô chọn khách, giữ lượt ở; khôi phục thì hiện lại; không đổi dữ liệu khác', async () => {
     const s = await stay(fa, t.id)
-    const ctx = ctxOf(['tenants', 'contracts'], [fa])
+    const ctx = ctxOf(['customers', 'contracts'], [fa])
     expect((await searchCustomers(db, ctx, { q: 'Kim', purpose: 'stay', facilityId: fa })).map((p) => p.id)).toContain(
       t.id,
     )
@@ -107,7 +97,7 @@ describe('danh bạ cũ đã nối theo quyền, lưu trữ và chặn xoá hồ
       status: 'active',
     } as never)
     await expect(archiveTenant(db, admin, t.id, true)).rejects.toThrow(/hợp đồng đang hiệu lực/)
-    await expect(archiveTenant(db, ctxOf(['tenants'], [fa]), t.id, true)).rejects.toThrow()
+    await expect(archiveTenant(db, ctxOf(['customers'], [fa]), t.id, true)).rejects.toThrow()
     const [row] = await db.select().from(tenants).where(eq(tenants.id, t.id))
     expect(row.archivedAt).toBeNull()
   })
@@ -117,7 +107,7 @@ describe('danh bạ cũ đã nối theo quyền, lưu trữ và chặn xoá hồ
     expect((await archiveTenant(db, admin, t.id, true)).archivedAt).toBeTruthy()
   })
 
-  it('xoá bị chặn khi hồ sơ có ví, giấy tờ, mục đối chiếu hoặc lượt ở; hồ sơ trống vẫn xoá được', async () => {
+  it('xoá bị chặn khi hồ sơ có ví, giấy tờ, lượt ở; hồ sơ trống vẫn xoá được', async () => {
     const [free] = await db
       .insert(tenants)
       .values({
@@ -162,9 +152,7 @@ describe('danh bạ cũ đã nối theo quyền, lưu trữ và chặn xoá hồ
       ownerType: 'tenant_document',
       ownerId: withFile.id,
     } as never)
-    const withReview = await make('Chờ', 'P5')
-    await db.insert(customerReviewItems).values({ kind: 'missing_info', tenantAId: withReview.id })
-    for (const x of [withWallet, withFile, withReview]) {
+    for (const x of [withWallet, withFile]) {
       await expect(deleteTenants(db, admin, [x.id])).rejects.toBeInstanceOf(ValidationError)
       expect(await db.select().from(tenants).where(eq(tenants.id, x.id))).toHaveLength(1)
     }

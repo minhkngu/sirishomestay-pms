@@ -10,6 +10,7 @@ import {
 import { loadAccessContext } from '@/modules/platform'
 import { ForbiddenError, type AccessContext, type Permission } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
+import { createRoleWith } from '../../scripts/seed/grant'
 import { createTestDb } from '../helpers/db'
 import type { DB } from '@/db/client'
 
@@ -30,6 +31,8 @@ describe('saveUserAccess', () => {
   let fb: string
   let adminId: string
   let staffId: string
+  let roleSeq = 0
+  const role = (permissions: Permission[]) => createRoleWith(db, `Vai trò thử ${++roleSeq}`, permissions)
   beforeEach(async () => {
     db = await createTestDb()
     fa = (await db.insert(facilities).values({ code: 'A', name: 'A' }).returning())[0].id
@@ -47,7 +50,7 @@ describe('saveUserAccess', () => {
     await saveUserAccess(db, admin, staffId, {
       fullName: 'Staff',
       facilityIds: [fa, fb],
-      permissions: ['invoices', 'meters'],
+      roleIds: [await role(['invoices', 'meters'])],
       isActive: true,
     })
     let c = await loadAccessContext(db, staffId)
@@ -57,7 +60,7 @@ describe('saveUserAccess', () => {
     await saveUserAccess(db, admin, staffId, {
       fullName: 'Staff',
       facilityIds: [fa],
-      permissions: ['meters'],
+      roleIds: [await role(['meters'])],
       isActive: true,
     })
     c = await loadAccessContext(db, staffId)
@@ -70,7 +73,7 @@ describe('saveUserAccess', () => {
       saveUserAccess(db, ctxOf(staffId, ['invoices']), staffId, {
         fullName: 'S',
         facilityIds: [],
-        permissions: ['invoices'],
+        roleIds: [await role(['invoices'])],
         isActive: true,
       }),
     ).rejects.toThrow(ForbiddenError)
@@ -82,7 +85,7 @@ describe('saveUserAccess', () => {
       saveUserAccess(db, admin, adminId, {
         fullName: 'Admin',
         facilityIds: [],
-        permissions: ['invoices'],
+        roleIds: [await role(['invoices'])],
         isActive: true,
       }),
     ).rejects.toThrow('Không thể tự gỡ quyền quản trị của chính bạn')
@@ -90,7 +93,7 @@ describe('saveUserAccess', () => {
       saveUserAccess(db, admin, adminId, {
         fullName: 'Admin',
         facilityIds: [],
-        permissions: [],
+        roleIds: [],
         isAdmin: true,
         isActive: false,
       }),
@@ -101,7 +104,7 @@ describe('saveUserAccess', () => {
     await saveUserAccess(db, ctxOf(adminId, [], true), staffId, {
       fullName: 'Tên Mới',
       facilityIds: [fa],
-      permissions: ['meters'],
+      roleIds: [await role(['meters'])],
       isActive: false,
     })
     const [p] = await db.select().from(userProfiles).where(eq(userProfiles.id, staffId))
@@ -111,24 +114,13 @@ describe('saveUserAccess', () => {
     expect(logs[0]).toMatchObject({ action: 'update', entity: 'user', userId: adminId })
   })
 
-  it('có quyền Xoá mà thiếu quyền Sửa thì bị từ chối', async () => {
-    await expect(
-      saveUserAccess(db, ctxOf(adminId, [], true), staffId, {
-        fullName: 'S',
-        facilityIds: [],
-        permissions: ['cashbook_delete'],
-        isActive: true,
-      }),
-    ).rejects.toThrow(ValidationError)
-  })
-
   it('người có quyền Người dùng nhưng không phải admin thì không cấp được quyền nào, không đặt được admin', async () => {
     const manager = ctxOf(adminId, ['users', 'invoices'])
     const base = { fullName: 'S', facilityIds: [], isActive: true }
     for (const extra of [
-      { permissions: ['invoices'] as Permission[] },
-      { permissions: ['invoices', 'invoices_delete'] as Permission[] },
-      { permissions: ['invoices'] as Permission[], isAdmin: true },
+      { roleIds: [await role(['invoices'])] },
+      { roleIds: [await role(['invoices', 'invoices:delete'])] },
+      { roleIds: [await role(['invoices'])], isAdmin: true },
     ])
       await expect(saveUserAccess(db, manager, staffId, { ...base, ...extra })).rejects.toThrow(ForbiddenError)
   })
@@ -139,7 +131,7 @@ describe('saveUserAccess', () => {
       saveUserAccess(db, ctxOf(adminId, ['users', 'invoices']), staffId, {
         fullName: 'S',
         facilityIds: [],
-        permissions: ['invoices'],
+        roleIds: [await role(['invoices'])],
         isActive: true,
       }),
     ).rejects.toThrow(ForbiddenError)
@@ -150,13 +142,13 @@ describe('saveUserAccess', () => {
     await saveUserAccess(db, admin, staffId, {
       fullName: 'S',
       facilityIds: [fa],
-      permissions: ['invoices'],
+      roleIds: [await role(['invoices'])],
       isActive: true,
     })
     await saveUserAccess(db, admin, staffId, {
       fullName: 'S',
       facilityIds: [fa],
-      permissions: ['invoices'],
+      roleIds: [await role(['invoices'])],
       isAdmin: true,
       isActive: true,
     })
@@ -185,6 +177,8 @@ describe('chỉ admin được chỉnh sửa người khác', () => {
   // Người có nhóm quyền Người dùng nhưng không phải admin
   const manager = () => ({ ...ctxOf(managerId, ['users', 'meters']), facilityIds: new Set([fa]) })
   const admin = () => ctxOf(adminId, [], true)
+  let roleSeq = 0
+  const role = (permissions: Permission[]) => createRoleWith(db, `Vai trò thử ${++roleSeq}`, permissions)
   beforeEach(async () => {
     db = await createTestDb()
     fa = (await db.insert(facilities).values({ code: 'A', name: 'A' }).returning())[0].id
@@ -199,7 +193,7 @@ describe('chỉ admin được chỉnh sửa người khác', () => {
   })
 
   it('không phải admin thì không sửa, thêm, xoá người dùng, kể cả sửa chính mình', async () => {
-    const input = { fullName: 'X', facilityIds: [fa], permissions: ['meters'] as Permission[], isActive: true }
+    const input = { fullName: 'X', facilityIds: [fa], roleIds: [await role(['meters'])], isActive: true }
     await expect(saveUserAccess(db, manager(), staffId, input)).rejects.toThrow(ForbiddenError)
     await expect(saveUserAccess(db, manager(), managerId, input)).rejects.toThrow(ForbiddenError)
     await expect(deleteUserProfile(db, manager(), staffId)).rejects.toThrow(ForbiddenError)
@@ -208,7 +202,7 @@ describe('chỉ admin được chỉnh sửa người khác', () => {
         email: 'n@x.com',
         fullName: 'N',
         facilityIds: [fa],
-        permissions: ['meters'],
+        roleIds: [await role(['meters'])],
       }),
     ).rejects.toThrow(ForbiddenError)
   })
@@ -227,7 +221,7 @@ describe('chỉ admin được chỉnh sửa người khác', () => {
       email: 'new@x.com',
       fullName: 'Mới',
       facilityIds: [fa],
-      permissions: ['meters'],
+      roleIds: [await role(['meters'])],
     })
     const [log] = await db.select().from(auditLogs).where(eq(auditLogs.entityId, id))
     expect(JSON.stringify(log.after)).not.toContain('password')

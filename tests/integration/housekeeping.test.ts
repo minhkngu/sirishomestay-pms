@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { facilities, housekeepingTasks, rooms, tenants, userFacilities, userPermissions, userProfiles } from '@/db'
+import { facilities, housekeepingTasks, rooms, tenants, userFacilities, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import { ForbiddenError, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
@@ -18,12 +18,13 @@ import {
   updateHousekeepingTask,
 } from '@/modules/short-term/server/housekeeping/service'
 import { createTestDb } from '../helpers/db'
+import { grantPermissions } from '../../scripts/seed/grant'
 
 const guestOnlyCtx = (facilityId: string): AccessContext => ({
   userId: '00000000-0000-0000-0000-000000000010',
   email: 'guest@siris.vn',
   fullName: 'Lễ tân',
-  permissions: new Set(['tenants']),
+  permissions: new Set(['customers']),
   facilityIds: new Set([facilityId]),
   isAdmin: false,
 })
@@ -32,7 +33,7 @@ const hkOnlyCtx = (facilityId: string): AccessContext => ({
   userId: '00000000-0000-0000-0000-000000000011',
   email: 'hk@siris.vn',
   fullName: 'Buồng phòng',
-  permissions: new Set(['housekeeping', 'housekeeping_delete']),
+  permissions: new Set(['housekeeping', 'housekeeping:delete']),
   facilityIds: new Set([facilityId]),
   isAdmin: false,
 })
@@ -54,7 +55,7 @@ describe('housekeeping integration', () => {
     const hkId = '00000000-0000-0000-0000-000000000011'
     await db.insert(userProfiles).values({ id: hkId, email: 'hk@siris.vn', fullName: 'Cô Lan' })
     await db.insert(userFacilities).values({ userId: hkId, facilityId: f1 })
-    await db.insert(userPermissions).values({ userId: hkId, permission: 'housekeeping' })
+    await grantPermissions(db, hkId, ['housekeeping'])
   })
 
   it('tạo lịch dọn tự động 4 ngày và tạo bổ sung khi gia hạn bên phần dọn phòng', async () => {
@@ -280,7 +281,7 @@ describe('housekeeping integration', () => {
       userId: '00000000-0000-0000-0000-000000000012',
       email: 'v@siris.vn',
       fullName: 'Người xem',
-      permissions: new Set(['housekeeping_view']),
+      permissions: new Set(['housekeeping:view']),
       facilityIds: new Set([f1]),
       isAdmin: false,
     }

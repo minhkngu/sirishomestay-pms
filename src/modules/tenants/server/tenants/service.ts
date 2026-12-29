@@ -1,8 +1,7 @@
+import { assertAdd, assertColumn } from '@/domain/table-rules'
 import { and, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm'
 import {
   addenda,
-  customerLinkMap,
-  customerReviewItems,
   depositContracts,
   files,
   housekeepingTasks,
@@ -28,7 +27,6 @@ import { recordAudit } from '@/modules/platform'
 import { normalizePhone } from '@/domain/phone'
 import { removeDiacritics } from '@/domain/text'
 import { fieldErrorsOf } from '@/lib/zod-errors'
-import { closeMissingInfoReviews } from '../customers/service'
 import { maskTenant } from './mask'
 import { displayName } from '../../domain/tenant-name'
 import { missingForContract, type ContractReadiness } from '../../domain/customer-identity'
@@ -148,8 +146,9 @@ function dupError(field: keyof typeof DUP_MESSAGES) {
 }
 
 export async function createTenant(db: DB, ctx: AccessContext, input: unknown): Promise<Tenant> {
+  assertAdd(ctx, 'customers')
   const data = parseTenantInput(input)
-  assertCan(ctx, 'tenants', data.homeFacilityId ?? undefined)
+  assertCan(ctx, 'customers', data.homeFacilityId ?? undefined)
   const row = toTenantRow({ ...data, homeFacilityId: data.homeFacilityId ?? defaultHomeFacility(ctx, null) })
   return db.transaction(async (tx) => {
     const dup = await findDuplicateField(tx, row)
@@ -183,12 +182,13 @@ async function assertNoContract(db: Pick<DB, 'select'>, tenantId: string, row: C
 }
 
 export async function updateTenant(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<Tenant> {
+  assertColumn(ctx, 'customers', 'profile')
   const data = parseTenantInput(input)
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(tenants).where(eq(tenants.id, id))
     if (!before) throw new NotFoundError()
-    assertCan(ctx, 'tenants', facilityKey(before.homeFacilityId))
-    assertCan(ctx, 'tenants', data.homeFacilityId ?? undefined)
+    assertCan(ctx, 'customers', facilityKey(before.homeFacilityId))
+    assertCan(ctx, 'customers', data.homeFacilityId ?? undefined)
     // Bỏ trống cơ sở làm hồ sơ thành mất cơ sở (chỉ quản trị thấy), nên người khác giữ nguyên cơ sở cũ.
     const homeFacilityId = data.homeFacilityId ?? (ctx.isAdmin ? null : before.homeFacilityId)
     const row = {
@@ -204,7 +204,6 @@ export async function updateTenant(db: DB, ctx: AccessContext, id: string, input
       .set({ ...row, updatedAt: new Date() })
       .where(eq(tenants.id, id))
       .returning()
-    if (after.profileStatus === 'complete') await closeMissingInfoReviews(tx, id)
     await recordAudit(tx, ctx, {
       action: 'update',
       entity: 'tenant',
@@ -221,7 +220,7 @@ export async function updateTenant(db: DB, ctx: AccessContext, id: string, input
 export async function getTenant(db: DB, ctx: AccessContext, id: string): Promise<Tenant> {
   const [t] = await db.select().from(tenants).where(eq(tenants.id, id))
   if (!t) throw new NotFoundError()
-  assertCanView(ctx, 'tenants', facilityKey(t.homeFacilityId))
+  assertCanView(ctx, 'customers', facilityKey(t.homeFacilityId))
   return t
 }
 
@@ -260,9 +259,9 @@ export async function searchTenants(
     offset?: number
   },
 ): Promise<Tenant[]> {
-  assertCanView(ctx, 'tenants', opts.facilityId)
+  assertCanView(ctx, 'customers', opts.facilityId)
   const conds = []
-  const scope = facilityScope(ctx)
+  const scope = facilityScope(ctx, 'customers')
   if (scope !== 'all') {
     if (scope.length === 0) return []
     conds.push(inArray(tenants.homeFacilityId, scope))
@@ -301,10 +300,11 @@ export async function searchTenants(
  * mọi hợp đồng, cọc, danh bạ cũ đã nối và ví vẫn giữ nguyên. Không lưu trữ khi khách còn hợp đồng hiệu lực.
  */
 export async function archiveTenant(db: DB, ctx: AccessContext, id: string, archived: boolean): Promise<Tenant> {
+  assertColumn(ctx, 'customers', 'profile')
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(tenants).where(eq(tenants.id, id))
     if (!before) throw new NotFoundError()
-    assertCan(ctx, 'tenants', facilityKey(before.homeFacilityId))
+    assertCan(ctx, 'customers', facilityKey(before.homeFacilityId))
     if (archived) {
       const [activeLease] = await tx
         .select({ id: leases.id })
@@ -333,7 +333,7 @@ export async function archiveTenant(db: DB, ctx: AccessContext, id: string, arch
 
 /** Xoá một hoặc nhiều khách thuê (chặn nếu khách đang gắn hợp đồng, cọc chờ hoặc phụ lục). */
 export async function deleteTenants(db: DB, ctx: AccessContext, ids: string[]): Promise<number> {
-  assertCan(ctx, 'tenants')
+  assertCan(ctx, 'customers')
   const parsed = deleteTenantsInput.safeParse({ ids })
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dữ liệu không hợp lệ')
   const uniqueIds = [...new Set(parsed.data.ids)]
@@ -342,66 +342,47 @@ export async function deleteTenants(db: DB, ctx: AccessContext, ids: string[]): 
     const found = await tx.select().from(tenants).where(inArray(tenants.id, uniqueIds))
     if (found.length === 0) throw new NotFoundError()
     for (const t of found) {
-      assertCan(ctx, 'tenants', facilityKey(t.homeFacilityId))
-      assertCanDelete(ctx, 'tenants', facilityKey(t.homeFacilityId))
+      assertCan(ctx, 'customers', facilityKey(t.homeFacilityId))
+      assertCanDelete(ctx, 'customers', facilityKey(t.homeFacilityId))
     }
     const foundIds = found.map((t) => t.id)
 
-    const [
-      usedLease,
-      usedDeposit,
-      usedOcc,
-      usedAddendum,
-      usedStay,
-      usedWallet,
-      usedMap,
-      usedReview,
-      usedFile,
-      usedClean,
-      usedCredit,
-    ] = await Promise.all([
-      tx.select({ tenantId: leases.tenantId }).from(leases).where(inArray(leases.tenantId, foundIds)),
-      tx
-        .select({ tenantId: depositContracts.tenantId })
-        .from(depositContracts)
-        .where(inArray(depositContracts.tenantId, foundIds)),
-      tx
-        .select({ tenantId: leaseOccupants.tenantId })
-        .from(leaseOccupants)
-        .where(inArray(leaseOccupants.tenantId, foundIds)),
-      tx
-        .select({ oldId: addenda.oldTenantId, newId: addenda.newTenantId })
-        .from(addenda)
-        .where(or(inArray(addenda.oldTenantId, foundIds), inArray(addenda.newTenantId, foundIds))),
-      tx
-        .select({ tenantId: shortTermGuests.tenantId })
-        .from(shortTermGuests)
-        .where(inArray(shortTermGuests.tenantId, foundIds)),
-      tx
-        .select({ tenantId: tenantWalletEntries.tenantId })
-        .from(tenantWalletEntries)
-        .where(inArray(tenantWalletEntries.tenantId, foundIds)),
-      tx
-        .select({ tenantId: customerLinkMap.tenantId })
-        .from(customerLinkMap)
-        .where(inArray(customerLinkMap.tenantId, foundIds)),
-      tx
-        .select({ a: customerReviewItems.tenantAId, b: customerReviewItems.tenantBId })
-        .from(customerReviewItems)
-        .where(or(inArray(customerReviewItems.tenantAId, foundIds), inArray(customerReviewItems.tenantBId, foundIds))),
-      tx
-        .select({ id: files.ownerId })
-        .from(files)
-        .where(and(eq(files.ownerType, 'tenant_document'), inArray(files.ownerId, foundIds))),
-      tx
-        .select({ tenantId: housekeepingTasks.tenantId })
-        .from(housekeepingTasks)
-        .where(inArray(housekeepingTasks.tenantId, foundIds)),
-      tx
-        .select({ tenantId: shortTermGuestCredits.tenantId })
-        .from(shortTermGuestCredits)
-        .where(inArray(shortTermGuestCredits.tenantId, foundIds)),
-    ])
+    const [usedLease, usedDeposit, usedOcc, usedAddendum, usedStay, usedWallet, usedFile, usedClean, usedCredit] =
+      await Promise.all([
+        tx.select({ tenantId: leases.tenantId }).from(leases).where(inArray(leases.tenantId, foundIds)),
+        tx
+          .select({ tenantId: depositContracts.tenantId })
+          .from(depositContracts)
+          .where(inArray(depositContracts.tenantId, foundIds)),
+        tx
+          .select({ tenantId: leaseOccupants.tenantId })
+          .from(leaseOccupants)
+          .where(inArray(leaseOccupants.tenantId, foundIds)),
+        tx
+          .select({ oldId: addenda.oldTenantId, newId: addenda.newTenantId })
+          .from(addenda)
+          .where(or(inArray(addenda.oldTenantId, foundIds), inArray(addenda.newTenantId, foundIds))),
+        tx
+          .select({ tenantId: shortTermGuests.tenantId })
+          .from(shortTermGuests)
+          .where(inArray(shortTermGuests.tenantId, foundIds)),
+        tx
+          .select({ tenantId: tenantWalletEntries.tenantId })
+          .from(tenantWalletEntries)
+          .where(inArray(tenantWalletEntries.tenantId, foundIds)),
+        tx
+          .select({ id: files.ownerId })
+          .from(files)
+          .where(and(eq(files.ownerType, 'tenant_document'), inArray(files.ownerId, foundIds))),
+        tx
+          .select({ tenantId: housekeepingTasks.tenantId })
+          .from(housekeepingTasks)
+          .where(inArray(housekeepingTasks.tenantId, foundIds)),
+        tx
+          .select({ tenantId: shortTermGuestCredits.tenantId })
+          .from(shortTermGuestCredits)
+          .where(inArray(shortTermGuestCredits.tenantId, foundIds)),
+      ])
 
     const blockedIds = new Set<string>([
       ...usedLease.map((r) => r.tenantId),
@@ -409,8 +390,6 @@ export async function deleteTenants(db: DB, ctx: AccessContext, ids: string[]): 
       ...usedOcc.map((r) => r.tenantId),
       ...[...usedStay, ...usedClean, ...usedCredit].flatMap((r) => (r.tenantId ? [r.tenantId] : [])),
       ...usedWallet.map((r) => r.tenantId),
-      ...usedMap.map((r) => r.tenantId),
-      ...usedReview.flatMap((r) => [r.a, r.b].filter((x): x is string => Boolean(x))),
       ...usedFile.flatMap((r) => (r.id ? [r.id] : [])),
       ...usedAddendum.flatMap((r) => [r.oldId, r.newId].filter((x): x is string => Boolean(x))),
     ])

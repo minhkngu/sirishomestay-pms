@@ -10,7 +10,7 @@ import {
   toEditableAdjustment,
   toPayrollDisplay,
 } from '@/modules/hr-payroll'
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { YearMonthAccordion } from '@/components/list/year-month-accordion'
 import { MonthlyPayroll } from '@/modules/hr-payroll/ui'
 import { getAccessContext } from '@/modules/platform'
@@ -63,8 +63,8 @@ export default async function PayrollPage({
       adjustments={adjustments.filter((item) => item.day.startsWith(month)).map(toEditableAdjustment)}
       versions={safeVersions}
       canEdit={can(ctx, 'hr_payroll')}
-      canViewEmployees={canView(ctx, 'hr')}
-      canViewAttendance={canView(ctx, 'hr_attendance')}
+      canViewEmployees={canView(ctx, 'hr_staff')}
+      canViewAttendance={canView(ctx, 'hr_timesheet.attendance')}
     />
   )
   return (

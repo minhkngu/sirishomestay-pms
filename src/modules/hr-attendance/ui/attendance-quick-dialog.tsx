@@ -2,7 +2,6 @@
 import { useState, useTransition } from 'react'
 import { TimeField } from '@/components/time-field'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { DeleteButton } from '@/components/delete-button'
 import { FormDialog } from '@/components/form-dialog'
 import { OptionSelect } from '@/components/option-select'
@@ -52,10 +51,8 @@ export function AttendanceQuickDialog({
   )
   const [error, setError] = useState('')
   const [pending, transition] = useTransition()
-  const router = useRouter()
   const label = `${shift.employeeName} ${formatDateVN(day)}`
   const done = () => {
-    router.refresh()
     onClose()
   }
   const submit = () =>
@@ -153,7 +150,7 @@ export function AttendanceQuickDialog({
         {canEditShift && shiftTemplates.length === 0 && (
           <p className="text-xs text-muted-foreground">
             Tạo mẫu ca tại{' '}
-            <Link prefetch={false} className="text-primary underline" href="/settings">
+            <Link prefetch={false} className="text-primary underline" href="/settings?tab=hr">
               Cài đặt
             </Link>
             , tab Nhân sự.

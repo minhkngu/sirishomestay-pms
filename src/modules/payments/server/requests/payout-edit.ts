@@ -45,7 +45,7 @@ export async function changePaidRequestMethodToTransfer(db: DB, ctx: AccessConte
 
 /**
  * Xoá dòng chi ở Quỹ kế toán để chi lại: hoàn tiền về Quỹ kế toán, gỡ các khoản đã ghi,
- * giữ lại khoá nguồn và đưa phiếu về trạng thái Chờ chi (approved).
+ * giữ lại khoá nguồn và đưa phiếu về Chờ chi.
  */
 export async function reopenPaidRequest(db: DB, ctx: AccessContext, requestId: string): Promise<void> {
   await db.transaction(async (trx) => {
@@ -59,9 +59,8 @@ export async function reopenPaidRequest(db: DB, ctx: AccessContext, requestId: s
       ctx,
       { id: row.id, code: row.code, lines: row.data.lines, expenses: paidExpenseRows(row.data) },
       true,
-      {
-        skipExpensePermission: true,
-      },
+      // Quyền sửa khoản đã chi đã kiểm ở trên.
+      { skipPermission: true },
     )
 
     const reholdKeys = row.data.lines
@@ -76,7 +75,7 @@ export async function reopenPaidRequest(db: DB, ctx: AccessContext, requestId: s
 
     await tx
       .update(paymentRequests)
-      .set({ status: 'approved', paidBy: null, paidAt: null, updatedAt: new Date() })
+      .set({ status: 'open', paidBy: null, paidAt: null, updatedAt: new Date() })
       .where(eq(paymentRequests.id, row.id))
     await addRequestEvent(tx, ctx, row.id, 'reopened', 'Xoá khoản chi ở Quỹ kế toán, chuyển phiếu về Chờ chi')
     await recordAudit(tx, ctx, {

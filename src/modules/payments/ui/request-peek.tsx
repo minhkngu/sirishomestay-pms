@@ -39,7 +39,7 @@ export function RequestPeek({ request }: { request: PaymentRequestItem }) {
   const lump = isLump(request.data)
   const footer = [
     ['Ghi chú', request.note],
-    ['Lý do trả lại', request.status === 'returned' ? request.returnReason : ''],
+    ['Lý do từ chối', request.status === 'open' ? request.rejectReason : ''],
   ].filter(([, value]) => value) as SourceDetail[]
 
   async function load() {

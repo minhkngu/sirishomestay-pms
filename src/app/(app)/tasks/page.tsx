@@ -1,4 +1,4 @@
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { db } from '@/db/client'
 import { canView } from '@/domain/access'
 import { listContacts } from '@/modules/contacts'

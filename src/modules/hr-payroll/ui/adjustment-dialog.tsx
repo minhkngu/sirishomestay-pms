@@ -171,7 +171,8 @@ export function AdjustmentDialog({
       }
       onClose()
       onSaved?.()
-      router.refresh()
+      // Biên nhận tải lên sau action nên phải làm mới lần nữa.
+      if (kind === 'advance' && receipt && !editing) router.refresh()
     })
   return (
     <FormDialog

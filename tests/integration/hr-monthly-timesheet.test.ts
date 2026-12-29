@@ -12,7 +12,7 @@ const ctx: AccessContext = {
   userId: crypto.randomUUID(),
   email: 'test@example.com',
   fullName: 'Quản lý',
-  permissions: new Set(['hr', 'hr_schedule', 'hr_attendance']),
+  permissions: new Set(['hr_staff', 'hr_timesheet.schedule', 'hr_timesheet.attendance']),
   facilityIds: new Set(),
   isAdmin: false,
 }
@@ -42,7 +42,7 @@ describe('lưu lịch và công theo tháng', () => {
     expect(await listMonthShifts(db, ctx, '2026-12')).toHaveLength(0)
   })
   it('không ghi ca khi thiếu quyền sửa lịch', async () => {
-    const viewer: AccessContext = { ...ctx, permissions: new Set(['hr_attendance']) }
+    const viewer: AccessContext = { ...ctx, permissions: new Set(['hr_timesheet.attendance']) }
     await expect(
       saveMonthlyTimesheet(db, viewer, { employeeId, month: '2026-12', days: [entry('2026-12-01', '08:00', '17:00')] }),
     ).rejects.toThrow()
@@ -74,7 +74,7 @@ describe('lưu lịch và công theo tháng', () => {
   })
   it('rollback ca nếu không có quyền sửa công', async () => {
     const day = '2026-12-01'
-    const scheduler: AccessContext = { ...ctx, permissions: new Set(['hr_schedule']) }
+    const scheduler: AccessContext = { ...ctx, permissions: new Set(['hr_timesheet.schedule']) }
     await expect(
       saveMonthlyTimesheet(db, scheduler, {
         employeeId,

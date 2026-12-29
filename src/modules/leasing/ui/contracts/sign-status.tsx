@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { FileUpload } from '@/modules/platform/ui'
 import { setSignStatusAction } from '../../server/contracts/actions'
@@ -18,7 +17,6 @@ export function SignStatus({
   status: 'draft' | 'exported' | 'signed'
   signedFileId?: string | null
 }) {
-  const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
 
@@ -27,7 +25,6 @@ export function SignStatus({
       setError(null)
       const r = await setSignStatusAction(kind, id, 'signed', fileId)
       if (!r.ok) setError(r.error)
-      else router.refresh()
     })
 
   return (

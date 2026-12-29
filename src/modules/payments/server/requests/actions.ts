@@ -6,33 +6,28 @@ import { ForbiddenError } from '@/domain/errors'
 import { toActionResult } from '@/lib/action-result'
 import { runAfterSafe } from '@/lib/telegram/run-after'
 import { getFinanceCashBalance, getFinanceCashOfRequest } from '@/modules/cashbook'
-import { getAccessContext, getStorage } from '@/modules/platform'
+import { getAccessContext, getStorage, pendingApproval, reannounceStep, replaceStepMessages } from '@/modules/platform'
 import { adjustRequestLine } from './adjust'
-import { notifyAdjusted, notifyDeleted, notifyRequest } from './notify'
+import { announceSaved, notifyPaymentPaid } from './notify'
 import { payRequest } from './pay'
 import { changePaidRequestMethodToTransfer, reopenPaidRequest } from './payout-edit'
 import { getRequestLineDetails } from './line-details'
-import { resendRequest } from './resend'
-import {
-  approveRequest,
-  approveSavedDirectly,
-  createRequest,
-  deleteRequest,
-  getRequest,
-  returnRequest,
-  updateRequest,
-} from './service'
+import { createRequest, deleteRequest, getRequest, updateRequest } from './service'
 import { getRequestFormData } from './sources'
 import { versionInput } from './schemas'
 
 /** Chi tiền ghi vào nhiều màn nên làm mới cả các màn đó. */
 function revalidatePayments() {
-  for (const path of ['/payments', '/cashbook', '/short-term-cash', '/purchasing', '/finance-cash'])
+  for (const path of ['/payments', '/approvals', '/cashbook', '/short-term-cash', '/purchasing', '/finance-cash'])
     revalidatePath(path)
   revalidatePath('/payments/[id]', 'page')
+  revalidatePath('/approvals/payments/[id]', 'page')
 }
 
 const idOf = (input: unknown) => versionInput.pick({ id: true }).parse(input).id
+
+/** Còn bước chờ duyệt ở quy trình không, để form báo đúng "đã gửi duyệt" hay "chờ chi". */
+const isWaiting = async (id: string) => !!(await pendingApproval(db, 'payment_requests', 'pay', id))
 
 /**
  * `notify: false` khi form còn ảnh phải tải lên: tin Telegram gửi sau, bằng `announcePaymentRequestAction`,
@@ -42,28 +37,22 @@ export async function createPaymentRequestAction(input: unknown, opts?: { notify
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const result = await createRequest(db, ctx, input)
-    // Còn ảnh phải tải lên (notify: false) thì announcePaymentRequestAction duyệt và báo tin sau.
-    let approved = false
-    if (opts?.notify !== false) {
-      approved = await approveSavedDirectly(db, ctx, result.id)
-      runAfterSafe(() => notifyRequest(db, result.id, ctx))
-    }
+    if (opts?.notify !== false) runAfterSafe(() => announceSaved(db, result.id, ctx))
     revalidatePayments()
-    return { ...result, approved }
+    return { ...result, waiting: await isWaiting(result.id) }
   })
 }
 
 export async function updatePaymentRequestAction(input: unknown, opts?: { notify?: boolean }) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
+    // Sửa phiếu là gửi duyệt lại: nhớ tin của đơn chờ cũ để bỏ nút.
+    const before = await pendingApproval(db, 'payment_requests', 'pay', idOf(input))
     const result = await updateRequest(db, ctx, input)
-    let approved = false
-    if (opts?.notify !== false) {
-      approved = await approveSavedDirectly(db, ctx, result.id)
-      runAfterSafe(() => notifyRequest(db, result.id, ctx))
-    }
+    if (before) runAfterSafe(() => replaceStepMessages(before, `✏️ ${ctx.fullName} đã sửa phiếu`))
+    if (opts?.notify !== false) runAfterSafe(() => announceSaved(db, result.id, ctx))
     revalidatePayments()
-    return { ...result, approved }
+    return { ...result, waiting: await isWaiting(result.id) }
   })
 }
 
@@ -74,30 +63,8 @@ export async function announcePaymentRequestAction(id: string) {
     const request = await getRequest(db, ctx, idOf({ id }))
     if (request.createdBy !== ctx.userId && !ctx.isAdmin)
       throw new ForbiddenError('Chỉ người lập phiếu gửi được tin này')
-    const approved = await approveSavedDirectly(db, ctx, request.id)
-    await notifyRequest(db, request.id, ctx)
-    if (approved) revalidatePayments()
-    return { approved }
-  })
-}
-
-export async function approvePaymentRequestAction(input: unknown) {
-  const ctx = await getAccessContext()
-  return toActionResult(async () => {
-    await approveRequest(db, ctx, input)
-    const id = idOf(input)
-    runAfterSafe(() => notifyRequest(db, id, ctx))
-    revalidatePayments()
-  })
-}
-
-export async function returnPaymentRequestAction(input: unknown) {
-  const ctx = await getAccessContext()
-  return toActionResult(async () => {
-    await returnRequest(db, ctx, input)
-    const id = idOf(input)
-    runAfterSafe(() => notifyRequest(db, id, ctx))
-    revalidatePayments()
+    await announceSaved(db, request.id, ctx)
+    return { waiting: request.workflowState === 'pending' }
   })
 }
 
@@ -106,7 +73,10 @@ export async function adjustPaymentLineAction(input: unknown) {
   return toActionResult(async () => {
     await adjustRequestLine(db, ctx, input)
     const id = idOf(input)
-    runAfterSafe(() => notifyAdjusted(db, id, ctx))
+    const line = `✏️ ${ctx.fullName} đã điều chỉnh giá, xem tin mới bên dưới`
+    runAfterSafe(async () => {
+      await reannounceStep(db, 'payment_requests', 'pay', id, line)
+    })
     revalidatePayments()
   })
 }
@@ -116,15 +86,7 @@ export async function payPaymentRequestAction(input: unknown) {
   return toActionResult(async () => {
     await payRequest(db, ctx, input)
     const id = idOf(input)
-    runAfterSafe(() => notifyRequest(db, id, ctx))
-    revalidatePayments()
-  })
-}
-
-export async function resendPaymentRequestAction(id: string) {
-  const ctx = await getAccessContext()
-  return toActionResult(async () => {
-    await resendRequest(db, ctx, { id })
+    runAfterSafe(() => notifyPaymentPaid(db, id, ctx))
     revalidatePayments()
   })
 }
@@ -133,8 +95,7 @@ export async function resendPaymentRequestAction(id: string) {
 export async function deletePaymentRequestAction(id: string, refund = true) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const removed = await deleteRequest(db, ctx, getStorage(), id, refund)
-    runAfterSafe(() => notifyDeleted(removed, ctx))
+    await deleteRequest(db, ctx, getStorage(), id, refund)
     revalidatePayments()
   })
 }

@@ -11,7 +11,6 @@ import {
   tenants,
   tenantWalletEntries,
   userProfiles,
-  userPermissions,
 } from '@/db'
 import { createTestDb } from '../helpers/db'
 import type { DB } from '@/db/client'
@@ -59,15 +58,6 @@ describe('schema', () => {
     const msg = await dbError(
       db.insert(tenants).values({ kind: 'foreign', homeFacilityId: fA, fullName: 'John', phone: '+14155550100' }),
     )
-    expect(msg).toMatch(/check/i)
-  })
-
-  it('rejects an unknown permission value', async () => {
-    const [u] = await db
-      .insert(userProfiles)
-      .values({ id: crypto.randomUUID(), email: 'x@example.com', fullName: 'X' })
-      .returning()
-    const msg = await dbError(db.insert(userPermissions).values({ userId: u.id, permission: 'superuser' }))
     expect(msg).toMatch(/check/i)
   })
 

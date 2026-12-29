@@ -18,7 +18,11 @@ import { useInRouteModal } from '@/components/route-modal-context'
 import { ContactField, type ContactOption } from '@/modules/contacts/ui'
 import { todayVN } from '@/domain/dates'
 import { uploadOne } from '@/modules/platform/ui'
-import { createIncidentAction } from '../../server/incidents/actions'
+import {
+  createIncidentAction,
+  listIncidentAssetOptionsAction,
+  listIncidentLinkCandidatesAction,
+} from '../../server/incidents/actions'
 import { HandlerSuggestions } from './handler-suggestions'
 import { IncidentPeek } from './incident-peek'
 
@@ -52,23 +56,19 @@ export type PastIncident = {
 export function IncidentForm({
   facilities,
   rooms,
-  assets,
   peopleByFacility,
   currentUserId,
   contactOptions,
-  pastIncidents,
   initial,
 }: {
   facilities: Place[]
   rooms: RoomOption[]
-  assets: AssetOption[]
   /** Người chọn được làm thực hiện hoặc theo dõi, theo cơ sở. */
   peopleByFacility: Record<string, { id: string; name: string }[]>
   currentUserId: string
   /** null: người dùng không có quyền Liên hệ, ẩn ô thợ / nhà cung cấp. */
   contactOptions: ContactOption[] | null
-  pastIncidents: PastIncident[]
-  initial: { facilityId?: string; roomId?: string; assetId?: string }
+  initial: { facilityId?: string; roomId?: string; asset?: AssetOption }
 }) {
   const router = useRouter()
   const inModal = useInRouteModal()
@@ -80,7 +80,12 @@ export function IncidentForm({
     initial.roomId ? [{ roomId: initial.roomId, area: '' }] : [],
   )
   const [reportedOn, setReportedOn] = useState(() => todayVN())
-  const [assetId, setAssetId] = useState(initial.assetId ?? '')
+  const [chosenAsset, setChosenAsset] = useState(initial.asset)
+  const assetId = chosenAsset?.id ?? ''
+  // Hai danh sách dài chỉ tải khi mở hộp chọn, rồi giữ lại.
+  const [assetsByFacility, setAssetsByFacility] = useState<Record<string, AssetOption[]>>({})
+  const [pastIncidents, setPastIncidents] = useState<PastIncident[] | null>(null)
+  const [loading, startLoading] = useTransition()
   const [assigneeIds, setAssigneeIds] = useState<string[]>([])
   const [followerIds, setFollowerIds] = useState<string[]>([])
   const [dueOn, setDueOn] = useState('')
@@ -95,8 +100,8 @@ export function IncidentForm({
   const roomsOfFacility = rooms.filter((r) => r.facilityId === facilityId)
   const roomIds = sameRoomIds(places)
   // Tài sản của toà; đã chọn phòng thì chỉ hiện tài sản đang ở các phòng đó
-  const assetsHere = assets.filter(
-    (a) => a.facilityId === facilityId && (!roomIds.length || (a.roomId !== null && roomIds.includes(a.roomId))),
+  const assetsHere = (assetsByFacility[facilityId] ?? []).filter(
+    (a) => !roomIds.length || (a.roomId !== null && roomIds.includes(a.roomId)),
   )
   const people = peopleByFacility[facilityId] ?? []
   const facilityOptions = facilities.map((f) => ({ value: f.id, label: f.name }))
@@ -106,7 +111,6 @@ export function IncidentForm({
     sub: a.roomId ? `Phòng ${rooms.find((r) => r.id === a.roomId)?.code ?? ''}` : 'Khu chung hoặc kho',
     tag: a.category || undefined,
   }))
-  const chosenAsset = assets.find((a) => a.id === assetId)
   // Sự cố cũ: cùng tài sản trước, rồi cùng phòng, rồi cùng toà, rồi còn lại
   const rank = (i: PastIncident) =>
     assetId && i.assetId === assetId
@@ -116,15 +120,33 @@ export function IncidentForm({
         : i.facilityId === facilityId
           ? 2
           : 3
-  const pastItems: PickerItem[] = [...pastIncidents]
+  const pastItems: PickerItem[] = [...(pastIncidents ?? [])]
     .sort((a, b) => rank(a) - rank(b))
     .map((i) => ({ id: i.id, title: i.title, sub: i.place, tag: i.status }))
-  const linked = relatedIds.map((id) => pastIncidents.find((i) => i.id === id)).filter((i): i is PastIncident => !!i)
+  const linked = relatedIds.map((id) => pastIncidents?.find((i) => i.id === id)).filter((i): i is PastIncident => !!i)
 
+  function openAssetPicker() {
+    if (assetsByFacility[facilityId]) return setPickingAsset(true)
+    startLoading(async () => {
+      const r = await listIncidentAssetOptionsAction(facilityId)
+      // Người chỉ có quyền Sự cố (không có Tài sản) vẫn báo được, chỉ không chọn được tài sản.
+      setAssetsByFacility((c) => ({ ...c, [facilityId]: r.ok ? r.data : [] }))
+      setPickingAsset(true)
+    })
+  }
+  function openLinkPicker() {
+    if (pastIncidents) return setPickingLinks(true)
+    startLoading(async () => {
+      const r = await listIncidentLinkCandidatesAction('')
+      if (!r.ok) return void toast.error(r.error)
+      setPastIncidents(r.data)
+      setPickingLinks(true)
+    })
+  }
   function changeFacility(id: string) {
     setFacilityId(id)
     setPlaces([])
-    setAssetId('')
+    setChosenAsset(undefined)
     // Người của cơ sở cũ có thể không có quyền ở cơ sở mới.
     const here = new Set((peopleByFacility[id] ?? []).map((p) => p.id))
     setAssigneeIds((c) => c.filter((x) => here.has(x)))
@@ -133,13 +155,13 @@ export function IncidentForm({
   function changePlaces(next: PlaceValue[]) {
     setPlaces(next)
     const rooms = sameRoomIds(next)
-    const asset = assets.find((a) => a.id === assetId)
+    const asset = chosenAsset
     // Tài sản đang ở phòng không còn trong danh sách vị trí thì bỏ chọn tài sản.
-    if (asset && rooms.length && (!asset.roomId || !rooms.includes(asset.roomId))) setAssetId('')
+    if (asset && rooms.length && (!asset.roomId || !rooms.includes(asset.roomId))) setChosenAsset(undefined)
   }
   function changeAsset(id: string) {
-    setAssetId(id)
-    const asset = assets.find((a) => a.id === id)
+    const asset = assetsByFacility[facilityId]?.find((a) => a.id === id)
+    setChosenAsset(asset)
     if (asset?.roomId && !roomIds.includes(asset.roomId)) setPlaces((p) => [...p, { roomId: asset.roomId!, area: '' }])
   }
   return (
@@ -234,7 +256,8 @@ export function IncidentForm({
               variant="outline"
               className="min-w-0 flex-1 justify-start font-normal"
               aria-haspopup="dialog"
-              onClick={() => setPickingAsset(true)}
+              disabled={loading}
+              onClick={openAssetPicker}
             >
               <span className="truncate">
                 {chosenAsset ? `${chosenAsset.code} · ${chosenAsset.name}` : 'Không gắn tài sản (sự cố chung / phòng)'}
@@ -333,7 +356,8 @@ export function IncidentForm({
               variant="outline"
               size="sm"
               aria-haspopup="dialog"
-              onClick={() => setPickingLinks(true)}
+              disabled={loading}
+              onClick={openLinkPicker}
             >
               {linked.length ? 'Sửa danh sách' : 'Gắn sự cố cũ'}
             </Button>
