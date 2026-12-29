@@ -2,7 +2,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { readMigrationFiles } from 'drizzle-orm/migrator'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { drizzle, PgliteSession } from 'drizzle-orm/pglite'
-import { migrate } from 'drizzle-orm/pglite/migrator'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import * as schema from '@/db'
 import type { DB } from '@/db/client'
@@ -19,16 +19,11 @@ export async function migrateUntil(db: PGlite, tag: string): Promise<void> {
   await dialect.migrate(readMigrationFiles(migrationConfig).slice(0, lastEntry + 1), session, migrationConfig)
 }
 
-// Chạy migration một lần cho mỗi tệp test rồi lưu thư mục dữ liệu; mỗi test nạp lại bản sao, nhanh hơn chạy lại toàn bộ migration.
-let migratedDataDir: Promise<File | Blob> | undefined
+// Bản chụp DB đã migrate do tests/helpers/db-snapshot.ts tạo; mỗi test nạp một bản sao.
+let snapshot: Promise<Blob> | undefined
 
-async function buildMigratedDataDir(): Promise<File | Blob> {
-  const client = new PGlite()
-  await migrate(drizzle(client), migrationConfig)
-  const dump = await client.dumpDataDir('none')
-  await client.close()
-  return dump
-}
+const migratedSnapshot = () =>
+  (snapshot ??= readFile(process.env.TEST_DB_SNAPSHOT!).then((bytes) => new Blob([new Uint8Array(bytes)])))
 
 // PGlite không tự giải phóng bộ nhớ khi hết tham chiếu: mỗi DB phải được đóng, nếu không một worker
 // chạy nhiều tệp test sẽ phình tới hàng GB (CI 16 GB bị hết bộ nhớ). tests/helpers/close-test-dbs.ts gọi các hàm dưới.
@@ -54,8 +49,7 @@ export async function closeTestDbs(scope: 'test' | 'file') {
  * (DB dùng chung được tạo lười bên trong một test), thì đóng khi hết tệp.
  */
 export async function createTestDb(options?: { keepUntilFileEnd?: boolean }): Promise<DB> {
-  migratedDataDir ??= buildMigratedDataDir()
-  const client = new PGlite({ loadDataDir: await migratedDataDir })
+  const client = new PGlite({ loadDataDir: await migratedSnapshot() })
   ;(inTest && !options?.keepUntilFileEnd ? testClients : fileClients).push(client)
   return drizzle(client, { schema })
 }

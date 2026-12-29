@@ -12,16 +12,18 @@ concurrency:
 permissions:
   contents: read
 
-jobs:
-  check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      DATABASE_URL: postgres://ci:ci@localhost:5432/ci
-    steps:
-      - uses: actions/checkout@v4
+env:
+  DATABASE_URL: postgres://ci:ci@localhost:5432/ci
 
-      - uses: actions/setup-node@v4
+# Ba phần chạy song song cho nhanh, job "check" ở cuối gom kết quả.
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -30,7 +32,37 @@ jobs:
       - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+      - run: npm test -- --shard=${{ matrix.shard }}/4
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
 
       - name: Kiểm tra không có migration mới
         run: |
@@ -39,3 +71,15 @@ jobs:
           test -z "$(git status --porcelain drizzle/)"
 
       - run: npm run build
+
+  # phat-hanh.yml chỉ phát hành khi job tên "check" thành công: đừng đổi tên.
+  check:
+    if: always()
+    needs: [lint, test, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Không có bước này thì một phần đỏ chỉ làm "check" bị bỏ qua, và GitHub coi bỏ qua là đạt.
+      - name: Một phần không đạt thì báo đỏ
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: exit 1
