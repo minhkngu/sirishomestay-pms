@@ -7,7 +7,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-manrope), 'Manrope', 'Manrope Fallback', -apple-system, BlinkMacSystemFont, sans-serif;
+  /* var() phải có giá trị dự phòng: cache build của Vercel có thể giữ CSS font cũ trong khi class trên <html>
+     mang mã băm mới. Khi đó --font-manrope không được khai báo và cả dòng font-family mất hiệu lực (chữ về Times). */
+  --font-sans: var(--font-manrope, 'Manrope'), 'Manrope Fallback', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);

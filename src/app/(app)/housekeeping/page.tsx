@@ -44,7 +44,6 @@ export default async function HousekeepingRoutePage({
       todayDate={todayData.date}
       todayItems={todayData.items}
       tomorrowDate={tomorrowData.date}
-      tomorrowTemplate={tomorrowData.template}
       tomorrowItems={tomorrowData.items}
       facilities={facilities.filter((f) => f.isActive).map((f) => ({ id: f.id, code: f.code, name: f.name }))}
       rooms={rooms.map((r) => ({ id: r.id, facilityId: r.facilityId, code: r.code }))}

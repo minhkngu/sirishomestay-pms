@@ -4,7 +4,6 @@ import {
   generateExtensionCleaningDates,
   generateInitialCleaningDates,
   monthGridRange,
-  renderHousekeepingMessage,
 } from '@/modules/short-term/domain/housekeeping-schedule'
 
 describe('lịch dọn phòng chu kỳ 4 ngày', () => {
@@ -129,17 +128,6 @@ describe('cảnh báo lịch cũ khi khách đổi phòng', () => {
       ],
     )
     expect(warnings.size).toBe(0)
-  })
-})
-
-describe('mẫu tin nhắn báo lịch dọn', () => {
-  it('thay thế biến phòng, tên khách và ngày dọn dd/mm/yyyy', () => {
-    const msg = renderHousekeepingMessage('Phòng {{room_code}} - {{guest_name}} ngày {{cleaning_date}}', {
-      roomCode: '201',
-      guestName: 'Minh',
-      cleaningDate: '2026-11-29',
-    })
-    expect(msg).toBe('Phòng 201 - Minh ngày 29/11/2026')
   })
 })
 

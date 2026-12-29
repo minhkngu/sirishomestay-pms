@@ -13,7 +13,6 @@ export type ReminderKind =
   | 'open_incidents'
   | 'pending_deposits'
   | 'photos_expiring'
-  | 'housekeeping_tomorrow'
   | 'maintenance_due'
   | 'cash_advances_pending'
   | 'cash_box_pending'
@@ -80,7 +79,6 @@ export type Snapshot = {
     roomId?: string | null
   }[]
   photos: { facilityId: string; deleteAfter: string; name: string }[]
-  housekeepingTomorrowUnnotified?: number
   maintenance?: {
     jobId: string
     name: string
@@ -331,23 +329,6 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
         roomId: c.roomId ?? null,
       })),
     )
-  }
-  if ((s.housekeepingTomorrowUnnotified ?? 0) > 0 && (can(ctx, 'housekeeping') || can(ctx, 'customers'))) {
-    const cnt = s.housekeepingTomorrowUnnotified!
-    out.push({
-      kind: 'housekeeping_tomorrow',
-      title: 'Lịch dọn ngày mai chưa báo khách',
-      count: cnt,
-      href: '/housekeeping?tab=tomorrow',
-      items: [
-        {
-          label: `${cnt} phòng cần thông báo trước`,
-          sub: 'Mở tab Lịch dọn ngày mai để gửi tin nhắn cho khách',
-          href: '/housekeeping?tab=tomorrow',
-          severity: 'warning',
-        },
-      ],
-    })
   }
   return out
 }

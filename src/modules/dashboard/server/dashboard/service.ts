@@ -20,10 +20,10 @@ import {
 } from '@/db'
 import type { DB } from '@/db/client'
 import { can, facilityScope, type AccessContext, canView } from '@/domain/access'
-import { addDays, hourVN, todayVN } from '@/domain/dates'
+import { addDays, todayVN } from '@/domain/dates'
 import { buildReminders, type Reminder, type Snapshot } from '../../domain/reminders'
 import { collectExtraReminders, getSettings } from '@/modules/platform'
-import { getTomorrowUnnotifiedCount, listCashFundOverview } from '@/modules/short-term'
+import { listCashFundOverview } from '@/modules/short-term'
 
 export type ExpiringVisa = {
   tenantId: string
@@ -337,7 +337,6 @@ export async function getDashboard(
     openIncidents,
     pendingDeposits,
     photos,
-    housekeepingTomorrowUnnotified,
     cash,
     maintenance,
     pendingDepositRooms,
@@ -351,7 +350,6 @@ export async function getDashboard(
     loadOpenIncidents(),
     loadPendingDeposits(),
     loadPhotos(),
-    hourVN() >= settings.housekeepingReminderHour ? getTomorrowUnnotifiedCount(db, ctx, today) : 0,
     can(ctx, 'operating_cash') ? listCashFundOverview(db, ctx) : null,
     listDueMaintenance(db, ctx, { withinDays: 7, today }),
     db.select({ r: depositContracts.roomId }).from(depositContracts).where(eq(depositContracts.status, 'pending')),
@@ -376,7 +374,6 @@ export async function getDashboard(
     incidents: openIncidents,
     pendingDeposits,
     photos,
-    housekeepingTomorrowUnnotified,
     maintenance,
     cashAdvances: (cash?.advances ?? [])
       .filter((t) => t.reimbursedAt === null)

@@ -133,7 +133,6 @@ function TaskHoverDetails({ task }: { task: HousekeepingTaskItem }) {
       `${CONTACT_CHANNEL_LABELS[task.contactChannel as ContactChannel] ?? task.contactChannel}${task.contactHandle ? `: ${task.contactHandle}` : ''}`,
     ])
   if (task.assignedName) rows.push(['Người dọn', task.assignedName])
-  rows.push(['Báo khách', task.guestNotifiedAt ? 'Đã báo' : 'Chưa báo'])
   return (
     <div
       role="tooltip"
