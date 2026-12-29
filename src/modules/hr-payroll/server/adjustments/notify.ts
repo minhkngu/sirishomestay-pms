@@ -14,8 +14,6 @@ import {
 } from '@/modules/platform'
 import type { AdvanceRow } from './requests'
 
-const EVENT = 'salary_advance_request'
-
 async function variablesOf(db: DB, row: AdvanceRow) {
   const [employee] = await db
     .select({ name: hrEmployees.fullName })
@@ -48,9 +46,8 @@ export async function approvalOf(db: DB, row: AdvanceRow) {
 }
 
 export async function advanceNotice(db: DB, row: AdvanceRow) {
-  const variables = await variablesOf(db, row)
-  const text = renderTelegramTemplate(TELEGRAM_EVENT_META[EVENT].defaultTemplate, variables)
-  return { text, event: { eventType: EVENT, variables } } as const
+  const v = await variablesOf(db, row)
+  return { variables: { ...v, so_tien: `${v.so_tien} ₫` } }
 }
 
 /** Bộ biến của hai tin tiền dùng chung với Đề nghị chi; khoản ứng không có mã nên ghi “Ứng lương”. */

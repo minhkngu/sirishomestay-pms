@@ -28,7 +28,6 @@ import { MEMBER_TEMPLATES, previewMemberTemplate, type MemberTemplate } from '@/
 import {
   TELEGRAM_CUSTOM_BUTTON_EVENT,
   TELEGRAM_EVENT_META,
-  TELEGRAM_EVENTS_WITH_OWN_SETTINGS,
   TELEGRAM_NOTIFICATION_EVENTS,
   formatScheduleSummary,
   isCustomMessageEvent,
@@ -431,13 +430,11 @@ export function TelegramNotificationsSettings({
     (e) => e.mode === 'manual' && e.code !== TELEGRAM_CUSTOM_BUTTON_EVENT,
   )
   const customButtons = rules.filter((r) => r.eventType === TELEGRAM_CUSTOM_BUTTON_EVENT)
-  const autoEvents = TELEGRAM_NOTIFICATION_EVENTS.filter(
-    (e) => e.mode !== 'manual' && !TELEGRAM_EVENTS_WITH_OWN_SETTINGS.includes(e.code),
-  )
-  // Không hiện quy tắc của loại đã bỏ, và loại có mục cấu hình riêng (Tin sửa chấm công).
+  const autoEvents = TELEGRAM_NOTIFICATION_EVENTS.filter((e) => e.mode !== 'manual')
+  // Không hiện quy tắc của loại đã bỏ.
   const autoRules = rules.filter((r) => {
     const meta = TELEGRAM_EVENT_META[r.eventType as TelegramNotificationEventType]
-    return !!meta && meta.mode !== 'manual' && !TELEGRAM_EVENTS_WITH_OWN_SETTINGS.includes(meta.code)
+    return !!meta && meta.mode !== 'manual'
   })
 
   /** Bật lần đầu một nút trên tab: đăng Web, có nhóm thì chuyển tiếp vào nhóm đầu tiên. */

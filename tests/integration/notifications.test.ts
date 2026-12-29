@@ -4,7 +4,7 @@ import { facilities, notifications, userFacilities, userProfiles, workflowRules 
 import type { DB } from '@/db/client'
 import { NO_FACILITY, type AccessContext, type Permission } from '@/domain/access'
 import '@/modules/registrations'
-import { plainNotificationText } from '@/modules/platform/domain/notifications'
+import { plainNotificationText, titleAndBody } from '@/modules/platform/domain/notifications'
 import {
   announceWorkflowStep,
   countUnreadNotifications,
@@ -67,6 +67,13 @@ describe('chuông thông báo trên web', () => {
     admin = await person('Quản trị', [], [], { isAdmin: true })
     staffA = await person('Toà A', ['invoices'], [facilityA])
     staffB = await person('Toà B', ['invoices'], [facilityB])
+  })
+
+  it('chuông web gọn: bỏ biểu tượng đầu dòng, các dòng sau dồn thành một', () => {
+    expect(titleAndBody('🛒 <b>Mua hàng</b>\n👤 An\n\n🗓️ Ca: sáng ✅\n💰 5.000 ₫')).toEqual({
+      title: 'Mua hàng',
+      body: 'An · Ca: sáng ✅ · 5.000 ₫',
+    })
   })
 
   it('bỏ thẻ HTML và che số tài khoản trước khi lưu', async () => {

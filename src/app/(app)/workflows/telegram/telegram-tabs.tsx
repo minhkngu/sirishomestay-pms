@@ -1,7 +1,6 @@
 'use client'
 
 import { RailTabs } from '@/components/rail-tabs'
-import { CorrectionNoticeEditor, type CorrectionNotice } from '@/modules/hr-attendance/ui'
 import type { TelegramGroupRow, TelegramNotificationRuleRow, TelegramRecipient } from '@/modules/platform'
 import { TELEGRAM_NOTIFICATION_EVENTS } from '@/lib/telegram/notifications'
 import { TelegramNotificationsSettings } from '@/modules/platform/ui'
@@ -11,7 +10,7 @@ const OLD_SUBS: Record<string, string> = {
   rules: 'settings',
   groups: 'connections',
   share: 'connections',
-  'attendance-approval': 'connections',
+  'attendance-approval': 'settings',
 }
 /** Quy tắc đếm vào "đang bật": bỏ các dòng chỉ lưu mẫu tin riêng. */
 const TELEGRAM_EVENT_CODES = new Set<string>(TELEGRAM_NOTIFICATION_EVENTS.map((e) => e.code))
@@ -23,8 +22,6 @@ export function TelegramTabs({
   people,
   facilities,
   botUsername,
-  correctionNotice,
-  canEdit,
 }: {
   initialSub?: string
   groups: TelegramGroupRow[]
@@ -32,8 +29,6 @@ export function TelegramTabs({
   people: TelegramRecipient[]
   facilities: { id: string; name: string }[]
   botUsername: string | null
-  correctionNotice: CorrectionNotice
-  canEdit: boolean
 }) {
   const shared = { groups, rules, people, facilities, botUsername }
   return (
@@ -52,12 +47,7 @@ export function TelegramTabs({
             value: 'connections',
             label: 'Kết nối Telegram',
             meta: groups.length,
-            content: (
-              <>
-                <TelegramNotificationsSettings section="connections" {...shared} />
-                <CorrectionNoticeEditor initial={correctionNotice} canEdit={canEdit} />
-              </>
-            ),
+            content: <TelegramNotificationsSettings section="connections" {...shared} />,
           },
         ]}
       />

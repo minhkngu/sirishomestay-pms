@@ -7,7 +7,6 @@ import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
 import { parseInput } from '@/lib/zod-errors'
 import { getAccessContext, getStorage } from '@/modules/platform'
-import { saveCorrectionNotice } from './notice'
 import {
   approveCorrection,
   cancelCorrection,
@@ -67,14 +66,5 @@ export async function rejectCorrectionAction(input: unknown) {
   return toActionResult(async () => {
     await rejectCorrection(db, ctx, input)
     revalidate()
-  })
-}
-
-export async function saveCorrectionNoticeAction(input: unknown) {
-  const ctx = await getAccessContext()
-  return toActionResult(async () => {
-    const notice = await saveCorrectionNotice(db, ctx, input)
-    revalidatePath('/workflows/telegram')
-    return notice
   })
 }

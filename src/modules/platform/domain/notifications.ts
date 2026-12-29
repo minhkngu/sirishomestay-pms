@@ -78,13 +78,23 @@ export function plainNotificationText(html: string): string {
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 
-/** Dòng đầu làm tiêu đề, tối đa 3 dòng tiếp theo làm tóm tắt. */
+/** Biểu tượng đầu dòng của mẫu Telegram; chuông web đã có icon riêng. */
+const LEADING_ICONS = /^(?:(?:\p{Extended_Pictographic}|\uFE0F|\u200D)\s*)+/u
+
+/** Chuông web gọn: dòng đầu làm tiêu đề, phần còn lại dồn thành một dòng tóm tắt. */
 export function titleAndBody(html: string): { title: string; body: string } {
   const [first = '', ...rest] = plainNotificationText(html)
     .split('\n')
-    .map((line) => line.trim())
+    .map((line) => line.trim().replace(LEADING_ICONS, ''))
     .filter(Boolean)
-  return { title: clip(first, 160), body: clip(rest.slice(0, 3).join('\n'), 400) }
+  return { title: clip(first, 160), body: clip(rest.join(' · '), 120) }
+}
+
+/** Tin chờ duyệt trên chuông web: đang chờ gì và một dòng tóm tắt. Mẫu của bước chỉ dành cho Telegram. */
+export function pendingWebText(v: Record<string, string>): string {
+  // Tiêu đề đơn ứng lương, sửa công đã có tên người gửi thì không nhắc lại.
+  const sender = v.tieu_de.includes(v.nguoi_gui) ? '' : v.nguoi_gui
+  return `${v.loai} · chờ ${v.buoc}\n${[v.tieu_de, v.so_tien, sender].filter(Boolean).join(' · ')}`
 }
 
 /** "vừa xong", "5 phút", "3 giờ"; quá một ngày thì hiện ngày. */

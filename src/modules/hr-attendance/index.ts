@@ -27,7 +27,6 @@ export {
   type ClockView,
 } from './domain/checkin'
 export type { EmploymentTerms, Holiday, AttendanceRecord } from './server/attendance/service'
-export { getCorrectionNotice } from './server/corrections/notice'
 export {
   approveCorrection,
   cancelCorrection,

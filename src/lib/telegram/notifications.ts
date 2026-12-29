@@ -12,8 +12,6 @@ export type TelegramNotificationEventType =
   | 'schedule_published'
   | 'payment_approved'
   | 'payment_paid'
-  | 'attendance_request'
-  | 'salary_advance_request'
   | 'leave_created'
   | 'leave_deleted'
   | 'housekeeping_today'
@@ -31,8 +29,6 @@ export type TelegramRealtimeEventType =
   | 'schedule_published'
   | 'payment_approved'
   | 'payment_paid'
-  | 'attendance_request'
-  | 'salary_advance_request'
   | 'leave_created'
   | 'leave_deleted'
 
@@ -180,39 +176,6 @@ export const TELEGRAM_NOTIFICATION_EVENTS: TelegramEventMeta[] = [
       ...moneyVars('ĐÃ CHI'),
       { key: 'hinh_thuc', label: 'Hình thức chi', sample: 'Chuyển khoản' },
       { key: 'nguoi_chi', label: 'Người chi', sample: 'Kế toán Lan' },
-    ],
-  },
-  {
-    code: 'attendance_request',
-    label: 'Yêu cầu sửa chấm công',
-    description: 'Nhóm dự phòng khi bước duyệt ở Quy trình duyệt không chọn nhóm riêng',
-    mode: 'realtime',
-    category: 'general',
-    defaultTemplate:
-      '🕒 <b>YÊU CẦU SỬA CHẤM CÔNG</b>\n👤 {{nhan_vien}} · {{loai}}\n❌ Đang ghi: {{ngay_gio_sai}}\n✅ Đề nghị: <b>{{ngay_gio_dung}}</b>\n🗓 Ca: {{ca}}\n📝 {{ly_do}}',
-    variables: [
-      { key: 'nhan_vien', label: 'Nhân viên', sample: 'Nguyễn Thị Lan' },
-      { key: 'loai', label: 'Loại', sample: 'Sai ngày, giờ' },
-      { key: 'ngay_gio_sai', label: 'Ngày giờ đang ghi', sample: '08/12/2026 · 08:15 – --:--' },
-      { key: 'ngay_gio_dung', label: 'Ngày giờ đúng', sample: '08/12/2026 · 08:00 – 16:00' },
-      { key: 'ca', label: 'Ca', sample: 'Sáng 08:00–16:00' },
-      { key: 'ly_do', label: 'Lý do', sample: 'Quên bấm Ra ca' },
-    ],
-  },
-  {
-    code: 'salary_advance_request',
-    label: 'Yêu cầu ứng lương',
-    description: 'Nhóm dự phòng khi bước duyệt ở Quy trình duyệt không chọn nhóm riêng',
-    mode: 'realtime',
-    category: 'finance',
-    defaultTemplate:
-      '💸 <b>YÊU CẦU ỨNG LƯƠNG</b>\n👤 {{nhan_vien}}\n💰 <b>{{so_tien}}</b> · {{hinh_thuc}}\n📅 Cần ngày: {{ngay_can}}\n📝 {{ly_do}}',
-    variables: [
-      { key: 'nhan_vien', label: 'Nhân viên', sample: 'Nguyễn Thị Lan' },
-      { key: 'so_tien', label: 'Số tiền', sample: '2.000.000 ₫' },
-      { key: 'hinh_thuc', label: 'Hình thức nhận', sample: 'Chuyển khoản' },
-      { key: 'ngay_can', label: 'Ngày cần', sample: '24/12/2026' },
-      { key: 'ly_do', label: 'Lý do', sample: 'Việc gia đình' },
     ],
   },
   {
@@ -392,12 +355,6 @@ export const TELEGRAM_CUSTOM_BUTTON_EVENT = 'custom_button' as const
 export function isCustomMessageEvent(eventType: string): boolean {
   return eventType === 'custom_scheduled' || eventType === TELEGRAM_CUSTOM_BUTTON_EVENT
 }
-
-/**
- * Loại tin có mục cấu hình riêng (nhóm nhận, mẫu tin) ở trang Telegram:
- * không hiện ở danh sách quy tắc chung để khỏi có hai nơi chỉnh cùng một loại tin.
- */
-export const TELEGRAM_EVENTS_WITH_OWN_SETTINGS: readonly TelegramNotificationEventType[] = ['attendance_request']
 
 export const TELEGRAM_EVENT_META = Object.fromEntries(TELEGRAM_NOTIFICATION_EVENTS.map((e) => [e.code, e])) as Record<
   TelegramNotificationEventType,

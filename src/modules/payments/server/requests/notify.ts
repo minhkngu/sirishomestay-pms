@@ -40,8 +40,6 @@ import type { PaymentRequestRow } from './service'
 /** Tin chỉ liệt kê chừng này khoản; còn lại xem trong phiếu. Không bao giờ gửi số tài khoản. */
 const LISTED = 10
 
-const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-
 async function requestOf(db: DB, id: string) {
   const [row] = await db.select().from(paymentRequests).where(eq(paymentRequests.id, id))
   return row as PaymentRequestRow | undefined
@@ -76,18 +74,17 @@ async function variablesOf(db: DB, row: PaymentRequestRow, heading = '') {
   }
 }
 
-/** Phần riêng của tin chờ duyệt: từng khoản, người nhận, ghi chú và ảnh chứng từ. */
+/** Phần riêng của tin chờ duyệt: biến từng khoản, người nhận, ghi chú và ảnh chứng từ. */
 export async function pendingNotice(db: DB, approval: WorkflowApprovalRow): Promise<WorkflowNotice> {
   const row = await requestOf(db, approval.recordId!)
   if (!row) return {}
   const variables = await variablesOf(db, row)
   const sender = await loadAccessContext(db, row.createdBy)
   const media = sender ? await readTelegramPhotos(db, sender, 'payment_request', row.id) : { photos: [], extra: 0 }
+  // `loai` để nguyên là tên mục như mọi nút; loại khoản của phiếu đi tên riêng.
+  const { ma, noi_dung, loai, co_so, cac_khoan, nguoi_nhan, so_tien, nguoi_gui, ghi_chu } = variables
   return {
-    detail: [variables.cac_khoan, `👥 ${variables.nguoi_nhan}`, row.note && `📝 ${row.note}`]
-      .filter(Boolean)
-      .map((part) => escape(String(part)))
-      .join('\n'),
+    variables: { ma, noi_dung, loai_khoan: loai, co_so, cac_khoan, nguoi_nhan, so_tien, nguoi_gui, ghi_chu },
     photos: media.photos,
     photoCaption: telegramPhotoCaption(`${row.code} · ${row.title}`, media.extra),
   }

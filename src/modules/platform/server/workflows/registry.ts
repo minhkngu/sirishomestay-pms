@@ -1,23 +1,15 @@
 import type { recordApprovals } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
-import type { dispatchTelegramEvent } from '../notifications/dispatch'
 import type { TelegramPhoto } from '../telegram-notifications'
 
 export type ApprovalRow = typeof recordApprovals.$inferSelect
 
 export type WorkflowNotice = {
-  text?: string
+  /** Biến riêng của nút, điền vào mẫu tin của bước; trùng tên thì đè biến chung. */
+  variables?: Record<string, string | null | undefined>
   photos?: TelegramPhoto[]
   photoCaption?: string
-  /** Đoạn nối sau tin (mẫu chung hay mẫu của quy tắc), đã thoát HTML. */
-  detail?: string
-  /** Quy tắc không chọn nhóm thì đăng theo "Thông báo Telegram" của sự kiện này. */
-  event?: {
-    eventType: Parameters<typeof dispatchTelegramEvent>[1]['eventType']
-    variables: Record<string, string>
-    facilityId?: string | null
-  }
 }
 
 export type RequestExtras = {
@@ -41,7 +33,7 @@ export type WorkflowHandler = {
   rejected?: (tx: DB, row: ApprovalRow, actor: AccessContext) => Promise<void>
   /** Đơn bị rút: dọn bản ghi đang chờ, trong cùng giao dịch. */
   withdrawn?: (tx: DB, row: ApprovalRow) => Promise<void>
-  /** Nội dung riêng của tin chờ duyệt: chữ (bỏ trống thì mẫu chung) và ảnh đính kèm. */
+  /** Phần riêng của tin chờ duyệt: biến cho mẫu tin và ảnh đính kèm. */
   notice?: (db: DB, row: ApprovalRow) => Promise<WorkflowNotice>
   /** Liên kết mở bản ghi gốc và ảnh đính kèm, hiện trong popup để người duyệt xem trước khi bấm. */
   detail?: (db: DB, ctx: AccessContext, row: ApprovalRow) => Promise<RequestExtras>

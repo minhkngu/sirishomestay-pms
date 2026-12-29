@@ -74,10 +74,6 @@ async function purchaseOf(db: Pick<DB, 'select'>, id: string): Promise<PurchaseR
 const inScope = (ctx: AccessContext, facilityId: string | null) =>
   facilityId ? ctx.isAdmin || ctx.facilityIds.has(facilityId) : seesAllFacilities(ctx)
 
-const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-const summaryOf = (row: PurchaseRow) =>
-  `🛒 <b>Mua hàng · ${escape(row.code)}</b>\n${escape(row.name)} (SL ${row.quantity}) · ${formatVND(row.expectedPrice)} ₫`
-
 async function deciderOf(tx: DB, userId: string | null) {
   const ctx = userId ? await loadAccessContext(tx, userId) : null
   if (!ctx) throw new ForbiddenError('Tài khoản không còn hoạt động')
@@ -109,6 +105,17 @@ registerWorkflowHandler(...SPEND, {
     const requester = await deciderOf(tx, row.requesterId)
     await recordDecided(tx, requester, approvalInput(lot), 'rejected', 'Đã rút đơn duyệt')
   },
-  notice: async (db, row) => ({ text: summaryOf(await purchaseOf(db, row.recordId!)) }),
+  notice: async (db, row) => {
+    const lot = await purchaseOf(db, row.recordId!)
+    return {
+      variables: {
+        ma: lot.code,
+        mon_hang: lot.name,
+        so_luong: String(lot.quantity),
+        so_tien: `${formatVND(lot.expectedPrice)} ₫`,
+        ghi_chu: lot.note,
+      },
+    }
+  },
   detail,
 })
