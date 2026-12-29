@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { auditLogs, hrPayrollDisbursements, hrSalaryAdvances, userPermissions, userProfiles } from '@/db'
+import { auditLogs, hrPayrollDisbursements, hrSalaryAdvances, recordApprovals, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import { addDays, todayVN } from '@/domain/dates'
 import type { AccessContext, Permission } from '@/domain/access'
@@ -9,13 +9,11 @@ import { saveEmployee } from '@/modules/hr'
 import {
   approveSalaryAdvance,
   cancelSalaryAdvanceRequest,
-  listAdvanceApprovers,
-  loadAdvanceApproverIds,
   rejectSalaryAdvance,
   requestSalaryAdvance,
-  saveAdvanceApprovers,
 } from '@/modules/hr-payroll'
 import { createTestDb } from '../helpers/db'
+import { setGate } from '../helpers/approvers'
 
 const person = (fullName: string, permissions: Permission[] = [], isAdmin = false): AccessContext => ({
   userId: crypto.randomUUID(),
@@ -26,10 +24,10 @@ const person = (fullName: string, permissions: Permission[] = [], isAdmin = fals
   isAdmin,
 })
 const staff = person('Nhân viên')
-const approver = person('Duyệt', ['hr_advance_approve'])
-const other = person('Người khác', ['hr_advance_approve'])
+const approver = person('Duyệt', [])
+const other = person('Người khác', [])
 const noRights = person('Không quyền')
-const boss = person('Quản trị', ['hr', 'hr_payroll', 'hr_advance_approve', 'settings'], true)
+const boss = person('Quản trị', ['hr_staff', 'hr_payroll', 'settings'], true)
 
 describe('yêu cầu ứng lương: gửi, duyệt, từ chối, rút', () => {
   let db: DB, employeeId: string
@@ -46,15 +44,15 @@ describe('yêu cầu ứng lương: gửi, duyệt, từ chối, rút', () => {
 
   beforeEach(async () => {
     db = await createTestDb()
-    await db
-      .insert(userProfiles)
-      .values(
-        [staff, approver, other, noRights, boss].map((p) => ({ id: p.userId, email: p.email, fullName: p.fullName })),
-      )
-    await db.insert(userPermissions).values([
-      { userId: approver.userId, permission: 'hr_advance_approve' },
-      { userId: other.userId, permission: 'hr_advance_approve' },
-    ])
+    await db.insert(userProfiles).values(
+      [staff, approver, other, noRights, boss].map(({ userId: id, email, fullName, isAdmin }) => ({
+        id,
+        email,
+        fullName,
+        isAdmin,
+      })),
+    )
+    await setGate(db, 'hr_payroll.advance', { approverUserIds: [approver.userId, other.userId] })
     employeeId = (
       await saveEmployee(db, boss, {
         fullName: 'Nhân viên',
@@ -71,6 +69,12 @@ describe('yêu cầu ứng lương: gửi, duyệt, từ chối, rút', () => {
     expect(advance).toMatchObject({ status: 'requested', createdBy: staff.userId, employeeId, reason: 'Việc gia đình' })
     expect(advance.startMonth).toBe(paidOn.slice(0, 7))
     expect(await audits(advance.id)).toContain('hr_advance:create')
+  })
+
+  it('tắt quy tắc duyệt: gửi là vào thẳng chờ chi, không sinh đơn duyệt ẩn', async () => {
+    await setGate(db, 'hr_payroll.advance', { mode: 'off' })
+    expect((await requestSalaryAdvance(db, staff, request())).status).toBe('pending')
+    expect(await db.select().from(recordApprovals)).toHaveLength(0)
   })
 
   it('tài khoản không có hồ sơ nhân viên bị từ chối', async () => {
@@ -105,14 +109,12 @@ describe('yêu cầu ứng lương: gửi, duyệt, từ chối, rút', () => {
     expect(await audits(id)).toContain('hr_advance:update')
   })
 
-  it('người không có quyền và người tự duyệt bị từ chối; người đủ quyền nhưng không được chọn nhận tin vẫn duyệt được', async () => {
+  it('người không có quyền và người tự duyệt bị từ chối', async () => {
     const { id } = await requestSalaryAdvance(db, staff, request())
     await expect(approveSalaryAdvance(db, noRights, id)).rejects.toThrow(ForbiddenError)
-    // Danh sách chỉ quyết định ai nhận tin: người đủ quyền ngoài danh sách vẫn duyệt được
-    await saveAdvanceApprovers(db, boss, { userIds: [other.userId] })
     expect((await approveSalaryAdvance(db, approver, id)).status).toBe('pending')
     // Nhân viên có quyền duyệt cũng không tự duyệt được yêu cầu của mình
-    const self = person('Tự duyệt', ['hr_advance_approve'])
+    const self = person('Tự duyệt', [])
     await db.insert(userProfiles).values({ id: self.userId, email: self.email, fullName: self.fullName })
     await saveEmployee(db, boss, {
       fullName: 'Tự duyệt',
@@ -120,12 +122,12 @@ describe('yêu cầu ứng lương: gửi, duyệt, từ chối, rút', () => {
       startDate: '2026-01-01',
       userProfileId: self.userId,
     })
-    await saveAdvanceApprovers(db, boss, { userIds: [] })
+    await setGate(db, 'hr_payroll.advance', { approverUserIds: [self.userId] })
     const mine = await requestSalaryAdvance(db, self, request())
     await expect(approveSalaryAdvance(db, self, mine.id)).rejects.toThrow(ForbiddenError)
   })
 
-  it('quản trị viên tự duyệt được yêu cầu của mình, kể cả khi không nằm trong danh sách nhận tin', async () => {
+  it('quản trị viên tự duyệt được yêu cầu của mình, kể cả khi không nằm trong danh sách người duyệt', async () => {
     await saveEmployee(db, boss, {
       fullName: 'Quản trị',
       group: 'customer_service',
@@ -162,12 +164,8 @@ describe('yêu cầu ứng lương: gửi, duyệt, từ chối, rút', () => {
     expect((await requestSalaryAdvance(db, staff, request())).status).toBe('requested')
   })
 
-  it('chỉ chọn được người đang hoạt động có quyền Duyệt ứng lương làm người nhận tin', async () => {
-    await expect(saveAdvanceApprovers(db, boss, { userIds: [noRights.userId] })).rejects.toThrow(ValidationError)
-    expect(await saveAdvanceApprovers(db, boss, { userIds: [approver.userId] })).toEqual([approver.userId])
-    expect([...(await loadAdvanceApproverIds(db))!]).toEqual([approver.userId])
-    const list = await listAdvanceApprovers(db)
-    expect(list.find((p) => p.id === approver.userId)).toMatchObject({ selected: true, active: true })
-    expect(list.find((p) => p.id === other.userId)).toMatchObject({ selected: false, active: false })
+  it('quy tắc tắt duyệt: yêu cầu vào thẳng chờ chi', async () => {
+    await setGate(db, 'hr_payroll.advance', { mode: 'off' })
+    expect((await requestSalaryAdvance(db, staff, request())).status).toBe('pending')
   })
 })

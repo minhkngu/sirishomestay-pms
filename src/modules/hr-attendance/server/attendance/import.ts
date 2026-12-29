@@ -30,7 +30,7 @@ class Rollback extends Error {}
  * (cùng kiểm tra trùng giờ, kỳ lương đã chốt, ngày làm việc). `commit = false` chạy thật rồi hoàn tác để xem trước.
  */
 async function processRows(db: DB, ctx: AccessContext, rows: AttendanceImportRow[], commit: boolean) {
-  assertCan(ctx, 'hr_attendance')
+  assertCan(ctx, 'hr_timesheet.attendance')
   if (rows.length === 0) throw new ValidationError('File không có dòng chấm công nào')
   if (rows.length > MAX_ATTENDANCE_IMPORT_ROWS)
     throw new ValidationError(`Tối đa ${MAX_ATTENDANCE_IMPORT_ROWS} dòng mỗi lần nhập`)
@@ -118,7 +118,7 @@ export async function runAttendanceImport(db: DB, ctx: AccessContext, rows: Atte
 
 /** Dòng điền sẵn của file mẫu: mỗi nhân viên CSKH còn làm việc trong tháng, mỗi ngày một dòng (chưa có giờ). */
 export async function attendanceTemplateRows(db: DB, ctx: AccessContext, month: string) {
-  assertCan(ctx, 'hr_attendance')
+  assertCan(ctx, 'hr_timesheet.attendance')
   const last = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`
   const employees = await db
     .select()

@@ -1,31 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import {
-  effectiveLevel,
   grantFromTrace,
   levelChoices,
-  setOwnLevel,
+  levelOf,
   summarizeAccess,
+  withLevel,
 } from '@/modules/users/domain/permission-matrix'
 
 describe('ma trận quyền', () => {
-  it('chỉ hiện mức mà nghiệp vụ hỗ trợ; giữ mức cũ vượt trần để không mất quyền âm thầm', () => {
-    expect(levelChoices('rooms', 'none')).toEqual(['none', 'view', 'edit', 'delete'])
-    expect(levelChoices('users', 'none')).toEqual(['none', 'view'])
-    expect(levelChoices('users', 'edit')).toEqual(['none', 'view', 'edit'])
-    expect(levelChoices('templates', 'none')).not.toContain('delete')
+  it('chỉ hiện mức mà khoá quyền hỗ trợ', () => {
+    expect(levelChoices('rooms')).toEqual(['none', 'view', 'edit', 'delete'])
+    expect(levelChoices('hr_payroll')).toEqual(['none', 'view', 'edit'])
+    expect(levelChoices('payment_requests.pay')).toEqual(['none', 'edit'])
   })
 
-  it('mức hiệu lực là mức cao hơn giữa cấp riêng và vai trò', () => {
-    expect(effectiveLevel(['rooms_view'], ['rooms'], 'rooms')).toBe('edit')
-    expect(effectiveLevel(['rooms', 'rooms_delete'], ['rooms_view'], 'rooms')).toBe('delete')
-  })
-
-  it('chọn mức bằng mức vai trò thì bỏ phần cấp riêng của trang đó, không đụng trang khác', () => {
-    expect(setOwnLevel(['rooms', 'invoices'], ['rooms_view'], 'rooms', 'view')).toEqual(['invoices'])
-    expect(new Set(setOwnLevel(['invoices'], ['rooms_view'], 'rooms', 'delete'))).toEqual(
-      new Set(['invoices', 'rooms', 'rooms_delete']),
-    )
-    expect(setOwnLevel(['rooms'], [], 'rooms', 'none')).toEqual([])
+  it('đặt mức thay đúng bộ quyền của khoá và giữ nguyên khoá khác', () => {
+    expect(withLevel(['rooms', 'rooms:delete', 'invoices'], 'rooms', 'view')).toEqual(['invoices', 'rooms:view'])
+    expect(withLevel(['invoices'], 'rooms', 'delete')).toEqual(['invoices', 'rooms', 'rooms:delete'])
+    expect(withLevel(['rooms'], 'rooms', 'none')).toEqual([])
+    expect(levelOf(new Set(['rooms:delete']), 'rooms')).toBe('none')
   })
 
   it('thẻ quyền hiệu lực tóm tắt bốn dòng', () => {
@@ -33,7 +26,7 @@ describe('ma trận quyền', () => {
       isAdmin: false,
       allFacilities: false,
       facilityNames: ['Bình Thạnh'],
-      permissions: ['rooms', 'rooms_delete', 'invoices_view', 'payments_approve'],
+      permissions: ['rooms', 'rooms:delete', 'invoices:view', 'payment_requests.pay'],
       telegramLinked: true,
       employeeName: null,
     })
@@ -41,7 +34,7 @@ describe('ma trận quyền', () => {
       { label: 'Phạm vi', text: '1 cơ sở: Bình Thạnh' },
       { label: 'Sửa được', text: 'Phòng (xoá được)' },
       { label: 'Chỉ xem', text: 'Hoá đơn' },
-      { label: 'Duyệt và liên kết', text: expect.stringContaining('Duyệt chi · Telegram đã liên kết') },
+      { label: 'Thao tác và liên kết', text: expect.stringContaining('Chi tiền · Telegram đã liên kết') },
     ])
     expect(
       summarizeAccess({
@@ -62,17 +55,17 @@ describe('ma trận quyền', () => {
 })
 
 describe('Bật thử từ Soi quyền', () => {
-  const current = { permissions: ['invoices_view' as const], facilityIds: ['f1'] }
+  const current = { permissions: ['invoices:view' as const], facilityIds: ['f1'] }
   const all = ['f1', 'f2']
   const entry = { permission: 'rooms' as const, allowed: false, sources: [] }
 
   it('thêm đúng quyền theo thao tác bị chặn', () => {
     expect(
       grantFromTrace(current, { ...entry, kind: 'view', reason: 'missing_permission' }, all).permissions,
-    ).toContain('rooms_view')
+    ).toContain('rooms:view')
     expect(
       grantFromTrace(current, { ...entry, kind: 'delete', reason: 'missing_permission' }, all).permissions,
-    ).toEqual(expect.arrayContaining(['invoices_view', 'rooms', 'rooms_delete']))
+    ).toEqual(expect.arrayContaining(['invoices:view', 'rooms', 'rooms:delete']))
   })
 
   it('ngoài phạm vi thì thêm cơ sở; bản ghi Chung thì bật tất cả cơ sở', () => {

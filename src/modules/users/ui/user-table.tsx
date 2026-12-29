@@ -13,9 +13,10 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import type { UserRow } from '../server/users/queries'
 import { EffectiveAccessCard } from './effective-access-card'
-import { PermissionGrid } from './permission-grid'
+import { GrantList } from './grant-list'
 import { deleteUser } from '../server/users/actions'
-import { UserForm } from './user-form'
+import type { SavedRules } from '../server/table-permissions/service'
+import { UserEditor } from './user-editor'
 
 type RoleOption = { id: string; name: string; permissions: UserRow['permissions']; isSystem: boolean }
 
@@ -26,8 +27,15 @@ export function UserTable({
   currentUserId,
   canManage,
   employeeNames,
+  roleRules,
+  userRules,
+  canSandbox,
 }: {
   users: UserRow[]
+  /** Quy tắc bảng của vai trò và quy tắc chỉnh riêng; chỉ gửi cho quản trị viên. */
+  roleRules: SavedRules
+  userRules: SavedRules
+  canSandbox: boolean
   /** Tên hồ sơ nhân viên theo mã tài khoản. */
   employeeNames: Record<string, string>
   currentUserId: string
@@ -37,7 +45,9 @@ export function UserTable({
   facilities: { id: string; name: string }[]
 }) {
   const roleNames = roles.map((r) => r.name)
-  const [editing, setEditing] = useState<UserRow | null>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  // Đọc lại từ danh sách mới nhất để quyền vừa lưu hiện ngay trong popup.
+  const editing = users.find((u) => u.id === editingId)
   const [viewing, setViewing] = useState<UserRow | null>(null)
   const [deleting, setDeleting] = useState<UserRow | null>(null)
   const remove = async (u: UserRow) => {
@@ -169,7 +179,7 @@ export function UserTable({
                 <td data-m="tools" className="w-px whitespace-nowrap px-3.5 py-2.5">
                   {canManage && (
                     <RowActions>
-                      <RowEditButton label={`Sửa ${u.fullName}`} onClick={() => setEditing(u)} />
+                      <RowEditButton label={`Sửa ${u.fullName}`} onClick={() => setEditingId(u.id)} />
                       {u.id !== currentUserId && (
                         <RowDeleteButton label={`Xoá ${u.fullName}`} onClick={() => setDeleting(u)} />
                       )}
@@ -186,17 +196,20 @@ export function UserTable({
         <FormDialog
           title="Chỉnh sửa người dùng"
           description={editing.email}
-          size="xl"
+          size="lg"
           open
-          onOpenChange={(o) => !o && setEditing(null)}
+          onOpenChange={(o) => !o && setEditingId(null)}
         >
-          <UserForm
+          <UserEditor
             key={editing.id}
             facilities={facilities}
             roles={roles}
+            roleRules={roleRules}
+            userRules={userRules}
             user={editing}
-            onSaved={() => setEditing(null)}
-            canSandbox={editing.id !== currentUserId}
+            onSaved={() => setEditingId(null)}
+            currentUserId={currentUserId}
+            canSandbox={canSandbox}
             employeeName={employeeNames[editing.id]}
           />
         </FormDialog>
@@ -218,13 +231,7 @@ export function UserTable({
               telegramLinked={!!viewing.telegramUserId}
               employeeName={employeeNames[viewing.id] ?? null}
             />
-            <PermissionGrid
-              value={viewing.permissions}
-              inherited={viewing.permissionSources}
-              disabled={viewing.isAdmin}
-              readOnly={!viewing.isAdmin}
-              onChange={() => {}}
-            />
+            {!viewing.isAdmin && <GrantList value={viewing.permissions} />}
           </div>
         </FormDialog>
       )}

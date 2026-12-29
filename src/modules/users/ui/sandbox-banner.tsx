@@ -11,7 +11,7 @@ import type { Permission } from '@/domain/access'
 import type { UserRow } from '../server/users/queries'
 import { grantFromTrace } from '../domain/permission-matrix'
 import { exitSandbox, startSandbox } from '../server/sandbox/actions'
-import { PermissionGrid } from './permission-grid'
+import { GrantList } from './grant-list'
 import { SandboxXray } from './sandbox-xray'
 
 type Override = { permissions: Permission[]; facilityIds: string[]; allFacilities?: boolean }
@@ -218,10 +218,10 @@ export function SandboxBanner({
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
                 <div className="pt-3">
-                  <PermissionGrid
+                  <GrantList
                     value={permissions}
                     onChange={(next) => apply({ permissions: next, facilityIds })}
-                    readOnly={busy}
+                    disabled={busy}
                   />
                 </div>
               </div>

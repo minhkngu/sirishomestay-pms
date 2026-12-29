@@ -87,11 +87,27 @@ describe('đăng ký resolver và loader', () => {
     expect(bad).toEqual([])
   })
 
-  it('mọi API route.ts import registrations', () => {
+  // Route chỉ đọc, được gọi dày (chuông, nút chia sẻ): cố ý không nạp registrations để khởi động lạnh nhẹ.
+  const LIGHT_ROUTES = [
+    'src/app/api/notifications/route.ts',
+    'src/app/api/notifications/unread/route.ts',
+    'src/app/api/telegram/share/route.ts',
+  ]
+  const importsRegistrations = (f: string) => importsOf(read(f)).some((s) => registrationsSpecifier.test(s))
+
+  it('mọi API route.ts import registrations, trừ các route nhẹ', () => {
     const routes = walk(join(ROOT, 'src/app/api')).filter((f) => /(\\|\/)route\.ts$/.test(f))
     expect(routes.length).toBeGreaterThan(0)
-    const bad = routes.filter((f) => !importsOf(read(f)).some((s) => registrationsSpecifier.test(s))).map(rel)
+    const bad = routes.filter((f) => !LIGHT_ROUTES.includes(rel(f)) && !importsRegistrations(f)).map(rel)
     expect(bad).toEqual([])
+  })
+
+  it('route nhẹ chỉ đọc và không nạp registrations', () => {
+    for (const path of LIGHT_ROUTES) {
+      expect(importsRegistrations(join(ROOT, path)), path).toBe(false)
+      // Thêm thao tác ghi thì phải nạp registrations và bỏ khỏi danh sách này.
+      expect(read(join(ROOT, path)), path).not.toMatch(/export (async )?(function|const) (POST|PUT|PATCH|DELETE)\b/)
+    }
   })
 
   it('layout (app) import registrations', () => {

@@ -77,7 +77,7 @@ describe('thread trao đổi trong sự cố', () => {
   })
 
   it('chỉ người có quyền Sự cố ở toà đó mới gửi, chỉ xem thì đọc được; không có tên thì không thấy', async () => {
-    const viewer = ctxOf(b, ['incidents_view'], [facilityId])
+    const viewer = ctxOf(b, ['incidents:view'], [facilityId])
     const outsider = ctxOf(b, ['incidents'], [otherFacilityId])
     await expect(addIncidentComment(db, viewer, incidentId, { body: 'x' })).rejects.toBeInstanceOf(ForbiddenError)
     await expect(addIncidentComment(db, outsider, incidentId, { body: 'x' })).rejects.toBeInstanceOf(NotFoundError)

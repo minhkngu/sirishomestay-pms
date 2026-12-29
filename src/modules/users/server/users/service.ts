@@ -1,10 +1,10 @@
 import { eq, inArray } from 'drizzle-orm'
-import { roles, userProfiles, userFacilities, userPermissions, userRoles } from '@/db'
+import { roles, userFieldPermissions, userProfiles, userFacilities, userRoles, userTablePermissions } from '@/db'
 import type { DB } from '@/db/client'
-import { ForbiddenError, type AccessContext, type Permission } from '@/domain/access'
+import { ForbiddenError, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { recordAudit, runDeactivationHandlers, type AfterDeactivate } from '@/modules/platform'
-import { assertDeleteNeedsUse } from '../roles/service'
+import { applyUserTableChanges } from '../table-permissions/service'
 import { userAccessInput, userProfileInput, type UserAccessInput, type UserProfileInput } from './schemas'
 
 export type { UserAccessInput }
@@ -22,15 +22,9 @@ function parseOrThrow<T>(
   throw new ValidationError(parsed.error.issues[0]?.message ?? 'Thông tin chưa hợp lệ', fieldErrors)
 }
 
-/** Kiểm dữ liệu quyền, vai trò; trả về quyền riêng đã bỏ trùng và danh sách vai trò đã bỏ trùng. */
-async function checkAccess(
-  tx: Pick<DB, 'select'>,
-  ctx: AccessContext,
-  input: { isAdmin: boolean; roleIds: string[]; permissions: Permission[] },
-): Promise<{ permissions: Permission[]; roleIds: string[] }> {
-  const permissions = [...new Set(input.permissions)]
+/** Kiểm vai trò; trả về danh sách đã bỏ trùng. */
+async function checkRoles(tx: Pick<DB, 'select'>, input: { isAdmin: boolean; roleIds: string[] }): Promise<string[]> {
   const roleIds = [...new Set(input.roleIds)]
-  assertDeleteNeedsUse(permissions)
   if (roleIds.length) {
     const found = await tx.select().from(roles).where(inArray(roles.id, roleIds))
     if (found.length !== roleIds.length)
@@ -38,7 +32,7 @@ async function checkAccess(
     if (found.some((r) => r.isSystem) && !input.isAdmin)
       throw new ValidationError('Vai trò Admin cần bật quyền admin', { roleIds: 'Vai trò Admin cần bật quyền admin' })
   }
-  return { permissions, roleIds }
+  return roleIds
 }
 
 /** Chỉ admin được thêm, sửa, khoá, xoá người dùng khác. */
@@ -55,13 +49,12 @@ export async function assertCanSetPassword(db: Pick<DB, 'select'>, ctx: AccessCo
 
 type AccessSource = { isAdmin: boolean; allFacilities: boolean; facilityIds: string[] }
 
-/** Dữ liệu quyền, vai trò, cơ sở sẽ ghi: quản trị viên không giữ dòng riêng; tất cả cơ sở thì bỏ danh sách cơ sở lẻ. */
-function accessRows(input: AccessSource, permissions: Permission[], roleIds: string[]) {
+/** Vai trò và cơ sở sẽ ghi: quản trị viên không giữ dòng riêng; tất cả cơ sở thì bỏ danh sách cơ sở lẻ. */
+function accessRows(input: AccessSource, roleIds: string[]) {
   const allFacilities = !input.isAdmin && input.allFacilities
   return {
     allFacilities,
     facilityIds: input.isAdmin || allFacilities ? [] : [...new Set(input.facilityIds)],
-    permissions: input.isAdmin ? [] : permissions,
     roleIds: input.isAdmin ? [] : roleIds,
   }
 }
@@ -69,17 +62,15 @@ function accessRows(input: AccessSource, permissions: Permission[], roleIds: str
 async function insertAccessRows(
   tx: Pick<DB, 'insert'>,
   userId: string,
-  rows: { facilityIds: string[]; permissions: Permission[]; roleIds: string[] },
+  rows: { facilityIds: string[]; roleIds: string[] },
 ): Promise<void> {
   if (rows.facilityIds.length)
     await tx.insert(userFacilities).values(rows.facilityIds.map((facilityId) => ({ userId, facilityId })))
-  if (rows.permissions.length)
-    await tx.insert(userPermissions).values(rows.permissions.map((permission) => ({ userId, permission })))
   if (rows.roleIds.length) await tx.insert(userRoles).values(rows.roleIds.map((roleId) => ({ userId, roleId })))
 }
 
 /**
- * Thay toàn bộ cơ sở, quyền, vai trò và trạng thái của người dùng.
+ * Thay toàn bộ cơ sở, vai trò và trạng thái của người dùng.
  * Khoá tài khoản thì các phần việc gắn với người đó được chuyển giao; trả việc cần làm tiếp (báo tin).
  */
 export async function saveUserAccess(
@@ -96,13 +87,12 @@ export async function saveUserAccess(
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(userProfiles).where(eq(userProfiles.id, userId))
     if (!before) throw new ValidationError('Không tìm thấy người dùng')
-    const { permissions, roleIds } = await checkAccess(tx, ctx, input)
+    const roleIds = await checkRoles(tx, input)
     const oldFacilities = await tx.select().from(userFacilities).where(eq(userFacilities.userId, userId))
-    const oldPermissions = await tx.select().from(userPermissions).where(eq(userPermissions.userId, userId))
     const oldRoles = await tx.select().from(userRoles).where(eq(userRoles.userId, userId))
 
     // Admin có mọi quyền ở mọi cơ sở nên không giữ dòng quyền, vai trò hay cơ sở riêng
-    const saved = accessRows(input, permissions, roleIds)
+    const saved = accessRows(input, roleIds)
     await tx
       .update(userProfiles)
       .set({
@@ -114,9 +104,13 @@ export async function saveUserAccess(
       })
       .where(eq(userProfiles.id, userId))
     await tx.delete(userFacilities).where(eq(userFacilities.userId, userId))
-    await tx.delete(userPermissions).where(eq(userPermissions.userId, userId))
     await tx.delete(userRoles).where(eq(userRoles.userId, userId))
     await insertAccessRows(tx, userId, saved)
+    // Thành quản trị viên thì bỏ luôn quyền chỉnh riêng, để sau này gỡ quyền quản trị không sống lại quy tắc cũ.
+    const clearedTables = input.isAdmin
+      ? await tx.delete(userTablePermissions).where(eq(userTablePermissions.userId, userId)).returning()
+      : []
+    if (input.isAdmin) await tx.delete(userFieldPermissions).where(eq(userFieldPermissions.userId, userId))
 
     await recordAudit(tx, ctx, {
       action: 'update',
@@ -130,7 +124,7 @@ export async function saveUserAccess(
         allFacilities: before.allFacilities,
         roleIds: oldRoles.map((r) => r.roleId),
         facilityIds: oldFacilities.map((f) => f.facilityId),
-        permissions: oldPermissions.map((p) => p.permission),
+        ...(clearedTables.length && { ownTableRules: clearedTables.map((r) => r.tableKey) }),
       },
       after: {
         fullName: input.fullName,
@@ -139,9 +133,11 @@ export async function saveUserAccess(
         allFacilities: saved.allFacilities,
         roleIds: saved.roleIds,
         facilityIds: saved.facilityIds,
-        permissions: saved.permissions,
       },
     })
+    // Quyền chỉnh riêng gửi cùng nút Lưu; quản trị viên không có quyền riêng nên bỏ qua.
+    if (!input.isAdmin && input.tableRules)
+      await applyUserTableChanges(tx, ctx, { id: userId, fullName: input.fullName }, input.tableRules)
     return before.isActive && !input.isActive ? runDeactivationHandlers(tx, ctx, userId) : []
   })
 }
@@ -193,8 +189,8 @@ export async function createUserProfile(
   assertAdmin(ctx)
   const input: UserProfileInput = parseOrThrow(userProfileInput, rawInput)
   await db.transaction(async (tx) => {
-    const { permissions, roleIds } = await checkAccess(tx, ctx, input)
-    const saved = accessRows(input, permissions, roleIds)
+    const roleIds = await checkRoles(tx, input)
+    const saved = accessRows(input, roleIds)
     await tx.insert(userProfiles).values({
       id: authUserId,
       email: input.email,
@@ -216,7 +212,6 @@ export async function createUserProfile(
         allFacilities: saved.allFacilities,
         roleIds: saved.roleIds,
         facilityIds: saved.facilityIds,
-        permissions: saved.permissions,
       },
     })
   })

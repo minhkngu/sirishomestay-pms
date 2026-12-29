@@ -52,7 +52,7 @@ const context = (permissions: Permission[], facilityId: string): AccessContext =
 
 describe('thanh lý nối ví và chuyển phòng', () => {
   let db: DB, facilityId: string, leaseId: string, roomId: string, room2Id: string, tenantId: string
-  const ctx = () => context(['tenants', 'contracts', 'invoices', 'contracts_delete'], facilityId)
+  const ctx = () => context(['customers', 'contracts', 'invoices', 'contracts:delete'], facilityId)
   // Hoá đơn tháng 11 (9 triệu) đã duyệt và thu đủ (chuyển phòng yêu cầu hợp đồng cũ hết nợ); cọc 9 triệu đã thu
   beforeEach(async () => {
     db = await createTestDb()
@@ -944,7 +944,7 @@ describe('thanh lý nối ví và chuyển phòng', () => {
     it('huỷ chuyển phòng thiếu quyền xoá hợp đồng thì từ chối trước khi làm gì', async () => {
       await change()
       await expect(
-        cancelRoomChange(db, context(['tenants', 'contracts'], facilityId), leaseId, storage),
+        cancelRoomChange(db, context(['customers', 'contracts'], facilityId), leaseId, storage),
       ).rejects.toThrow()
       expect((await db.select().from(leases).where(eq(leases.id, leaseId)))[0].status).toBe('ended')
     })

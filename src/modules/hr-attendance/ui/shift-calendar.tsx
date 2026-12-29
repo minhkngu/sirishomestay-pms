@@ -11,10 +11,11 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core'
 import { useState } from 'react'
+import Link from 'next/link'
 import { CSS } from '@dnd-kit/utilities'
 import { PlusIcon as Plus } from '@phosphor-icons/react/ssr'
 import { Badge } from '@/components/ui/badge'
-import { formatDateVN } from '@/domain/dates'
+import { addDays, calendarRange, formatDateVN } from '@/domain/dates'
 import { cn } from '@/lib/utils'
 import type { EmployeeOption } from '@/modules/hr'
 import type { ShiftTemplateOption, ShiftView } from '@/modules/hr-schedule'
@@ -170,6 +171,7 @@ function CalendarShift({
 
 export function ShiftCalendar({
   sheet,
+  around,
   shifts,
   employees,
   canEdit,
@@ -184,6 +186,8 @@ export function ShiftCalendar({
   shiftTemplates,
 }: {
   sheet: Timesheet
+  /** Bảng công tháng trước và sau, cho các ngày lẻ đầu và cuối tuần (chỉ xem). */
+  around: readonly Timesheet[]
   shifts: ShiftView[]
   employees: EmployeeOption[]
   canEdit: boolean
@@ -218,6 +222,58 @@ export function ShiftCalendar({
     const day = event.over?.data.current?.day as string | undefined
     if (shift && day && day !== dayVN(shift.startsAt)) onMove(shift, day, shift.employeeId)
   }
+  const month = sheet.days[0].slice(0, 7)
+  const { from, to } = calendarRange(month)
+  const before: string[] = []
+  for (let day = from; day < sheet.days[0]; day = addDays(day, 1)) before.push(day)
+  const after: string[] = []
+  for (let day = addDays(sheet.days[sheet.days.length - 1], 1); day < to; day = addDays(day, 1)) after.push(day)
+  /** Ngày thuộc tháng khác: hiện ca và công để đủ tuần; muốn sửa thì mở tháng đó. */
+  const outsideDay = (day: string) => {
+    const other = around.find((item) => item.days.includes(day))
+    const i = other?.days.indexOf(day) ?? -1
+    return (
+      <Link
+        key={day}
+        href={`/hr/timesheet?month=${day.slice(0, 7)}`}
+        aria-label={`Ngày ${formatDateVN(day)}: mở tháng ${day.slice(5, 7)}`}
+        className="block min-h-24 border-t border-r border-border/60 bg-muted/30 p-2 opacity-60 hover:opacity-100"
+      >
+        <span className="mb-1 block text-xs font-semibold text-muted-foreground">
+          {Number(day.slice(8))}/{Number(day.slice(5, 7))}
+        </span>
+        {DEPARTMENTS.map((department) => {
+          const rows = (other?.rows ?? []).filter((row) => row.group === department.group && visible(row, row.cells[i]))
+          if (!rows.length) return null
+          return (
+            <section key={department.group} className="mt-1.5 first-of-type:mt-0">
+              <h3 className={cn('mb-0.5 text-xs font-semibold', department.text)}>{department.name}</h3>
+              {rows.map((row) => {
+                const cell = row.cells[i]
+                const times = cell.shifts.map((shift) => `${shift.start}–${shift.end}`)
+                const worked = actual(row.employeeId, day)
+                return (
+                  <span
+                    key={row.employeeId}
+                    className={cn(CHIP, colorOf(row.employeeId).bar, colorOf(row.employeeId).tint)}
+                  >
+                    {times.map((time) => (
+                      <span key={time} className="block font-semibold tabular-nums">
+                        {time}
+                      </span>
+                    ))}
+                    <span className="block font-medium break-words">{row.fullName}</span>
+                    {!times.length && cell.status !== 'default' && <span className="block">{statusText(cell)}</span>}
+                    {worked && <span className="block text-muted-foreground tabular-nums">Công {worked}</span>}
+                  </span>
+                )
+              })}
+            </section>
+          )
+        })}
+      </Link>
+    )
+  }
   return (
     <>
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-label="Chú thích nhân viên">
@@ -250,9 +306,7 @@ export function ShiftCalendar({
                 {day}
               </div>
             ))}
-            {Array.from({ length: (new Date(`${sheet.days[0]}T00:00:00Z`).getUTCDay() + 6) % 7 }, (_, i) => (
-              <div key={`empty-${i}`} className="min-h-24 border-t border-r bg-muted/30" />
-            ))}
+            {before.map(outsideDay)}
             {sheet.days.map((day, i) => (
               <CalendarDay key={day} day={day} canEdit={canEdit && !pending} onAdd={onAdd}>
                 {DEPARTMENTS.map((department) => {
@@ -323,6 +377,7 @@ export function ShiftCalendar({
                 })}
               </CalendarDay>
             ))}
+            {after.map(outsideDay)}
           </div>
         </div>
       </DndContext>

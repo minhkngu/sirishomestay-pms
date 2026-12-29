@@ -44,7 +44,7 @@ describe('liên hệ', () => {
   it('quyền Xem chỉ xem được: tạo, sửa, xoá bị chặn', async () => {
     const editor = context(['contacts'])
     const created = await createContact(db, editor, input)
-    const viewer = context(['contacts_view'])
+    const viewer = context(['contacts:view'])
     expect((await listContacts(db, viewer, {})).map((c) => c.name)).toEqual(['Anh Tư'])
     await expect(createContact(db, viewer, input)).rejects.toThrow(ForbiddenError)
     await expect(archiveContact(db, viewer, created.id, true)).rejects.toThrow(ForbiddenError)
@@ -91,7 +91,7 @@ describe('liên hệ', () => {
   })
 
   it('xoá: có liên kết thì chặn, không liên kết thì cần quyền Xoá', async () => {
-    const ctx = context(['contacts', 'contacts_delete'])
+    const ctx = context(['contacts', 'contacts:delete'])
     const a = await createContact(db, ctx, input)
     await setContactLinks(db, ctx, { entityType: 'incident', entityId: crypto.randomUUID(), contactIds: [a.id] })
     await expect(deleteContact(db, ctx, a.id)).rejects.toThrow(ValidationError)

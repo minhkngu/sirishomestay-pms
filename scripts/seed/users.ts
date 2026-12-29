@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
-import { roles, userFacilities, userPermissions, userProfiles } from '@/db'
+import { roles, userFacilities, userProfiles, userRoles } from '@/db'
 import type { Permission } from '@/domain/access'
+import { createRoleWith } from './grant'
 import type { SeedModule } from './types'
 
 const USERS: { email: string; name: string; facilities: string[] | 'none'; perms: Permission[]; isAdmin?: boolean }[] =
@@ -16,22 +17,27 @@ const USERS: { email: string; name: string; facilities: string[] | 'none'; perms
       email: 'lan@siris.demo',
       name: 'Lan — Quản lý Thảo Điền',
       facilities: ['TD'],
-      perms: ['tenants', 'contracts', 'invoices', 'cashbook'],
+      perms: ['customers', 'contracts', 'invoices', 'cashbook'],
     },
     { email: 'minh@siris.demo', name: 'Minh — Kế toán', facilities: ['TD', 'BT'], perms: ['invoices', 'cashbook'] },
     {
       email: 'hung@siris.demo',
       name: 'Hùng — Kỹ thuật Bình Thạnh',
       facilities: ['BT'],
-      perms: ['meters', 'assets', 'catalog', 'purchasing', 'incidents'],
+      perms: ['meters', 'assets', 'assets.catalog', 'purchasing', 'incidents'],
     },
     {
       email: 'vy@siris.demo',
       name: 'Vy — Lễ tân Thảo Điền',
       facilities: ['TD'],
-      perms: ['tenants', 'contracts', 'meters'],
+      perms: ['customers', 'contracts', 'meters'],
     },
   ]
+
+const SAMPLE_ROLES: [string, Permission[]][] = [
+  ['Kế toán', ['invoices', 'cashbook', 'meters']],
+  ['Lễ tân ngắn hạn', ['customers', 'housekeeping', 'operating_cash']],
+]
 
 export const userSeed: SeedModule = {
   name: 'users',
@@ -43,20 +49,18 @@ export const userSeed: SeedModule = {
   },
   async run({ db, auth, password, state }) {
     // Vai trò mẫu; chạy lại không tạo trùng
-    await db
-      .insert(roles)
-      .values([
-        { name: 'Kế toán', permissions: ['invoices', 'cashbook', 'meters'] },
-        { name: 'Lễ tân ngắn hạn', permissions: ['tenants', 'housekeeping', 'short_term_cash'] },
-      ])
-      .onConflictDoNothing({ target: roles.name })
+    const have = new Set((await db.select({ name: roles.name }).from(roles)).map((r) => r.name))
+    for (const [name, permissions] of SAMPLE_ROLES) if (!have.has(name)) await createRoleWith(db, name, permissions)
     for (const u of USERS) {
       const id = await auth.createUser(u.email, password)
       state.userIds[u.email] = id
       await db
         .insert(userProfiles)
         .values({ id, email: u.email, fullName: u.name, isDemo: true, isAdmin: u.isAdmin ?? false })
-      await db.insert(userPermissions).values(u.perms.map((permission) => ({ userId: id, permission })))
+      if (!u.isAdmin) {
+        const roleId = await createRoleWith(db, `Riêng: ${u.name}`, u.perms)
+        await db.insert(userRoles).values({ userId: id, roleId })
+      }
       if (u.facilities !== 'none') {
         await db
           .insert(userFacilities)

@@ -9,7 +9,7 @@ const TONE: Record<StatusTone, string> = {
   danger: 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)]',
   muted: 'border-[var(--status-muted-border)] bg-[var(--status-muted-bg)] text-[var(--status-muted-fg)]',
   /** Nhãn phân loại không mang ý nghĩa trạng thái (loại đơn, danh mục, vị trí). */
-  plain: 'border-border/70 bg-muted/50 text-foreground/80',
+  plain: 'border-border/70 bg-muted/50 text-foreground',
   /** Trạng thái đang diễn ra hoặc đã nhận, màu thương hiệu. */
   info: 'border-primary/30 bg-primary/10 text-primary',
   /** Ba màu phân loại: dùng khi cần nhìn là tách được loại, không mang ý nghĩa trạng thái. */

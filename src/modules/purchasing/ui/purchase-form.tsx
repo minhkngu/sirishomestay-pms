@@ -1,5 +1,6 @@
 'use client'
 
+import { approvalSent } from '@/components/approval-sent'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { CheckIcon as Check, PlusIcon as Plus, MagnifyingGlassIcon as Search } from '@phosphor-icons/react/ssr'
@@ -294,6 +295,7 @@ export function PurchaseFormDialog({
         note,
         contactIds,
       })
+      if (approvalSent(r)) return onOpenChange(false)
       if (!r.ok) return void setError(r.error)
       toast.success('Đã tạo lô mua hàng')
       onOpenChange(false)

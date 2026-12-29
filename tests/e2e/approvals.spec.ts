@@ -32,21 +32,20 @@ test('quản trị viên duyệt yêu cầu ứng lương ở trang Duyệt rồ
   await expect(row.getByText('Đã duyệt')).toBeVisible()
   await expect(row.getByRole('button', { name: 'Chi', exact: true })).toHaveCount(0)
 
-  // Bảng ứng lương chỉ để xem; chi ở Đề nghị chi: chuyển khoản, không báo Telegram
+  // Bảng ứng lương chỉ để xem; chi ở Đề nghị chi: chuyển khoản
   await admin.goto('/hr/advances')
-  await expect(admin.getByRole('button', { name: 'Đã chi', exact: true })).toHaveCount(0)
+  await expect(admin.getByRole('button', { name: 'Xác nhận đã chi', exact: true })).toHaveCount(0)
   await admin.goto('/payments')
   await admin
     .getByRole('region', { name: /Ứng lương chờ chi/ })
     .getByRole('row')
     .filter({ hasText: '1.500.000' })
     .first()
-    .getByRole('button', { name: 'Đã chi', exact: true })
+    .getByRole('button', { name: 'Xác nhận đã chi', exact: true })
     .click()
   const dialog = admin.getByRole('dialog')
   await dialog.getByLabel('Nguồn chi').click()
   await admin.getByRole('option', { name: 'Chuyển khoản' }).click()
-  await dialog.getByRole('checkbox', { name: 'Báo vào nhóm Telegram' }).click()
   await dialog.getByRole('button', { name: 'Xác nhận đã chi' }).click()
   await expect(admin.getByText('Đã đánh dấu đã chi')).toBeVisible()
 })
@@ -86,17 +85,21 @@ test('người gửi mở đơn thành popup tại trang Duyệt và rút đơn 
   await expect(row).toHaveCount(0)
 })
 
-test('Đề nghị chi chỉ có khoản chờ chi và đã chi; phiếu chưa duyệt có đường sang trang Duyệt', async ({ page }) => {
+test('Đề nghị chi chỉ có hai trạng thái của tiền và không duyệt tại đây', async ({ page }) => {
   await signIn(page, 'admin')
-  await page.goto('/payments')
+  // Liên kết cũ theo tab đã bỏ vẫn mở được, rơi về Chờ chi.
+  await page.goto('/payments?status=pending')
+  const tabs = page.getByRole('group', { name: 'Bộ lọc trạng thái' })
+  await expect(tabs.getByRole('button', { name: /Chờ chi/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(tabs.getByRole('button', { name: /Chờ duyệt/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Xem và duyệt' })).toHaveCount(0)
+  // Phiếu chờ duyệt, bị từ chối không nằm ở đây: dòng ghi chú chỉ sang trang Duyệt.
+  await expect(page.getByRole('note')).toContainText('Chỉ phiếu đã duyệt')
+  await expect(page.getByRole('button', { name: 'Sửa, gửi lại' })).toHaveCount(0)
+  // Đổi tab tại chỗ: URL đổi, ô tìm kiếm còn nguyên.
+  await page.getByRole('searchbox', { name: 'Tìm phiếu' }).fill('zzz')
+  await tabs.getByRole('button', { name: /Đã chi/ }).click()
+  await expect(page).toHaveURL(/status=paid/)
+  await expect(page.getByRole('searchbox', { name: 'Tìm phiếu' })).toHaveValue('zzz')
   await expect(page.getByRole('button', { name: 'Duyệt', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: /Chờ duyệt|Từ chối/ })).toHaveCount(0)
-  await page.getByRole('link', { name: /phiếu chờ bạn duyệt/ }).click()
-  await expect(page).toHaveURL(/\/approvals\?tab=todo&kind=payment$/)
-})
-
-test('nhân viên được báo rõ ở Đề nghị chi: không sửa ở đây, sửa ở trang Duyệt', async ({ page }) => {
-  await signIn(page, 'staff')
-  await page.goto('/payments')
-  await expect(page.getByText('Trang này không sửa phiếu.', { exact: false })).toBeVisible()
 })

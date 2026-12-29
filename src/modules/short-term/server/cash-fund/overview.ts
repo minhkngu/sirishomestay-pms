@@ -82,8 +82,8 @@ export async function listCashFundOverview(
   ctx: AccessContext,
   opts: { month?: string; facilityId?: string; kind?: CashTransactionKind } = {},
 ): Promise<CashFundOverview> {
-  assertCanView(ctx, 'short_term_cash')
-  const scope = facilityScope(ctx)
+  assertCanView(ctx, 'operating_cash')
+  const scope = facilityScope(ctx, 'operating_cash')
   if (scope !== 'all' && opts.facilityId && !scope.includes(opts.facilityId)) {
     throw new NotFoundError()
   }

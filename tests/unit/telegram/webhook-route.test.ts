@@ -25,6 +25,9 @@ vi.mock('@/modules/registrations', () => ({}))
 vi.mock('@/db/client', () => ({ db: {} }))
 vi.mock('@/lib/env', () => ({ getServerEnv: () => mockGetServerEnv() }))
 vi.mock('@/modules/platform', () => ({
+  WORKFLOW_CALLBACK_PREFIX: 'wf:',
+  telegramWorkflowCallback: vi.fn(),
+  telegramWorkflowReply: vi.fn(async () => null),
   findUserByTelegramId: (...args: unknown[]) => mockFindUser(...args),
   loadAccessContext: (...args: unknown[]) => mockLoadCtx(...args),
   upsertTelegramGroupFromWebhook: (...args: unknown[]) => mockUpsertGroup(...args),
@@ -66,6 +69,7 @@ vi.mock('@/modules/payments', () => ({
   handlePaymentCallback: vi.fn(),
   handlePaymentReply: vi.fn(async () => null),
 }))
+vi.mock('@/modules/purchasing', () => ({ PURCHASE_CALLBACK_PREFIX: 'pu:', handlePurchaseCallback: vi.fn() }))
 vi.mock('@/modules/tenants', () => ({
   searchTenants: (...args: unknown[]) => mockSearchTenants(...args),
   getTenant: (...args: unknown[]) => mockGetTenant(...args),
@@ -135,7 +139,7 @@ describe('POST /api/telegram/webhook', () => {
       userId: 'u-1',
       email: 'a@siris.vn',
       fullName: 'An',
-      permissions: new Set(['contracts', 'tenants', 'incidents']),
+      permissions: new Set(['contracts', 'customers', 'incidents']),
       facilityIds: new Set(['f-1']),
       isAdmin: false,
     })
@@ -209,7 +213,7 @@ describe('POST /api/telegram/webhook', () => {
       userId: 'u-1',
       email: 'a@siris.vn',
       fullName: 'An',
-      permissions: new Set(['contracts', 'tenants']),
+      permissions: new Set(['contracts', 'customers']),
       facilityIds: new Set(['fac-1', 'fac-2']),
       isAdmin: false,
     })

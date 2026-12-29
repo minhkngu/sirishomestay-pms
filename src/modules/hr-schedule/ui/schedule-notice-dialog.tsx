@@ -4,15 +4,15 @@ import { PaperPlaneTiltIcon as Send } from '@phosphor-icons/react/ssr'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/components/form-dialog'
-import { useTelegramEnabledEvents } from '@/components/telegram/use-telegram-enabled-events'
+import { sentNotice, useTelegramEnabledEvents } from '@/components/telegram/use-telegram-enabled-events'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { notifySchedulePublishedAction } from '../actions'
 
 /**
- * Nút "Báo lịch" ở Lịch & chấm công: báo vào nhóm Telegram rằng lịch làm việc của tháng đang xem đã xếp xong.
- * Nhóm nhận và mẫu tin chỉnh ở Cài đặt → Thông báo Telegram; chưa có quy tắc nào bật thì nút không hiện.
+ * Nút "Báo lịch" ở Lịch & chấm công: báo rằng lịch làm việc của tháng đang xem đã xếp xong.
+ * Kênh, nơi nhận và mẫu tin chỉnh ở Thông báo & Telegram; chưa có quy tắc nào bật thì nút không hiện.
  */
 export function ScheduleNoticeButton({
   month,
@@ -36,7 +36,7 @@ export function ScheduleNoticeButton({
         toast.error(res.error)
         return
       }
-      toast.success(`Đã gửi báo lịch tới ${res.data.sent} nhóm Telegram`)
+      toast.success(sentNotice('báo lịch', res.data.sent))
       setOpen(false)
       setNote('')
     })
@@ -51,7 +51,7 @@ export function ScheduleNoticeButton({
         onOpenChange={setOpen}
         size="sm"
         title={`Báo lịch làm việc tháng ${label}`}
-        description="Báo vào nhóm Telegram đã cấu hình rằng lịch làm việc của tháng đã xếp xong."
+        description="Báo rằng lịch làm việc của tháng đã xếp xong, theo cài đặt thông báo (Chuông Web, Telegram)."
       >
         <div className="space-y-4">
           <div className="space-y-1 rounded-xl border border-border/70 bg-muted/30 p-3 text-sm">
@@ -77,7 +77,7 @@ export function ScheduleNoticeButton({
               Huỷ
             </Button>
             <Button type="button" disabled={sending} onClick={send}>
-              Gửi vào nhóm Telegram
+              Gửi thông báo
             </Button>
           </div>
         </div>

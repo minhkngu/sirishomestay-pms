@@ -137,7 +137,7 @@ export function SourceField({
                     <Check className={cn('size-3.5 shrink-0 text-primary', !on && 'invisible')} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{option.title}</span>
-                      {place && <span className="block truncate text-xs text-foreground/80">{place}</span>}
+                      {place && <span className="block truncate text-xs text-foreground">{place}</span>}
                       {meta.length > 0 && (
                         <span className="block truncate text-xs text-muted-foreground">{meta.join(' · ')}</span>
                       )}

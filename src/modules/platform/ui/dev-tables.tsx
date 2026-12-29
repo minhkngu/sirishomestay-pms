@@ -6,23 +6,27 @@ import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { DevRowEditor } from './dev-row-editor'
 import {
+  DEV_DB_CLUSTERS,
   DEV_MENU_TABLES,
   devColumnLabel,
   devColumnTypeTag,
+  devLinkNote,
   devTableLabel,
   devValueBadge,
   isNumericColumn,
   type BadgeStyle,
 } from '../domain/dev-tables'
-import type { DevColumn, DevRef, readDevTable } from '../server/dev-tables/service'
+import type { DevChoices, DevColumn, DevRef, readDevTable } from '../server/dev-tables/service'
 
 export type DevQuery = {
-  mode: 'menu' | 'db'
+  mode: 'menu' | 'db' | 'cluster'
   tab: 'data' | 'relations'
   table: string
   q: string
   col: string
   val: string
+  /** Tên cột đang ẩn, cách nhau bằng dấu phẩy. */
+  hide: string
 }
 
 const href = (query: Partial<DevQuery> & { page?: number }) =>
@@ -49,13 +53,29 @@ export function DevTables({
   names,
   data,
   incoming,
+  valueLabels,
 }: {
   query: DevQuery
   names: string[]
   data: Awaited<ReturnType<typeof readDevTable>>
   incoming: DevRef[]
+  /** Tên tiếng Việt của giá trị mã, khoá `bảng.cột`. */
+  valueLabels: Record<string, Record<string, string>>
 }) {
-  const { mode, tab, table, q, col, val } = query
+  const { mode, tab, table, q, col, val, hide } = query
+  const hidden = new Set(hide.split(',').filter(Boolean))
+  const toggleHidden = (name: string) =>
+    href({
+      ...query,
+      hide: (hidden.has(name) ? [...hidden].filter((n) => n !== name) : [...hidden, name]).join(','),
+    })
+  // Ô mã giá trị chọn theo tên tiếng Việt; ô liên kết lấy danh sách từ database.
+  const choices: DevChoices = { ...data.choices }
+  for (const c of data.columns) {
+    const labels = valueLabels[`${table}.${c.name}`]
+    if (labels && c.type === 'text')
+      choices[c.name] = Object.entries(labels).map(([value, label]) => ({ value, label }))
+  }
   const item = (name: string) => {
     const label = devTableLabel(name)
     const active = name === table
@@ -85,6 +105,9 @@ export function DevTables({
         <Link prefetch={false} href={href({ mode: 'db', tab, table })} className={tabClass(mode === 'db')}>
           Tất cả bảng ({names.length})
         </Link>
+        <Link prefetch={false} href={href({ mode: 'cluster', tab, table })} className={tabClass(mode === 'cluster')}>
+          Cụm DB
+        </Link>
         <span className="mx-1 h-4 w-px bg-border" />
         <Link prefetch={false} href={href({ mode, tab: 'data', table })} className={tabClass(tab === 'data')}>
           Bảng dữ liệu
@@ -100,23 +123,32 @@ export function DevTables({
         >
           {mode === 'db'
             ? names.map(item)
-            : NAV_SECTION_ORDER.map((section) => {
-                const menus = NAV_ITEMS.filter((n) => n.section === section && DEV_MENU_TABLES[n.id])
-                if (!menus.length) return null
-                return (
-                  <div key={section} className="pb-2">
+            : mode === 'cluster'
+              ? DEV_DB_CLUSTERS.map((cluster) => (
+                  <div key={cluster.label} className="pb-2">
                     <p className="px-2 py-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                      {NAV_SECTION_LABELS[section]}
+                      {cluster.label}
                     </p>
-                    {menus.map((menu) => (
-                      <div key={menu.id} className="space-y-0.5 pb-1">
-                        <p className="px-2 pt-1 text-xs font-medium text-muted-foreground">{menu.label}</p>
-                        {DEV_MENU_TABLES[menu.id].map(item)}
-                      </div>
-                    ))}
+                    {cluster.tables.filter((t) => names.includes(t)).map(item)}
                   </div>
-                )
-              })}
+                ))
+              : NAV_SECTION_ORDER.map((section) => {
+                  const menus = NAV_ITEMS.filter((n) => n.section === section && DEV_MENU_TABLES[n.id])
+                  if (!menus.length) return null
+                  return (
+                    <div key={section} className="pb-2">
+                      <p className="px-2 py-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                        {NAV_SECTION_LABELS[section]}
+                      </p>
+                      {menus.map((menu) => (
+                        <div key={menu.id} className="space-y-0.5 pb-1">
+                          <p className="px-2 pt-1 text-xs font-medium text-muted-foreground">{menu.label}</p>
+                          {DEV_MENU_TABLES[menu.id].map(item)}
+                        </div>
+                      ))}
+                    </div>
+                  )
+                })}
         </nav>
         <section className="min-w-0 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -133,7 +165,13 @@ export function DevTables({
               )}
             </div>
             {tab === 'data' && !data.readOnly && (
-              <DevRowEditor key={table} table={table} columns={data.columns} sensitive={data.sensitive} />
+              <DevRowEditor
+                key={table}
+                table={table}
+                columns={data.columns}
+                sensitive={data.sensitive}
+                choices={choices}
+              />
             )}
           </div>
           {tab === 'relations' ? (
@@ -143,6 +181,7 @@ export function DevTables({
               <form key={`${table}|${q}|${col}|${val}`} action="/dev/tables" className="flex flex-wrap gap-2">
                 <input type="hidden" name="mode" value={mode} />
                 <input type="hidden" name="table" value={table} />
+                {hide && <input type="hidden" name="hide" value={hide} />}
                 <Input name="q" defaultValue={q} placeholder="Tìm trong mọi cột" aria-label="Tìm" className="w-56" />
                 <OptionSelect
                   name="col"
@@ -162,7 +201,29 @@ export function DevTables({
                 <Input name="val" defaultValue={val} placeholder="Giá trị" aria-label="Giá trị lọc" className="w-48" />
                 <Button type="submit">Lọc</Button>
               </form>
-              <Grid data={data} mode={mode} table={table} />
+              <details className="text-xs">
+                <summary className="cursor-pointer text-muted-foreground">
+                  Ẩn / hiện cột{hidden.size > 0 && ` (đang ẩn ${hidden.size})`}
+                </summary>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {data.columns.map((c) => (
+                    <Link
+                      key={c.name}
+                      prefetch={false}
+                      scroll={false}
+                      href={toggleHidden(c.name)}
+                      aria-pressed={!hidden.has(c.name)}
+                      className={cn(
+                        'rounded-md border border-border/70 px-2 py-1',
+                        hidden.has(c.name) ? 'text-muted-foreground line-through' : 'bg-card',
+                      )}
+                    >
+                      {devColumnLabel(c.name)}
+                    </Link>
+                  ))}
+                </div>
+              </details>
+              <Grid data={data} mode={mode} table={table} valueLabels={valueLabels} hidden={hidden} choices={choices} />
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span className="tabular-nums">
                   {data.total} dòng · trang {data.page}/{data.pageCount}
@@ -192,10 +253,16 @@ function Grid({
   data,
   mode,
   table,
+  valueLabels,
+  hidden,
+  choices,
 }: {
+  hidden: Set<string>
+  choices: DevChoices
   data: Awaited<ReturnType<typeof readDevTable>>
   mode: DevQuery['mode']
   table: string
+  valueLabels: Record<string, Record<string, string>>
 }) {
   const rowOffset = (data.page - 1) * 50
   return (
@@ -209,30 +276,34 @@ function Grid({
             {!data.readOnly && (
               <th className="border-r border-b border-border/70 px-2 py-2 font-medium text-muted-foreground">Sửa</th>
             )}
-            {data.columns.map((c) => {
-              const label = devColumnLabel(c.name)
-              const tag = devColumnTypeTag(c.type, Boolean(c.ref))
-              return (
-                <th
-                  key={c.name}
-                  title={`${label} (${c.name} · ${c.type})`}
-                  className="border-r border-b border-border/70 px-3 py-2 align-top whitespace-nowrap last:border-r-0"
-                >
-                  <div className="flex items-center gap-1.5 font-medium text-foreground">
-                    <span
-                      title={tag.title}
-                      className="inline-flex h-4 min-w-4 items-center justify-center rounded bg-background/80 px-1 font-mono text-[10px] text-muted-foreground"
-                    >
-                      {tag.icon}
-                    </span>
-                    <span>{label}</span>
-                  </div>
-                  {label !== c.name && (
-                    <div className="mt-0.5 font-mono text-[10px] font-normal text-muted-foreground">{c.name}</div>
-                  )}
-                </th>
-              )
-            })}
+            {data.columns
+              .filter((c) => !hidden.has(c.name))
+              .map((c) => {
+                const label = devColumnLabel(c.name)
+                const tag = devColumnTypeTag(c.type, Boolean(c.ref))
+                const link = devLinkNote(table, c)
+                return (
+                  <th
+                    key={c.name}
+                    title={`${label} (${c.name} · ${c.type})`}
+                    className="border-r border-b border-border/70 px-3 py-2 align-top whitespace-nowrap last:border-r-0"
+                  >
+                    <div className="flex items-center gap-1.5 font-medium text-foreground">
+                      <span
+                        title={tag.title}
+                        className="inline-flex h-4 min-w-4 items-center justify-center rounded bg-background/80 px-1 font-mono text-[10px] text-muted-foreground"
+                      >
+                        {tag.icon}
+                      </span>
+                      <span>{label}</span>
+                    </div>
+                    {label !== c.name && (
+                      <div className="mt-0.5 font-mono text-[10px] font-normal text-muted-foreground">{c.name}</div>
+                    )}
+                    {link && <div className="mt-0.5 text-[10px] font-normal text-primary">{link}</div>}
+                  </th>
+                )
+              })}
           </tr>
         </thead>
         <tbody>
@@ -247,15 +318,19 @@ function Grid({
               {!data.readOnly && (
                 <td className="border-r border-border/50 px-1 py-1">
                   <DevRowEditor
+                    // Đổi bảng hay đổi dòng thì dựng lại, không giữ ô nhập của dòng cũ.
+                    key={`${table}|${row.map((c) => c.raw).join('|')}`}
                     table={table}
                     columns={data.columns}
                     row={row.map((c) => c.raw)}
                     sensitive={data.sensitive}
+                    choices={choices}
                   />
                 </td>
               )}
               {row.map((cell, j) => {
                 const col = data.columns[j]
+                if (hidden.has(col.name)) return null
                 return (
                   <td
                     key={j}
@@ -265,7 +340,7 @@ function Grid({
                       isNumericColumn(col.type) && !cell.ref && 'text-right tabular-nums',
                     )}
                   >
-                    <CellView col={col} cell={cell} mode={mode} />
+                    <CellView col={col} cell={cell} mode={mode} labels={valueLabels[`${table}.${col.name}`]} />
                   </td>
                 )
               })}
@@ -282,10 +357,12 @@ function CellView({
   col,
   cell,
   mode,
+  labels,
 }: {
   col: DevColumn
   cell: Awaited<ReturnType<typeof readDevTable>>['rows'][number][number]
   mode: DevQuery['mode']
+  labels?: Record<string, string>
 }) {
   if (cell.ref) {
     return (
@@ -298,7 +375,7 @@ function CellView({
       </Link>
     )
   }
-  if (!cell.text) return <span className="text-muted-foreground/60">—</span>
+  if (!cell.text) return <span className="text-muted-foreground">—</span>
   if (col.type === 'boolean') {
     const yes = cell.text === 'true'
     return (
@@ -324,16 +401,17 @@ function CellView({
     }
   }
   const badge = devValueBadge(col.name, cell.text)
+  const label = labels?.[cell.text]
   if (badge) {
     return (
       <span
         className={cn('inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium', PILL_TONE[badge.tone])}
       >
-        {badge.label}
+        {label ?? badge.label}
       </span>
     )
   }
-  return <>{cell.text}</>
+  return <>{label ?? cell.text}</>
 }
 
 function Relations({ mode, columns, incoming }: { mode: DevQuery['mode']; columns: DevColumn[]; incoming: DevRef[] }) {

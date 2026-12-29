@@ -11,7 +11,7 @@ const dayStart = (day: string) => new Date(`${day}T00:00:00+07:00`)
 
 /** Ca đã xếp trong mấy ngày qua mà chưa có bản ghi chấm công. */
 registerReminderProvider('hr-attendance', async (db, ctx, today) => {
-  if (!can(ctx, 'hr_attendance')) return []
+  if (!can(ctx, 'hr_timesheet.attendance')) return []
   const shifts = await db
     .select({ id: hrShifts.id, employeeId: hrShifts.employeeId, startsAt: hrShifts.startsAt })
     .from(hrShifts)

@@ -77,7 +77,7 @@ describe('facilities & rooms', () => {
   })
 
   it('người không có quyền Cơ sở, Phòng không tạo/sửa được cơ sở và phòng', async () => {
-    const staff = ctxOf(['tenants', 'contracts'], [fa])
+    const staff = ctxOf(['customers', 'contracts'], [fa])
     await expect(createRoom(db, staff, { facilityId: fa, code: '1' })).rejects.toThrow(ForbiddenError)
     await expect(createFacility(db, staff, { code: 'C', name: 'C' })).rejects.toThrow(ForbiddenError)
     await expect(updateFacility(db, staff, fa, { name: 'X' })).rejects.toThrow(ForbiddenError)
@@ -106,7 +106,7 @@ describe('facilities & rooms', () => {
     await expect(deleteRoom(db, editor, room.id)).rejects.toThrow(ForbiddenError)
     await expect(deleteRoomsBulk(db, editor, [room.id])).rejects.toThrow(ForbiddenError)
 
-    const remover = ctxOf(['rooms', 'rooms_delete'], [fa])
+    const remover = ctxOf(['rooms', 'rooms:delete'], [fa])
     await expect(deleteRoom(db, remover, other.id)).rejects.toThrow(NotFoundError)
     await deleteRoom(db, remover, room.id)
     expect(await db.select().from(rooms).where(eq(rooms.id, room.id))).toHaveLength(0)
@@ -176,7 +176,7 @@ describe('facilities & rooms', () => {
     await createRoom(db, admin, { facilityId: fa, code: 'A01' })
     await createRoom(db, admin, { facilityId: fb, code: 'B01' })
     await createRoom(db, admin, { facilityId: fc, code: 'C01' })
-    const staff = ctxOf(['tenants', 'contracts'], [fa, fb])
+    const staff = ctxOf(['customers', 'contracts'], [fa, fb])
     expect((await listRooms(db, staff, {})).map((r) => r.code)).toEqual(['A01', 'B01'])
     expect((await listRoomsWithStatus(db, staff, {})).map((r) => [r.code, r.facilityId, r.status])).toEqual([
       ['A01', fa, 'vacant'],

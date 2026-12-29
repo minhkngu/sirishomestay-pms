@@ -2,12 +2,12 @@
 
 import { useState, type RefObject } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { PERMISSION_CATALOG, PERMISSION_LABELS, type AccessCheckKind, type AccessTraceEntry } from '@/domain/access'
+import { PERMISSION_LABELS, USE_PERMISSIONS, type AccessCheckKind, type AccessTraceEntry } from '@/domain/access'
 
 type Row = AccessTraceEntry & { count: number; runId: string; at: number }
 
 const VERB: Record<AccessCheckKind, string> = { view: 'Xem', do: 'Thêm, sửa', delete: 'Xoá' }
-const ACTIONS = new Set<string>(PERMISSION_CATALOG.filter((c) => c.kind === 'action').map((c) => c.id))
+const ACTIONS = new Set<string>(USE_PERMISSIONS.filter((k) => k.includes('.') && k !== 'assets.catalog'))
 
 /** Việc đang được hỏi, viết như người dùng nói: "Duyệt chi", "Xem khách hàng", "Xoá phòng". */
 function task(row: Row) {

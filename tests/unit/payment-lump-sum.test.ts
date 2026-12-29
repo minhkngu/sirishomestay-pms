@@ -30,14 +30,14 @@ const ctx = (over: Partial<AccessContext> = {}): AccessContext => ({
   userId: 'viewer',
   email: 'v@x.com',
   fullName: 'V',
-  permissions: new Set(['payments']),
+  permissions: new Set(['payment_requests']),
   facilityIds: new Set(['a']),
   facilityCount: 2,
   isAdmin: false,
   ...over,
 })
 const rule = (data: RequestData, over: Partial<RequestRule> = {}): RequestRule => ({
-  status: 'pending',
+  status: 'open',
   createdBy: 'creator',
   data,
   ...over,

@@ -1,16 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { telegramGroups, userPermissions, userProfiles } from '@/db'
+import { appSettings, telegramGroups, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
-import {
-  getTelegramShareSettings,
-  listEntityAuditLogs,
-  listShareDestinations,
-  recordAudit,
-  saveTelegramShareSettings,
-  shareRecordToTelegram,
-} from '@/modules/platform'
+import { listEntityAuditLogs, listShareDestinations, recordAudit, shareRecordToTelegram } from '@/modules/platform'
 import { createTestDb } from '../helpers/db'
+import { grantPermissions } from '../../scripts/seed/grant'
 
 describe('chia sẻ nhanh bản ghi qua Telegram', () => {
   let db: DB
@@ -129,7 +123,7 @@ describe('chia sẻ nhanh bản ghi qua Telegram', () => {
         isAdmin: true,
       },
     ])
-    await db.insert(userPermissions).values({ userId: viewerId, permission: 'catalog_view' })
+    await grantPermissions(db, viewerId, ['assets.catalog:view'])
 
     const dest = await listShareDestinations(db, staff, '/catalog')
     expect(dest.users.map((u) => u.fullName)).toEqual(['Nhân viên Kho', 'Quản trị'])
@@ -147,42 +141,26 @@ describe('chia sẻ nhanh bản ghi qua Telegram', () => {
     ).rejects.toThrow('Người nhận không có quyền xem mục này hoặc không hợp lệ')
   })
 
-  it('lưu cài đặt chia sẻ trong Cài đặt: bật/tắt và giới hạn nhóm được phép', async () => {
-    const [g1, g2] = await db
+  it('luôn bật: bỏ qua cài đặt chia sẻ cũ và không gửi được vào nhóm đã tắt', async () => {
+    // Bản ghi cài đặt cũ còn trong DB (tắt chia sẻ, giới hạn nhóm) không còn tác dụng.
+    await db.insert(appSettings).values({
+      key: 'telegram_share_settings',
+      value: { enabled: false, allowedGroupIds: [crypto.randomUUID()] },
+    })
+    const [active, inactive] = await db
       .insert(telegramGroups)
       .values([
         { botUsername: 'sirispms_bot', chatId: '-2001', title: 'Nhóm A', chatType: 'supergroup', isActive: true },
-        { botUsername: 'sirispms_bot', chatId: '-2002', title: 'Nhóm B', chatType: 'supergroup', isActive: true },
+        { botUsername: 'sirispms_bot', chatId: '-2002', title: 'Nhóm Tắt', chatType: 'supergroup', isActive: false },
       ])
       .returning()
 
-    const adminCtx: AccessContext = { ...staff, isAdmin: true }
-    const saved = await saveTelegramShareSettings(db, adminCtx, {
-      enabled: true,
-      template: '📤 {link} · {nguoi_gui}',
-      allowedGroupIds: [g1.id],
-    })
-    expect(saved.allowedGroupIds).toEqual([g1.id])
-
-    const loaded = await getTelegramShareSettings(db)
-    expect(loaded.template).toBe('📤 {link} · {nguoi_gui}')
-
     const dest = await listShareDestinations(db, staff)
-    expect(dest.groups.map((g) => g.id)).toEqual([g1.id])
-    expect(dest.groups.map((g) => g.id)).not.toContain(g2.id)
+    expect(dest.groups.map((g) => g.id)).toEqual([active.id])
 
-    await saveTelegramShareSettings(db, adminCtx, {
-      enabled: false,
-      template: saved.template,
-      allowedGroupIds: [],
-    })
     await expect(
-      shareRecordToTelegram(db, staff, {
-        groupIds: [g1.id],
-        userIds: [],
-        title: 'Mua hàng',
-      }),
-    ).rejects.toThrow('đang tắt trong Cài đặt')
+      shareRecordToTelegram(db, staff, { groupIds: [inactive.id], userIds: [], title: 'Mua hàng' }),
+    ).rejects.toThrow('Người nhận không có quyền xem mục này hoặc không hợp lệ')
   })
 
   it('xem lịch sử chỉnh sửa (audit log) theo dòng và kiểm tra quyền xem', async () => {
@@ -212,12 +190,12 @@ describe('chia sẻ nhanh bản ghi qua Telegram', () => {
       fullName: 'Người xem tài sản',
       isActive: true,
     })
-    await db.insert(userPermissions).values({ userId: viewerId, permission: 'catalog_view' })
+    await grantPermissions(db, viewerId, ['assets.catalog:view'])
     const viewerCtx: AccessContext = {
       userId: viewerId,
       email: 'asset-viewer@test.invalid',
       fullName: 'Người xem tài sản',
-      permissions: new Set(['catalog_view']),
+      permissions: new Set(['assets.catalog:view']),
       facilityIds: new Set(),
       isAdmin: false,
     }

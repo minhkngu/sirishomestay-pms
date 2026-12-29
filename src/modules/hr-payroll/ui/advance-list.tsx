@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { useTableFilter } from '@/components/list/table-filter'
 import { EmptyState } from '@/components/list/empty-state'
 import { YearMonthAccordion } from '@/components/list/year-month-accordion'
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { SummaryStrip } from '@/components/list/summary-strip'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -87,7 +87,7 @@ export function AdvanceList({
   const pendingRows = filtered.filter((row) => row.status === 'pending')
   return (
     <div className="space-y-4">
-      <PageHeader title="Ứng lương" action={canRequest ? <AdvanceRequestDialog /> : undefined} />
+      <PageHeader title="Ứng lương" actions={canRequest ? <AdvanceRequestDialog /> : undefined} />
       <YearMonthAccordion basePath={basePath} month={collapsed ? null : month} year={year}>
         <SummaryStrip
           items={[

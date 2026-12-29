@@ -1,0 +1,2 @@
+ALTER TABLE "telegram_notification_rules" ADD COLUMN "web_enabled" boolean DEFAULT true NOT NULL;--> statement-breakpoint
+ALTER TABLE "telegram_notification_rules" ADD COLUMN "telegram_enabled" boolean DEFAULT true NOT NULL;

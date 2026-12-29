@@ -7,7 +7,6 @@ import {
   shortTermCashTransactions,
   shortTermGuestCreditUsages,
   userFacilities,
-  userPermissions,
   userProfiles,
 } from '@/db'
 import type { DB } from '@/db/client'
@@ -35,6 +34,7 @@ import {
   updateGuestCredit,
 } from '@/modules/short-term/server/cash-fund/service'
 import { createTestDb } from '../helpers/db'
+import { grantPermissions } from '../../scripts/seed/grant'
 
 const ADMIN_ID = '00000000-0000-4000-8000-000000000001'
 const STAFF_ID = '00000000-0000-4000-8000-000000000002'
@@ -53,7 +53,7 @@ const staffCtx = (facilityIds: string[]): AccessContext => ({
   userId: STAFF_ID,
   email: 'staff@siris.vn',
   fullName: 'Lễ tân',
-  permissions: new Set(['short_term_cash']),
+  permissions: new Set(['operating_cash']),
   facilityIds: new Set(facilityIds),
   isAdmin: false,
 })
@@ -62,7 +62,7 @@ const outsiderCtx = (facilityIds: string[]): AccessContext => ({
   userId: OUTSIDER_ID,
   email: 'outsider@siris.vn',
   fullName: 'Khác',
-  permissions: new Set(['tenants']),
+  permissions: new Set(['customers']),
   facilityIds: new Set(facilityIds),
   isAdmin: false,
 })
@@ -87,7 +87,7 @@ describe('short-term cash fund integration', () => {
     const [rm1] = await db.insert(rooms).values({ facilityId: f1, code: '101' }).returning()
     r1 = rm1.id
     await db.insert(userFacilities).values({ userId: STAFF_ID, facilityId: f1 })
-    await db.insert(userPermissions).values({ userId: STAFF_ID, permission: 'short_term_cash' })
+    await grantPermissions(db, STAFF_ID, ['operating_cash'])
   })
 
   it('mục cố định gắn sự cố, mua hàng không sửa hay ngừng dùng được', async () => {

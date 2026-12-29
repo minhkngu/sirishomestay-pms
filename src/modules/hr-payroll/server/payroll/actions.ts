@@ -8,7 +8,6 @@ import { ValidationError } from '@/domain/errors'
 import { toActionResult } from '@/lib/action-result'
 import { formatPayrollDisbursementAlertMessage } from '@/lib/telegram/notifications'
 import { dispatchTelegramEvent, getAccessContext, getTelegramBotUsername } from '@/modules/platform'
-import { notifyAdvancePaid } from './advance-notify'
 import { saveDisbursement } from './disbursement'
 
 export async function finalizePayrollAction(month: string) {
@@ -79,13 +78,14 @@ export async function notifyPayrollDisbursementAction(rawInput: {
     const res = await dispatchTelegramEvent(db, {
       eventType: 'payroll_disbursed',
       facilityId: null,
+      web: { actorId: ctx.userId },
       text: msg.text,
       variables: msg.variables,
       replyMarkup: msg.replyMarkup,
     })
     if (res.matched === 0) {
       throw new ValidationError(
-        "Chưa có quy tắc Telegram nào đang bật cho mục 'Báo chi lương'. Vào Cài đặt → Thông báo Telegram để thêm quy tắc.",
+        "Chưa có quy tắc thông báo nào đang bật cho mục 'Báo chi lương'. Vào Quy trình & Telegram để thêm quy tắc.",
       )
     }
     if (res.sent === 0 && res.errors.length > 0) {
@@ -93,9 +93,4 @@ export async function notifyPayrollDisbursementAction(rawInput: {
     }
     return { sent: res.sent }
   })
-}
-
-export async function notifySalaryAdvancePaidAction(rawInput: unknown) {
-  const ctx = await getAccessContext()
-  return toActionResult(() => notifyAdvancePaid(db, ctx, rawInput))
 }

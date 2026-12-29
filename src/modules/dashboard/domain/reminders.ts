@@ -146,7 +146,7 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
     'Visa sắp hết hạn',
     '/tenants?kind=foreign',
     s.visas
-      .filter((v) => ok('tenants', v.facilityId) && v.visaExpiry <= addDays(today, settings.visaWarningDays))
+      .filter((v) => ok('customers', v.facilityId) && v.visaExpiry <= addDays(today, settings.visaWarningDays))
       .sort((a, b) => a.visaExpiry.localeCompare(b.visaExpiry))
       .map((v) => ({
         label: v.name,
@@ -297,7 +297,7 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
         }
       }),
   )
-  if (can(ctx, 'short_term_cash')) {
+  if (can(ctx, 'operating_cash')) {
     add(
       'cash_advances_pending',
       'Khoản ứng chờ hoàn',
@@ -332,7 +332,7 @@ export function buildReminders(s: Snapshot, ctx: AccessContext, today: string, s
       })),
     )
   }
-  if ((s.housekeepingTomorrowUnnotified ?? 0) > 0 && (can(ctx, 'housekeeping') || can(ctx, 'tenants'))) {
+  if ((s.housekeepingTomorrowUnnotified ?? 0) > 0 && (can(ctx, 'housekeeping') || can(ctx, 'customers'))) {
     const cnt = s.housekeepingTomorrowUnnotified!
     out.push({
       kind: 'housekeeping_tomorrow',

@@ -106,7 +106,7 @@ describe('tenants', () => {
   })
 
   it('nhân viên theo cơ sở tạo khách không chọn cơ sở: hồ sơ thuộc cơ sở của họ và tìm lại được', async () => {
-    const staff = ctxOf(['tenants'], [fb])
+    const staff = ctxOf(['customers'], [fb])
     const t = await createTenant(db, staff, { kind: 'foreign', fullName: 'Khách mới' })
     expect(t.homeFacilityId).toBe(fb)
     expect((await searchTenants(db, staff, {})).map((x) => x.id)).toEqual([t.id])
@@ -153,7 +153,7 @@ describe('tenants', () => {
   it('người được giao cơ sở A không thấy khách cơ sở B', async () => {
     const tb = await createTenant(db, admin, vn({ homeFacilityId: fb }))
     await createTenant(db, admin, vn({ idNumber: '012345678903', phone: '0903333333', fullName: 'Khách A' }))
-    const staff = ctxOf(['tenants', 'contracts'], [fa])
+    const staff = ctxOf(['customers', 'contracts'], [fa])
     expect((await searchTenants(db, staff, {})).map(displayName)).toEqual(['Khách A'])
     await expect(getTenant(db, staff, tb.id)).rejects.toThrow(NotFoundError)
     await expect(
@@ -183,7 +183,7 @@ describe('tenants', () => {
     const t = await createTenant(db, admin, vn())
     const masked = maskTenant(t, ctxOf(['invoices'], [fa]))
     expect(masked.idNumber).toBe('•••••8901')
-    expect(maskTenant(t, ctxOf(['tenants', 'contracts'], [fa])).idNumber).toBe('012345678901')
+    expect(maskTenant(t, ctxOf(['customers', 'contracts'], [fa])).idNumber).toBe('012345678901')
   })
 
   it('danh sách mặc định 50 dòng, limit null lấy hết', async () => {

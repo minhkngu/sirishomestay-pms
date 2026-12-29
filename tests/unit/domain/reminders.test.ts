@@ -69,7 +69,7 @@ describe('buildReminders', () => {
       followedUp: false,
     }
     const item = (endDate: string) =>
-      buildReminders({ ...empty, leases: [{ ...l, endDate }] }, ctx(['tenants', 'contracts'], ['TD']), TODAY, S)[0]
+      buildReminders({ ...empty, leases: [{ ...l, endDate }] }, ctx(['customers', 'contracts'], ['TD']), TODAY, S)[0]
         .items[0]
     expect(item('2026-11-17')).toMatchObject({ severity: 'warning' })
     expect(item('2026-11-17').sub).toContain('dọn đi sáng 17/11/2026')
@@ -89,13 +89,13 @@ describe('buildReminders', () => {
       signStatus: 'signed',
       followedUp: false,
     }
-    expect(kinds(buildReminders({ ...empty, leases: [l] }, ctx(['tenants', 'contracts'], ['TD']), TODAY, S))).toEqual([
-      'contracts_ending',
-    ])
+    expect(kinds(buildReminders({ ...empty, leases: [l] }, ctx(['customers', 'contracts'], ['TD']), TODAY, S))).toEqual(
+      ['contracts_ending'],
+    )
     expect(
       buildReminders(
         { ...empty, leases: [{ ...l, followedUp: true }] },
-        ctx(['tenants', 'contracts'], ['TD']),
+        ctx(['customers', 'contracts'], ['TD']),
         TODAY,
         S,
       ),
@@ -103,7 +103,7 @@ describe('buildReminders', () => {
     expect(
       buildReminders(
         { ...empty, leases: [{ ...l, endDate: '2027-01-01' }] },
-        ctx(['tenants', 'contracts'], ['TD']),
+        ctx(['customers', 'contracts'], ['TD']),
         TODAY,
         S,
       ),
@@ -125,7 +125,7 @@ describe('buildReminders', () => {
         { facilityId: 'TD', deleteAfter: '2026-11-24', name: 'b' },
       ],
     }
-    expect(buildReminders(snap, ctx(['tenants', 'contracts'], ['TD']), TODAY, S)).toEqual([])
+    expect(buildReminders(snap, ctx(['customers', 'contracts'], ['TD']), TODAY, S)).toEqual([])
     expect(buildReminders(snap, ctx([], [], true), TODAY, S)[0]).toMatchObject({
       kind: 'photos_expiring',
       count: 1,
@@ -138,7 +138,7 @@ describe('buildReminders', () => {
       facilityId: 'TD',
       visaExpiry: '2026-11-20',
     }))
-    expect(buildReminders({ ...empty, visas }, ctx(['tenants', 'contracts'], ['TD']), TODAY, S)[0]).toMatchObject({
+    expect(buildReminders({ ...empty, visas }, ctx(['customers', 'contracts'], ['TD']), TODAY, S)[0]).toMatchObject({
       count: 12,
       items: expect.any(Array),
     })

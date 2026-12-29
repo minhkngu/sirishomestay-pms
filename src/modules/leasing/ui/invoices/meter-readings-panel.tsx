@@ -268,7 +268,7 @@ export function MeterReadingsPanel({
   // Hợp đồng mới bắt đầu, chưa có tháng nào để chốt: chỉ hiện chỉ số ban đầu ghi ở hợp đồng làm số đầu và số cuối kỳ
   if (panel.rows.length === 0) {
     const snap = snapshot ?? (panel.initial ? { opening: panel.initial.value, closing: panel.initial.value } : null)
-    if (!snap) return <span className="text-muted-foreground/60">—</span>
+    if (!snap) return <span className="text-muted-foreground">—</span>
     return (
       <FirstInvoiceReadings
         snap={snap}
@@ -321,7 +321,7 @@ export function MeterReadingsPanel({
             <p className="mt-1.5 tabular-nums">
               Số đầu kỳ <span className="font-medium text-foreground">{v}</span> · Số cuối kỳ{' '}
               <span className="font-medium text-foreground">{v}</span>{' '}
-              <span className="text-muted-foreground/80">
+              <span className="text-muted-foreground">
                 (chỉ số ban đầu {formatDateVN(panel.initial.readOn)}, chưa phát sinh)
               </span>
             </p>

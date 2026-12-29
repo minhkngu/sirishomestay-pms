@@ -1,34 +1,15 @@
 import { eq } from 'drizzle-orm'
-import { hrAttendanceRequests, hrEmployees } from '@/db'
+import { hrEmployees } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
-import { buildTelegramDeepLink } from '@/lib/telegram/inline'
+import { formatDateVN } from '@/domain/dates'
 import { renderTelegramTemplate, TELEGRAM_EVENT_META } from '@/lib/telegram/notifications'
-import {
-  dispatchTelegramEvent,
-  editTelegramMessage,
-  getTelegramBotUsername,
-  getUserTelegramId,
-  loadAccessContext,
-  sendTelegramGroupMessage,
-  readTelegramPhotos,
-  sendTelegramPhotos,
-  telegramPhotoCaption,
-} from '@/modules/platform'
-import {
-  canDecideCorrection,
-  receivesCorrectionNotice,
-  CORRECTION_KIND_LABELS,
-  CORRECTION_OWNER,
-  dayTimesText,
-  requestedTimesText,
-} from '../../domain/correction'
+import { readTelegramPhotos, telegramPhotoCaption } from '@/modules/platform'
+import { CORRECTION_KIND_LABELS, CORRECTION_OWNER, dayTimesText, requestedTimesText } from '../../domain/correction'
 import { getCorrectionNotice } from './notice'
-import { listCorrectionApprovers, loadCorrectionApproverIds, type CorrectionRow } from './service'
+import type { CorrectionRow } from './service'
 
 const EVENT = 'attendance_request'
-
-const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 async function variablesOf(db: DB, row: CorrectionRow) {
   const [employee] = await db
@@ -45,62 +26,36 @@ async function variablesOf(db: DB, row: CorrectionRow) {
   }
 }
 
-/** Tin chờ duyệt: nhóm đã chọn trong Cài đặt và riêng từng người duyệt đã liên kết Telegram. */
-export async function notifyCorrectionSent(db: DB, row: CorrectionRow, actor: AccessContext): Promise<void> {
+/** Nội dung đơn trên quy trình duyệt. */
+export async function approvalOf(db: DB, row: CorrectionRow) {
+  const v = await variablesOf(db, row)
+  return {
+    tableKey: 'hr_timesheet',
+    actionKey: 'correction',
+    recordId: row.id,
+    title: `${v.nhan_vien}, ngày ${formatDateVN(row.day)}`,
+    summary: [
+      { label: 'Loại', value: v.loai },
+      { label: 'Đang ghi', value: v.ngay_gio_sai },
+      { label: 'Đề nghị', value: v.ngay_gio_dung },
+      { label: 'Ca', value: v.ca },
+      { label: 'Lý do', value: v.ly_do },
+    ].filter((s) => s.value),
+  }
+}
+
+/** Tin chờ duyệt theo mẫu đặt trong Cài đặt, kèm ảnh người gửi đính. */
+export async function correctionNotice(db: DB, row: CorrectionRow, actor: AccessContext | null) {
   const variables = await variablesOf(db, row)
   const { template } = await getCorrectionNotice(db)
   const text = renderTelegramTemplate(template.trim() || TELEGRAM_EVENT_META[EVENT].defaultTemplate, variables)
-  const { photos, extra } = await readTelegramPhotos(db, actor, CORRECTION_OWNER, row.id)
-  const photoCaption = telegramPhotoCaption(`Ảnh kèm yêu cầu sửa chấm công của ${variables.nhan_vien}`, extra)
-  const openUrl = buildTelegramDeepLink(getTelegramBotUsername(), `ac_${row.id}`)
-  const replyMarkup = {
-    inline_keyboard: [
-      [
-        { text: '✅ Duyệt', callback_data: `ac:a:${row.id}` },
-        { text: '❌ Từ chối', callback_data: `ac:r:${row.id}` },
-      ],
-      ...(openUrl ? [[{ text: 'Mở yêu cầu', url: openUrl }]] : []),
-    ],
-  }
-  const group = await dispatchTelegramEvent(db, {
-    eventType: EVENT,
+  const { photos, extra } = actor
+    ? await readTelegramPhotos(db, actor, CORRECTION_OWNER, row.id)
+    : { photos: [], extra: 0 }
+  return {
     text,
-    variables,
-    replyMarkup,
     photos,
-    photoCaption,
-  })
-  const messages = [...group.messages]
-  const approverIds = await loadCorrectionApproverIds(db)
-  for (const approver of await listCorrectionApprovers(db)) {
-    if (!approver.telegramId) continue
-    const ctx = await loadAccessContext(db, approver.id)
-    if (!ctx || !canDecideCorrection(ctx, row) || !receivesCorrectionNotice(approver.id, approverIds)) continue
-    if (photos.length) await sendTelegramPhotos(approver.telegramId, photos, { caption: photoCaption })
-    const sent = await sendTelegramGroupMessage(db, approver.telegramId, text, { replyMarkup, protectContent: true })
-    if (sent.ok && sent.messageId) messages.push({ chatId: sent.chatId, messageId: sent.messageId })
-  }
-  await db.update(hrAttendanceRequests).set({ telegramMessages: messages }).where(eq(hrAttendanceRequests.id, row.id))
-}
-
-/** Sửa các tin chờ duyệt thành kết quả (bỏ nút). */
-async function closeMessages(row: CorrectionRow, summary: string) {
-  for (const message of row.telegramMessages) await editTelegramMessage(message.chatId, message.messageId, summary)
-}
-
-/** Đã duyệt hoặc từ chối: đóng tin cũ và báo cho người gửi. */
-export async function notifyCorrectionDecided(db: DB, row: CorrectionRow, actor: AccessContext): Promise<void> {
-  const v = await variablesOf(db, row)
-  const result =
-    row.status === 'approved'
-      ? `✅ ${escape(actor.fullName)} đã duyệt, bảng chấm công đã cập nhật`
-      : `❌ ${escape(actor.fullName)} từ chối: ${escape(row.rejectReason)}`
-  const summary = `🕒 <b>Sửa chấm công · ${escape(v.nhan_vien)}</b>\n${escape(v.ngay_gio_dung)}\n${result}`
-  await closeMessages(row, summary)
-  const telegramId = await getUserTelegramId(db, row.createdBy)
-  if (telegramId) await sendTelegramGroupMessage(db, telegramId, summary, { protectContent: true })
-}
-
-export async function notifyCorrectionCancelled(row: CorrectionRow): Promise<void> {
-  await closeMessages(row, '🗑 Yêu cầu sửa chấm công này đã được rút.')
+    photoCaption: telegramPhotoCaption(`Ảnh kèm yêu cầu sửa chấm công của ${variables.nhan_vien}`, extra),
+    event: { eventType: EVENT, variables },
+  } as const
 }

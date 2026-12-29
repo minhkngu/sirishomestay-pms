@@ -1,5 +1,7 @@
 'use client'
 
+import { StatusChip } from '@/components/status-chip'
+
 import Link from 'next/link'
 import { DetailDeleteButton, DetailEditButton } from '@/components/row-actions'
 import { useEffect, useState, useTransition } from 'react'
@@ -140,6 +142,11 @@ export function PurchaseDetailDialog({
       >
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
+            {item.approvalStatus && item.approvalStatus !== 'approved' && (
+              <StatusChip tone={item.approvalStatus === 'pending' ? 'warn' : 'danger'}>
+                {item.approvalStatus === 'pending' ? 'Chờ duyệt' : 'Từ chối duyệt'}
+              </StatusChip>
+            )}
             {canEdit ? (
               <div className="w-44">
                 <OptionSelect

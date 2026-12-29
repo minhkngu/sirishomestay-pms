@@ -15,7 +15,7 @@ import { listCashLinkHistory } from '@/modules/short-term'
 export async function loadCashIncidentsAction() {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    assertCanView(ctx, 'short_term_cash')
+    assertCanView(ctx, 'operating_cash')
     const rows = await listIncidents(db, ctx, {})
     const ids = rows.map((i) => i.id)
     const [contacts, members, history] = await Promise.all([

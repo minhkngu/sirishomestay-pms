@@ -253,7 +253,13 @@ describe('quy tắc Telegram gửi cho người', () => {
   })
 
   it('quy tắc không còn nơi nhận dùng được thì không tính là khớp', async () => {
-    await saveNotificationRule(db, admin, { name: 'Sự cố', eventType: 'invoice_payment', groupId: ctx.group.id })
+    // Tắt kênh Web để chỉ xét nơi nhận Telegram (quy tắc bật Web thì vẫn khớp vì tin lên chuông).
+    await saveNotificationRule(db, admin, {
+      name: 'Sự cố',
+      eventType: 'invoice_payment',
+      groupId: ctx.group.id,
+      webEnabled: false,
+    })
     await db.update(telegramGroups).set({ isActive: false })
     expect(await dispatchTelegramEvent(db, { eventType: 'invoice_payment', text: 'x' })).toMatchObject({
       matched: 0,

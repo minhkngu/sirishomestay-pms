@@ -9,7 +9,7 @@ function maskNumber(v: string | null): string | null {
 export function maskTenant<
   T extends { homeFacilityId: string | null; passportNumber: string | null; idNumber: string | null },
 >(t: T, ctx: AccessContext): T {
-  if (can(ctx, 'tenants', facilityKey(t.homeFacilityId))) return t
+  if (can(ctx, 'customers', facilityKey(t.homeFacilityId))) return t
   return { ...t, passportNumber: maskNumber(t.passportNumber), idNumber: maskNumber(t.idNumber) }
 }
 
@@ -26,7 +26,7 @@ export function documentIdentity(ctx: AccessContext) {
   }) {
     const raw = t.kind === 'foreign' ? t.passportNumber : t.idNumber
     if (!raw) return raw
-    if (!can(ctx, 'tenants', facilityKey(t.homeFacilityId))) return maskNumber(raw)
+    if (!can(ctx, 'customers', facilityKey(t.homeFacilityId))) return maskNumber(raw)
     const ids = tenantsByNumber.get(raw) ?? new Set<string>()
     ids.add(t.id)
     tenantsByNumber.set(raw, ids)

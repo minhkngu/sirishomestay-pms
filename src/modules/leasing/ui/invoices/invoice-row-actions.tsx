@@ -1,5 +1,6 @@
 'use client'
 
+import { approvalSent } from '@/components/approval-sent'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ActionHint } from '@/components/action-hint'
@@ -31,9 +32,10 @@ export function InvoiceRowActions({
   const [pending, start] = useTransition()
   const [collecting, setCollecting] = useState(false)
   const [confirm, setConfirm] = useState<'delete' | null>(null)
-  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, ok: string) =>
+  const run = (fn: () => Promise<{ ok: boolean; error?: string; sent?: boolean }>, ok: string) =>
     start(async () => {
       const r = await fn()
+      if (approvalSent(r)) return
       if (!r.ok) toast.error(r.error)
       else {
         toast.success(ok)

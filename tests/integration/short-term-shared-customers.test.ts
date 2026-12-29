@@ -1,6 +1,7 @@
+import { PENDING_VERIFICATION_MESSAGE } from '@/modules/tenants/server/customers/service'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { appSettings, customerReviewItems, facilities, rooms, shortTermGuests, shortTermStays, tenants } from '@/db'
+import { appSettings, facilities, rooms, shortTermGuests, shortTermStays, tenants } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
@@ -19,7 +20,7 @@ const staff = (facilityId: string): AccessContext => ({
   userId: '00000000-0000-0000-0000-000000000002',
   email: 'st@siris.vn',
   fullName: 'Lễ tân',
-  permissions: new Set(['tenants', 'tenants_delete']),
+  permissions: new Set(['customers', 'customers:delete']),
   facilityIds: new Set([facilityId]),
   isAdmin: false,
 })
@@ -149,14 +150,14 @@ describe('lượt ở ngắn hạn ghi kép về hồ sơ khách chung', () => {
         nationality: 'Korea',
       })
 
-    it('nhân viên B nhập giấy tờ của khách A: lưu dữ liệu B cung cấp, chưa gắn mã, chờ xác minh, không lộ gì', async () => {
+    it('nhân viên B nhập giấy tờ của khách A: lưu dữ liệu B cung cấp, chưa gắn mã, không lộ gì', async () => {
       const a = await existingA()
       await enable('all')
       const stay = await createShortTermStay(db, staff(f2), {
         facilityId: f2,
         guests: [guest({ phone: '0909999999' })],
       })
-      expect(stay.verificationMessage).toBe('Đã ghi nhận thông tin, chờ xác minh')
+      expect(stay.verificationMessage).toBe(PENDING_VERIFICATION_MESSAGE)
       expect(JSON.stringify(stay)).not.toContain(a.id)
       expect(stay.guests[0]).toMatchObject({
         tenantId: null,
@@ -166,8 +167,6 @@ describe('lượt ở ngắn hạn ghi kép về hồ sơ khách chung', () => {
         phone: '0909999999',
       })
       expect(await db.select().from(tenants)).toHaveLength(1)
-      const [item] = await db.select().from(customerReviewItems)
-      expect(item).toMatchObject({ kind: 'out_of_scope', sourceId: stay.guests[0].id, stayId: stay.id })
       const detail = await getShortTermStayDetail(db, staff(f2), stay.id)
       expect(detail.guests[0]).toMatchObject({ tenantId: null, linkState: 'pending', profileStatus: null })
     })
@@ -237,7 +236,7 @@ describe('lượt ở ngắn hạn ghi kép về hồ sơ khách chung', () => {
       expect(rows.filter((r) => r.isPrimary).map((r) => r.id)).toEqual([other.id])
     })
 
-    it('gỡ người chính chuyển vai cho người còn lại; gỡ người chờ xác minh đóng mục chờ; hồ sơ khách còn nguyên', async () => {
+    it('gỡ người chính chuyển vai cho người còn lại; gỡ người chờ xác minh hồ sơ khách còn nguyên', async () => {
       await existingA()
       await enable('all')
       const stay = await createShortTermStay(db, staff(f2), {
@@ -250,8 +249,6 @@ describe('lượt ở ngắn hạn ghi kép về hồ sơ khách chung', () => {
       const rows = await db.select().from(shortTermGuests).where(eq(shortTermGuests.stayId, stay.id))
       expect(rows).toHaveLength(1)
       expect(rows[0]).toMatchObject({ id: ok.id, isPrimary: true })
-      const [item] = await db.select().from(customerReviewItems)
-      expect(item.status).toBe('resolved')
       expect(await db.select().from(tenants).where(eq(tenants.id, ok.tenantId!))).toHaveLength(1)
     })
 

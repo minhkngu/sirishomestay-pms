@@ -1,57 +1,53 @@
-import { and, eq, inArray, isNotNull } from 'drizzle-orm'
-import { facilities, paymentRequests, userProfiles } from '@/db'
+/**
+ * Tin chờ duyệt, duyệt, từ chối đi qua Telegram chung của quy trình duyệt. Ở đây chỉ còn phần nội dung riêng của
+ * phiếu chi và hai tin về tiền: Đã duyệt · Chờ chi và Đã chi (ứng lương gửi cùng hai sự kiện này).
+ */
+import { and, desc, eq, inArray } from 'drizzle-orm'
+import { facilities, paymentRequestEvents, paymentRequests, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
-import type { AccessContext } from '@/domain/access'
+import { NO_FACILITY, type AccessContext } from '@/domain/access'
 import { formatVND } from '@/domain/money'
 import { buildTelegramDeepLink } from '@/lib/telegram/inline'
 import { renderTelegramTemplate, TELEGRAM_EVENT_META } from '@/lib/telegram/notifications'
+import { getFinanceCashByRequest } from '@/modules/cashbook'
 import {
+  announceWorkflowStep,
   dispatchTelegramEvent,
-  editTelegramMessage,
-  findTelegramGroup,
+  emitNotification,
   getTelegramBotUsername,
   getUserTelegramId,
   loadAccessContext,
+  pendingApproval,
   readTelegramPhotos,
   sendTelegramGroupMessage,
   sendTelegramPhotos,
   telegramPhotoCaption,
+  type WorkflowApprovalRow,
+  type WorkflowNotice,
 } from '@/modules/platform'
-import { NOTICE_HEADINGS, type NoticeEvent } from '../../domain/approval-settings'
 import {
-  canApprove,
-  canPay,
-  canSeeRequest,
   facilityIdsOf,
   groupLabels,
   isLump,
   noticeLines,
+  PAID_METHOD_LABELS,
   PAID_RECEIPT_KIND,
+  paidMethodOf,
   surchargeText,
 } from '../../domain/payment-request'
-import { getApprovalSettings } from '../settings/service'
 import type { PaymentRequestRow } from './service'
 
-const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-
-const EVENT = 'payment_request'
 /** Tin chỉ liệt kê chừng này khoản; còn lại xem trong phiếu. Không bao giờ gửi số tài khoản. */
 const LISTED = 10
 
-const openButton = (id: string) => {
-  const url = buildTelegramDeepLink(getTelegramBotUsername(), `pay_${id}`)
-  return url ? [{ text: 'Mở phiếu', url }] : []
+const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+async function requestOf(db: DB, id: string) {
+  const [row] = await db.select().from(paymentRequests).where(eq(paymentRequests.id, id))
+  return row as PaymentRequestRow | undefined
 }
 
-const markup = (rows: Record<string, string>[][]) => ({ inline_keyboard: rows.filter((r) => r.length) })
-
-/** Sửa các tin đã gửi trước đó thành một dòng kết quả, bỏ nút. */
-async function closeMessages(row: PaymentRequestRow, text: string) {
-  const summary = `${escape(row.code)} · <b>${escape(row.title)}</b> · ${formatVND(row.amount)} ₫\n${text}`
-  for (const message of row.telegramMessages) await editTelegramMessage(message.chatId, message.messageId, summary)
-}
-
-async function variablesOf(db: DB, row: PaymentRequestRow, heading: string) {
+async function variablesOf(db: DB, row: PaymentRequestRow, heading = '') {
   const ids = facilityIdsOf(row.data)
   const places = ids.length
     ? await db.select({ name: facilities.name }).from(facilities).where(inArray(facilities.id, ids))
@@ -80,206 +76,118 @@ async function variablesOf(db: DB, row: PaymentRequestRow, heading: string) {
   }
 }
 
-type Message = PaymentRequestRow['telegramMessages'][number]
-
-/** Người duyệt (khi chờ duyệt) hoặc người chi (khi chờ chi) đã liên kết Telegram. */
-async function nextActors(db: DB, row: PaymentRequestRow) {
-  const allowed = row.status === 'pending' ? canApprove : canPay
-  const linked = await db
-    .select({ userId: userProfiles.id, telegramId: userProfiles.telegramUserId })
-    .from(userProfiles)
-    .where(and(eq(userProfiles.isActive, true), isNotNull(userProfiles.telegramUserId)))
-  const found: { userId: string; telegramId: string }[] = []
-  for (const { userId, telegramId } of linked) {
-    const ctx = await loadAccessContext(db, userId)
-    if (ctx && telegramId && allowed(ctx, row)) found.push({ userId, telegramId })
+/** Phần riêng của tin chờ duyệt: từng khoản, người nhận, ghi chú và ảnh chứng từ. */
+export async function pendingNotice(db: DB, approval: WorkflowApprovalRow): Promise<WorkflowNotice> {
+  const row = await requestOf(db, approval.recordId!)
+  if (!row) return {}
+  const variables = await variablesOf(db, row)
+  const sender = await loadAccessContext(db, row.createdBy)
+  const media = sender ? await readTelegramPhotos(db, sender, 'payment_request', row.id) : { photos: [], extra: 0 }
+  return {
+    detail: [variables.cac_khoan, `👥 ${variables.nguoi_nhan}`, row.note && `📝 ${row.note}`]
+      .filter(Boolean)
+      .map((part) => escape(String(part)))
+      .join('\n'),
+    photos: media.photos,
+    photoCaption: telegramPhotoCaption(`${row.code} · ${row.title}`, media.extra),
   }
-  return found
 }
 
-/** Những người chỉ định còn hoạt động và đã liên kết Telegram. */
-async function chosenPeople(db: DB, ids: string[]) {
-  if (!ids.length) return []
-  const rows = await db
-    .select({ userId: userProfiles.id, telegramId: userProfiles.telegramUserId })
-    .from(userProfiles)
-    .where(and(inArray(userProfiles.id, ids), eq(userProfiles.isActive, true)))
-  return rows.flatMap((r) => (r.telegramId ? [{ userId: r.userId, telegramId: r.telegramId }] : []))
-}
+type Media = Awaited<ReturnType<typeof readTelegramPhotos>>
 
-/**
- * Gửi tin của một lúc đến nhóm và người đã chọn trong Cài đặt, Duyệt chi.
- * `extra` là dòng thêm (ai duyệt, lý do từ chối…), đi cùng phần ghi chú.
- */
-async function deliver(db: DB, row: PaymentRequestRow, event: NoticeEvent, extra = '', photoBy?: AccessContext) {
-  const rule = (await getApprovalSettings(db)).events[event]
-  const base = await variablesOf(db, row, NOTICE_HEADINGS[event])
-  const variables = { ...base, ghi_chu: [row.note, extra].filter(Boolean).join('\n') }
-  const text = renderTelegramTemplate(rule.template || TELEGRAM_EVENT_META[EVENT].defaultTemplate, variables)
-  // Tin phiếu đang mở (chờ duyệt, chờ chi) đi kèm ảnh chứng từ; tin kết quả thì không, vì người nhận đã xem rồi.
-  // Riêng tin Đã chi đi kèm ảnh biên nhận mà người chi vừa đính, để nhóm thấy bằng chứng đã chi.
-  const receipts = event === 'paid'
-  const media = photoBy
-    ? await readTelegramPhotos(
-        db,
-        photoBy,
-        'payment_request',
-        row.id,
-        receipts ? (file) => (file.meta as { kind?: string } | null)?.kind === PAID_RECEIPT_KIND : undefined,
-      )
-    : { photos: [], extra: 0 }
-  const photoCaption = telegramPhotoCaption(`${receipts ? 'Biên nhận ' : ''}${row.code} · ${row.title}`, media.extra)
-  const decide =
-    event === 'pending'
-      ? [
-          { text: '✅ Duyệt', callback_data: `pr:a:${row.id}:${row.revision}` },
-          { text: '❌ Từ chối', callback_data: `pr:r:${row.id}:${row.revision}` },
-        ]
-      : []
-  const messages: Message[] = []
-  const send = async (chatId: string, replyMarkup: unknown, messageThreadId?: number | null, protect = true) => {
-    const sent = await sendTelegramGroupMessage(db, chatId, text, {
-      messageThreadId,
-      replyMarkup,
-      protectContent: protect,
-    })
-    if (sent.ok && sent.messageId) messages.push({ chatId: sent.chatId, messageId: sent.messageId })
-    return sent.ok
+/** Một tin về tiền: vào nhóm theo Thông báo tự động của sự kiện (phiếu nội bộ thì không) và nhắn riêng người gửi. */
+async function sendMoneyNotice(
+  db: DB,
+  row: PaymentRequestRow,
+  eventType: 'payment_approved' | 'payment_paid',
+  variables: Record<string, string>,
+  media: Media,
+  caption: string,
+  actorId: string,
+) {
+  const text = renderTelegramTemplate(TELEGRAM_EVENT_META[eventType].defaultTemplate, variables)
+  const photoCaption = telegramPhotoCaption(caption, media.extra)
+  const url = buildTelegramDeepLink(getTelegramBotUsername(), `pay_${row.id}`)
+  const replyMarkup = { inline_keyboard: url ? [[{ text: 'Mở phiếu', url }]] : [] }
+  // Trên web lọc theo mọi cơ sở của phiếu; phiếu chung chỉ có tổng thì chỉ người thấy mọi cơ sở.
+  const places = facilityIdsOf(row.data)
+  const web = {
+    href: `/payments/${row.id}`,
+    facilityIds: places.length || !isLump(row.data) ? places : [NO_FACILITY],
+    internal: row.data.internal === true,
+    sourceKey: `${eventType}:${row.id}`,
+    actorId,
   }
-
-  // Phiếu nội bộ không đăng vào nhóm (trong nhóm có người không được xem); chỉ gửi riêng cho người được xem.
-  const internal = !!row.data.internal
-  if (!internal && rule.topic && rule.groupId) {
-    const group = await findTelegramGroup(db, rule.groupId)
-    if (group) {
-      if (media.photos.length)
-        await sendTelegramPhotos(group.chatId, media.photos, {
-          messageThreadId: group.messageThreadId,
-          caption: photoCaption,
-          protectContent: !group.allowForward,
-        })
-      await send(group.chatId, markup([decide, openButton(row.id)]), group.messageThreadId, !group.allowForward)
-    }
-  } else if (!internal && rule.topic) {
-    const sent = await dispatchTelegramEvent(db, {
-      eventType: EVENT,
-      facilityId: row.facilityId,
-      text,
-      // Đã có mẫu riêng ở đây thì không để mẫu của quy tắc đè lên.
-      variables: rule.template ? undefined : variables,
-      replyMarkup: markup([decide, openButton(row.id)]),
-      photos: media.photos,
-      photoCaption,
-    })
-    messages.push(...sent.messages)
-  }
-
-  const recipients = new Map<string, { telegramId: string; buttons: Record<string, string>[][]; photos: boolean }>()
-  if (rule.creator) {
-    const telegramId = await getUserTelegramId(db, row.createdBy)
-    if (telegramId) recipients.set(row.createdBy, { telegramId, buttons: [openButton(row.id)], photos: receipts })
-  }
-  const actors = event === 'pending' || event === 'approved' ? await nextActors(db, row) : []
-  const chosen = await chosenPeople(db, rule.userIds)
-  const allowedChosen = []
-  for (const person of chosen) {
-    if (!internal) allowedChosen.push(person)
-    else {
-      const ctx = await loadAccessContext(db, person.userId)
-      if (ctx && canSeeRequest(ctx, row)) allowedChosen.push(person)
-    }
-  }
-  const people = [...(rule.next ? actors : []), ...allowedChosen]
-  for (const { userId, telegramId } of people) {
-    // Nút Duyệt, Từ chối chỉ đưa cho người bấm được.
-    const mayDecide = actors.some((a) => a.userId === userId)
-    recipients.set(userId, { telegramId, buttons: [mayDecide ? decide : [], openButton(row.id)], photos: true })
-  }
-  let toldCreator = false
-  for (const [userId, { telegramId, buttons, photos }] of recipients) {
-    if (photos && media.photos.length) await sendTelegramPhotos(telegramId, media.photos, { caption: photoCaption })
-    if ((await send(telegramId, markup(buttons))) && userId === row.createdBy) toldCreator = true
-  }
-  return { rule, messages, toldCreator }
-}
-
-/** Tin của phiếu đang mở. Giữ lại id các tin để sau này sửa thành kết quả. */
-async function announceOpen(db: DB, row: PaymentRequestRow, photoBy: AccessContext, extra = '') {
-  const { messages } = await deliver(db, row, row.status === 'pending' ? 'pending' : 'approved', extra, photoBy)
-  await db.update(paymentRequests).set({ telegramMessages: messages }).where(eq(paymentRequests.id, row.id))
-  return messages
-}
-
-/** Gửi lại tin chờ duyệt. Trả false khi không tin nào tới nơi, lúc đó tin cũ giữ nguyên. */
-export async function resendApproval(db: DB, row: PaymentRequestRow, actor: AccessContext): Promise<boolean> {
-  const sent = await announceOpen(db, row, actor)
-  if (!sent.length) {
-    await db
-      .update(paymentRequests)
-      .set({ telegramMessages: row.telegramMessages })
-      .where(eq(paymentRequests.id, row.id))
-    return false
-  }
-  await closeMessages(row, `🔁 ${escape(actor.fullName)} đã gửi lại, xem tin mới bên dưới`)
-  return true
-}
-
-/** Giá vừa được người duyệt hoặc người chi chỉnh: đóng tin cũ, gửi tin mới theo trạng thái. */
-export async function notifyAdjusted(db: DB, id: string, actor: AccessContext): Promise<void> {
-  const [found] = await db.select().from(paymentRequests).where(eq(paymentRequests.id, id))
-  if (!found) return
-  const row = found as PaymentRequestRow
-  await closeMessages(row, `✏️ ${escape(actor.fullName)} đã điều chỉnh giá, xem tin mới bên dưới`)
-  await announceOpen(db, row, actor)
-}
-
-/** Báo phiếu bị trả lại. Người gửi không nhận được tin riêng và nhóm cũng không bật thì nhắc tên trong nhóm. */
-async function tellReturned(db: DB, row: PaymentRequestRow, actor: AccessContext) {
-  const { rule, toldCreator } = await deliver(db, row, 'returned', `Lý do (${actor.fullName}): ${row.returnReason}`)
-  if (!rule.creator || toldCreator || rule.topic || row.data.internal) return
-  const telegramId = await getUserTelegramId(db, row.createdBy)
-  const [creator] = await db
-    .select({ name: userProfiles.fullName })
-    .from(userProfiles)
-    .where(eq(userProfiles.id, row.createdBy))
-  const name = escape(creator?.name ?? 'Người gửi')
-  const mention = telegramId ? `<a href="tg://user?id=${telegramId}">${name}</a>` : name
   await dispatchTelegramEvent(db, {
-    eventType: EVENT,
+    eventType,
     facilityId: row.facilityId,
-    text: `${mention}: ↩️ Phiếu <b>${escape(row.code)}</b> (${escape(row.title)}) cần xem lại.\nLý do: ${escape(row.returnReason)}`,
-    replyMarkup: markup([openButton(row.id)]),
+    text,
+    variables,
+    replyMarkup,
+    photos: media.photos,
+    photoCaption,
+    web,
+    // Phiếu nội bộ không đăng vào nhóm.
+    ...(row.data.internal ? { telegram: false as const } : {}),
   })
+  await emitNotification(db, { ...web, eventType, text, recipientUserIds: [row.createdBy] })
+  const chat = await getUserTelegramId(db, row.createdBy)
+  if (!chat) return
+  if (media.photos.length) await sendTelegramPhotos(chat, media.photos, { caption: photoCaption })
+  await sendTelegramGroupMessage(db, chat, text, { replyMarkup, protectContent: true })
 }
 
-/** Gửi và cập nhật tin Telegram theo trạng thái hiện tại của phiếu. */
-export async function notifyRequest(db: DB, id: string, actor: AccessContext): Promise<void> {
-  const [found] = await db.select().from(paymentRequests).where(eq(paymentRequests.id, id))
-  if (!found) return
-  const row = found as PaymentRequestRow
-  const by = escape(actor.fullName)
-  const forget = () => db.update(paymentRequests).set({ telegramMessages: [] }).where(eq(paymentRequests.id, row.id))
-  switch (row.status) {
-    case 'pending':
-      await closeMessages(row, `✏️ ${by} đã sửa, xem tin mới bên dưới`)
-      await announceOpen(db, row, actor)
-      break
-    case 'approved':
-      await closeMessages(row, `✅ Đã duyệt bởi ${by}`)
-      await announceOpen(db, row, actor, `Duyệt bởi: ${actor.fullName}`)
-      break
-    case 'returned':
-      await closeMessages(row, `↩️ Bị từ chối (${by}): ${escape(row.returnReason)}`)
-      await forget()
-      await tellReturned(db, row, actor)
-      break
-    case 'paid':
-      await forget()
-      await deliver(db, row, 'paid', `Chi bởi: ${actor.fullName}`, actor)
-      break
+/** Phiếu vừa vào Chờ chi: duyệt xong bước cuối (`approvedByName`), hoặc không bước nào phải duyệt. */
+export async function notifyPaymentApproved(
+  db: DB,
+  id: string,
+  actor: AccessContext,
+  approvedByName?: string,
+): Promise<void> {
+  const row = await requestOf(db, id)
+  if (!row) return
+  const variables = {
+    ...(await variablesOf(db, row, 'ĐÃ DUYỆT · CHỜ CHI')),
+    nguoi_duyet: approvedByName ?? 'Không cần duyệt',
   }
+  // Ảnh đọc bằng quyền người lập, như tin chờ duyệt.
+  const sender = await loadAccessContext(db, row.createdBy)
+  const media = await readTelegramPhotos(db, sender ?? actor, 'payment_request', row.id)
+  await sendMoneyNotice(db, row, 'payment_approved', variables, media, `${row.code} · ${row.title}`, actor.userId)
 }
 
-export async function notifyDeleted(row: PaymentRequestRow, actor: AccessContext): Promise<void> {
-  await closeMessages(row, `🗑 Đã xoá bởi ${escape(actor.fullName)}`)
+/** Phiếu vừa được xác nhận đã chi: chỉ kèm biên nhận người chi đính, người nhận tin đã xem chứng từ từ lúc chờ chi. */
+export async function notifyPaymentPaid(db: DB, id: string, actor: AccessContext): Promise<void> {
+  const row = await requestOf(db, id)
+  if (!row) return
+  const [cash, [paid]] = await Promise.all([
+    getFinanceCashByRequest(db, [row.id]),
+    db
+      .select({ note: paymentRequestEvents.note })
+      .from(paymentRequestEvents)
+      .where(and(eq(paymentRequestEvents.requestId, row.id), eq(paymentRequestEvents.action, 'paid')))
+      .orderBy(desc(paymentRequestEvents.createdAt))
+      .limit(1),
+  ])
+  const base = await variablesOf(db, row, 'ĐÃ CHI')
+  const variables = {
+    ...base,
+    hinh_thuc: PAID_METHOD_LABELS[paidMethodOf(cash.get(row.id) ?? 0, row.amount)],
+    nguoi_chi: actor.fullName,
+    ghi_chu: [base.ghi_chu, paid?.note].filter(Boolean).join('\n'),
+  }
+  const media = await readTelegramPhotos(
+    db,
+    actor,
+    'payment_request',
+    row.id,
+    (file) => (file.meta as { kind?: string } | null)?.kind === PAID_RECEIPT_KIND,
+  )
+  await sendMoneyNotice(db, row, 'payment_paid', variables, media, `Biên nhận ${row.code} · ${row.title}`, actor.userId)
+}
+
+/** Lưu phiếu xong: còn bước chờ duyệt thì gửi tin duyệt, không thì báo Chờ chi. */
+export async function announceSaved(db: DB, id: string, actor: AccessContext): Promise<void> {
+  const waiting = await pendingApproval(db, 'payment_requests', 'pay', id)
+  await (waiting ? announceWorkflowStep(db, waiting.id) : notifyPaymentApproved(db, id, actor))
 }

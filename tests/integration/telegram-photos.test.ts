@@ -9,6 +9,7 @@ import {
   telegramGroups,
   telegramNotificationRules,
   userProfiles,
+  workflowRules,
 } from '@/db'
 import type { AccessContext } from '@/domain/access'
 import { readTelegramPhotos } from '@/modules/platform'
@@ -16,11 +17,9 @@ import { requestUpload } from '@/modules/platform/server/files/service'
 import type { StorageAdapter } from '@/modules/platform/server/storage/types'
 import { PAID_RECEIPT_KIND } from '@/modules/payments/domain/payment-request'
 import { saveEmployee } from '@/modules/hr'
-import { notifyCorrectionSent } from '@/modules/hr-attendance/server/corrections/notify'
 import { createCorrection, submitCorrection } from '@/modules/hr-attendance/server/corrections/service'
-import { notifyRequest } from '@/modules/payments/server/requests/notify'
+import { announceSaved, notifyPaymentPaid } from '@/modules/payments/server/requests/notify'
 import { createRequest } from '@/modules/payments/server/requests/service'
-import { getApprovalSettingsPage, saveApprovalSettings } from '@/modules/payments/server/settings/service'
 import { createTestDb } from '../helpers/db'
 
 vi.mock('@/lib/env', () => ({
@@ -50,14 +49,17 @@ async function setup() {
     .insert(telegramGroups)
     .values({ botUsername: 'siris_test_bot', chatId: '-100', title: 'Kế toán' })
     .returning()
+  await db.insert(telegramNotificationRules).values({ name: 'Đã chi', eventType: 'payment_paid', groupId: group.id })
+  // Tin chờ duyệt vào nhóm chọn tại bước duyệt.
   await db
-    .insert(telegramNotificationRules)
-    .values({ name: 'Duyệt chi', eventType: 'payment_request', groupId: group.id })
+    .update(workflowRules)
+    .set({ telegramGroupId: group.id })
+    .where(eq(workflowRules.tableKey, 'payment_requests'))
   const creator: AccessContext = {
     userId: creatorId,
     email: 'an@test.invalid',
     fullName: 'An',
-    permissions: new Set(['payments']),
+    permissions: new Set(['payment_requests']),
     facilityIds: new Set([facility.id]),
     isAdmin: false,
   }
@@ -116,19 +118,6 @@ describe('ảnh đính kèm tin Telegram', () => {
     const { db, creator, id, attach } = await setup()
     await attach('a.webp')
     await attach('b.webp')
-    const admin: AccessContext = {
-      userId: (await db.select().from(userProfiles).where(eq(userProfiles.fullName, 'Bình')))[0].id,
-      email: 'binh@test.invalid',
-      fullName: 'Bình',
-      permissions: new Set(),
-      facilityIds: new Set(),
-      isAdmin: true,
-    }
-    // Bật gửi cho người duyệt kế tiếp của lúc chờ duyệt.
-    const { settings } = await getApprovalSettingsPage(db, admin)
-    await saveApprovalSettings(db, admin, {
-      settings: { ...settings, events: { ...settings.events, pending: { ...settings.events.pending, next: true } } },
-    })
     const sent: { method: string; chat: string }[] = []
     vi.stubGlobal('fetch', async (url: string, init: { body: string | FormData }) => {
       const body = init.body
@@ -136,7 +125,7 @@ describe('ảnh đính kèm tin Telegram', () => {
       sent.push({ method: url.split('/').pop()!, chat })
       return Response.json({ ok: true, result: { message_id: sent.length } })
     })
-    await notifyRequest(db, id, creator)
+    await announceSaved(db, id, creator)
     expect(sent).toEqual([
       { method: 'sendMediaGroup', chat: '-100' },
       { method: 'sendMessage', chat: '-100' },
@@ -148,19 +137,6 @@ describe('ảnh đính kèm tin Telegram', () => {
   it('chặn chuyển tiếp theo từng nhóm: mặc định chặn, nhóm bật cho phép thì bỏ chặn, tin riêng vẫn chặn', async () => {
     const { db, creator, id, attach } = await setup()
     await attach('a.webp')
-    const [bossRow] = await db.select().from(userProfiles).where(eq(userProfiles.fullName, 'Bình'))
-    const admin: AccessContext = {
-      userId: bossRow.id,
-      email: 'binh@test.invalid',
-      fullName: 'Bình',
-      permissions: new Set(),
-      facilityIds: new Set(),
-      isAdmin: true,
-    }
-    const { settings } = await getApprovalSettingsPage(db, admin)
-    await saveApprovalSettings(db, admin, {
-      settings: { ...settings, events: { ...settings.events, pending: { ...settings.events.pending, next: true } } },
-    })
     const protectByChat = async () => {
       const seen: Record<string, boolean> = {}
       vi.stubGlobal('fetch', async (_url: string, init: { body: string | FormData }) => {
@@ -172,7 +148,7 @@ describe('ảnh đính kèm tin Telegram', () => {
         seen[chat] = seen[chat] === false ? false : String(protect) === 'true'
         return Response.json({ ok: true, result: { message_id: 1 } })
       })
-      await notifyRequest(db, id, creator)
+      await announceSaved(db, id, creator)
       return seen
     }
     expect(await protectByChat()).toEqual({ '-100': true, '555': true })
@@ -190,7 +166,7 @@ describe('ảnh đính kèm tin Telegram', () => {
       methods.push(url.split('/').pop()!)
       return Response.json({ ok: true, result: { message_id: methods.length } })
     })
-    await notifyRequest(db, id, creator)
+    await notifyPaymentPaid(db, id, creator)
     expect(methods.length).toBeGreaterThan(0)
     expect(methods.every((m) => m === 'sendMessage')).toBe(true)
   })
@@ -210,17 +186,20 @@ describe('ảnh đính kèm tin Telegram', () => {
       sent.push({ method: url.split('/').pop()!, names })
       return Response.json({ ok: true, result: { message_id: sent.length } })
     })
-    await notifyRequest(db, id, creator)
+    await notifyPaymentPaid(db, id, creator)
     // Một ảnh thì Telegram nhận bằng sendPhoto; chỉ có biên nhận, không có chứng từ cũ.
     expect(sent.map((s) => s.method)).toEqual(['sendPhoto', 'sendMessage'])
     expect(sent[0].names).toEqual(['bien-nhan.webp'])
   })
 
-  it('người chi tải được biên nhận lên phiếu đã duyệt; người không có quyền chi thì không', async () => {
+  it('người chi tải được biên nhận lên phiếu chờ chi; người không có quyền chi thì không', async () => {
     const { db, creator, id } = await setup()
-    await db.update(paymentRequests).set({ status: 'approved' })
     const storage = { createUploadUrl: async (key: string) => `memory:${key}` } as unknown as StorageAdapter
-    const payer: AccessContext = { ...creator, userId: crypto.randomUUID(), permissions: new Set(['payments_pay']) }
+    const payer: AccessContext = {
+      ...creator,
+      userId: crypto.randomUUID(),
+      permissions: new Set(['payment_requests.pay']),
+    }
     const upload = (ctx: AccessContext) =>
       requestUpload(db, ctx, storage, {
         ownerType: 'payment_request',
@@ -234,7 +213,7 @@ describe('ảnh đính kèm tin Telegram', () => {
 
   it('yêu cầu sửa chấm công có ảnh: người duyệt nhận ảnh rồi tin có nút Duyệt, Từ chối, Mở yêu cầu', async () => {
     const { db, creator } = await setup()
-    const boss: AccessContext = { ...creator, permissions: new Set(['hr']), isAdmin: true }
+    const boss: AccessContext = { ...creator, permissions: new Set(['hr_staff']), isAdmin: true }
     const [bossRow] = await db.select().from(userProfiles).where(eq(userProfiles.fullName, 'Bình'))
     await saveEmployee(
       db,
@@ -273,7 +252,6 @@ describe('ảnh đính kèm tin Telegram', () => {
       uploadedBy: staff.userId,
       confirmedAt: new Date(),
     })
-    const row = await submitCorrection(db, staff, id)
     const sent: { method: string; chat: string; markup?: string }[] = []
     vi.stubGlobal('fetch', async (url: string, init: { body: string | FormData }) => {
       const body = init.body
@@ -285,10 +263,10 @@ describe('ảnh đính kèm tin Telegram', () => {
       })
       return Response.json({ ok: true, result: { message_id: sent.length } })
     })
-    await notifyCorrectionSent(db, row, staff)
+    await submitCorrection(db, staff, id)
     const toApprover = sent.filter((m) => m.chat === '555')
     expect(toApprover.map((m) => m.method)).toEqual(['sendPhoto', 'sendMessage'])
     expect(toApprover[1].markup).toContain('Duyệt')
-    expect(toApprover[1].markup).toContain('Mở yêu cầu')
+    expect(toApprover[1].markup).toContain('Mở đơn')
   })
 })

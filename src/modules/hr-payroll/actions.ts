@@ -16,12 +16,10 @@ export {
   cancelSalaryAdvanceRequestAction,
   approveSalaryAdvanceAction,
   rejectSalaryAdvanceAction,
-  saveAdvanceApproversAction,
 } from './server/adjustments/actions'
 export {
   finalizePayrollAction,
   notifyPayrollDisbursementAction,
-  notifySalaryAdvancePaidAction,
   reopenPayrollAction,
   saveDisbursementAction,
 } from './server/payroll/actions'

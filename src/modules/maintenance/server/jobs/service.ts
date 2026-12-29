@@ -1,6 +1,7 @@
+import { assertAdd, assertColumn } from '@/domain/table-rules'
 import { z } from 'zod'
 import { and, asc, desc, eq, gte, ilike, inArray, lte, sql, type SQL } from 'drizzle-orm'
-import { assets, maintenanceJobs, maintenanceLogs, rooms, userPermissions, userProfiles } from '@/db'
+import { assets, maintenanceJobs, maintenanceLogs, rooms, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import {
   assertCan,
@@ -22,7 +23,14 @@ import {
   setContactLinks,
   type ContactChipData,
 } from '@/modules/contacts'
-import { deleteFile, getStorage, listFiles, recordAudit, registerOwnerResolver } from '@/modules/platform'
+import {
+  effectiveCodes,
+  deleteFile,
+  getStorage,
+  listFiles,
+  recordAudit,
+  registerOwnerResolver,
+} from '@/modules/platform'
 import { userNamesByIds } from '@/modules/users'
 import { cycleState, dueStatus, nextDueOn, type DueStatus, type Interval } from '../../domain/due-date'
 import { jobFilterSchema, jobInputSchema, logDoneSchema } from './schemas'
@@ -137,6 +145,7 @@ async function recomputeDue(tx: Pick<DB, 'select' | 'update'>, job: MaintenanceJ
 }
 
 export async function createJob(db: DB, ctx: AccessContext, input: unknown): Promise<MaintenanceJob> {
+  assertAdd(ctx, 'maintenance')
   const data = parseInput(jobInputSchema, input)
   assertCan(ctx, 'maintenance', data.facilityId)
   const scope = await resolveRooms(db, data)
@@ -170,6 +179,7 @@ export async function createJob(db: DB, ctx: AccessContext, input: unknown): Pro
 }
 
 export async function updateJob(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<MaintenanceJob> {
+  assertColumn(ctx, 'maintenance', 'plan')
   const data = parseInput(jobInputSchema, input)
   return db.transaction(async (tx) => {
     const before = await loadJob(tx, ctx, id)
@@ -247,7 +257,7 @@ export async function deleteJob(db: DB, ctx: AccessContext, id: string): Promise
 export async function listJobs(db: DB, ctx: AccessContext, filter: unknown = {}): Promise<JobItem[]> {
   assertCanView(ctx, 'maintenance')
   const f = parseInput(jobFilterSchema, filter)
-  const scope = facilityScope(ctx)
+  const scope = facilityScope(ctx, 'maintenance')
   const conds: (SQL | undefined)[] = []
   if (scope !== 'all') conds.push(scope.length ? inArray(maintenanceJobs.facilityId, scope) : sql`false`)
   if (f.facilityId) conds.push(eq(maintenanceJobs.facilityId, f.facilityId))
@@ -358,7 +368,7 @@ export async function listMaintenanceForAsset(
   if (!canView(ctx, 'maintenance') && !canView(ctx, 'assets')) throw new ForbiddenError()
   const [asset] = await db.select().from(assets).where(eq(assets.id, assetId))
   if (!asset) return []
-  const scope = facilityScope(ctx)
+  const scope = facilityScope(ctx, 'maintenance')
   if (scope !== 'all' && !scope.includes(asset.facilityId)) throw new NotFoundError()
 
   const rows = await db
@@ -504,7 +514,7 @@ export async function listDueMaintenance(
   opts: { withinDays: number; today: string },
 ): Promise<DueMaintenanceItem[]> {
   if (!canView(ctx, 'maintenance')) return []
-  const scope = facilityScope(ctx)
+  const scope = facilityScope(ctx, 'maintenance')
   if (scope !== 'all' && scope.length === 0) return []
   const conds: (SQL | undefined)[] = [
     eq(maintenanceJobs.isActive, true),
@@ -549,7 +559,7 @@ export async function maintenanceMonthStats(
   today: string,
 ): Promise<{ done: number; cost: number }> {
   assertCan(ctx, 'maintenance')
-  const scope = facilityScope(ctx)
+  const scope = facilityScope(ctx, 'maintenance')
   const start = `${today.slice(0, 7)}-01`
   const conds: (SQL | undefined)[] = [
     gte(maintenanceLogs.doneOn, start),
@@ -568,20 +578,12 @@ export async function maintenanceMonthStats(
 export async function listJobStaff(db: DB, ctx: AccessContext): Promise<{ id: string; name: string }[]> {
   assertCanView(ctx, 'maintenance')
   const rows = await db
-    .select({
-      id: userProfiles.id,
-      name: userProfiles.fullName,
-      isAdmin: userProfiles.isAdmin,
-      perm: userPermissions.permission,
-    })
+    .select({ id: userProfiles.id, name: userProfiles.fullName, isAdmin: userProfiles.isAdmin })
     .from(userProfiles)
-    .leftJoin(
-      userPermissions,
-      and(eq(userPermissions.userId, userProfiles.id), eq(userPermissions.permission, 'maintenance')),
-    )
     .where(eq(userProfiles.isActive, true))
     .orderBy(asc(userProfiles.fullName))
-  return rows.filter((r) => r.isAdmin || r.perm).map((r) => ({ id: r.id, name: r.name }))
+  const codes = await effectiveCodes(db)
+  return rows.filter((r) => r.isAdmin || codes.get(r.id)?.has('maintenance')).map((r) => ({ id: r.id, name: r.name }))
 }
 
 registerOwnerResolver('maintenance_log_photo', async (db, id) => {

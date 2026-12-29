@@ -45,13 +45,6 @@ export function TemplatesView({
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('invoice')
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">Mẫu giấy tờ</h1>
-        <p className="mt-1 text-[13px] text-muted-foreground max-md:hidden">
-          Quản lý mẫu hóa đơn PDF và mẫu hợp đồng, phụ lục, biên bản soạn trong app.
-        </p>
-      </div>
-
       <div className="flex gap-6 border-b border-border/70" role="tablist" aria-label="Mẫu giấy tờ">
         {TABS.map((t) => {
           const active = tab === t.id

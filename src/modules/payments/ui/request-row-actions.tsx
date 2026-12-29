@@ -4,31 +4,30 @@ import { RowActions, RowMoreMenu, RowPrimaryButton, type RowMenuItem } from '@/c
 import type { PaymentRequestItem } from '../server/requests/service'
 
 /**
- * Đề nghị chi chỉ lo việc chi: mỗi dòng nhiều nhất một nút Đã chi, mọi việc còn lại (Sửa, Từ chối, Xoá) nằm trong ⋯
- * để các dòng thẳng hàng như nhau.
+ * Dòng ở Đề nghị chi là phiếu đã qua duyệt: việc chính là xác nhận đã chi, việc còn lại nằm trong ⋯ để các dòng
+ * thẳng hàng như nhau. Duyệt, sửa và gửi lại phiếu bị từ chối làm ở trang Duyệt.
  */
 export function RequestRowActions({
   request,
   onPay,
-  onReturn,
   onEdit,
+  onReopen,
   onDelete,
 }: {
   request: PaymentRequestItem
   onPay: () => void
-  onReturn: () => void
   onEdit: () => void
+  onReopen: () => void
   onDelete: () => void
 }) {
-  const { allowed, code, status } = request
+  const { allowed, code } = request
   const items: RowMenuItem[] = []
   if (allowed.edit) items.push({ key: 'edit', label: 'Sửa', onSelect: onEdit })
-  // Từ chối ở đây chỉ dành cho phiếu đã duyệt, chưa chi (quản trị viên).
-  if (allowed.reject && status === 'approved') items.push({ key: 'reject', label: 'Từ chối', onSelect: onReturn })
+  if (allowed.managePaid) items.push({ key: 'reopen', label: 'Hoàn lại để chi lại', onSelect: onReopen })
   if (allowed.remove) items.push({ key: 'delete', label: 'Xoá', onSelect: onDelete })
   return (
     <RowActions>
-      {allowed.pay && <RowPrimaryButton onClick={onPay}>Đã chi</RowPrimaryButton>}
+      {allowed.pay && <RowPrimaryButton onClick={onPay}>Xác nhận đã chi</RowPrimaryButton>}
       {items.length > 0 && <RowMoreMenu label={`Thao tác khác ${code}`} items={items} />}
     </RowActions>
   )

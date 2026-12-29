@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { financeCashEntries, paymentRequestEvents, paymentRequests } from '@/db'
+import { financeCashEntries, paymentRequestEvents, paymentRequests, recordApprovals } from '@/db'
 import type { Payee, RequestLine } from '@/modules/payments/domain/payment-request'
 import type { SeedModule } from './types'
 
@@ -25,9 +25,10 @@ type Spec = {
   facility: 'TD' | 'BT' | 'both'
   title: string
   note?: string
-  status: 'pending' | 'returned' | 'approved' | 'paid'
+  /** Chỗ phiếu đang đứng: chờ duyệt, bị từ chối, sẵn sàng chi (đã duyệt), đã chi. */
+  stage: 'pending' | 'rejected' | 'ready' | 'paid'
   daysAgo: number
-  returnReason?: string
+  rejectReason?: string
   lines: {
     type: 'manual_repair' | 'manual_advance'
     facility: 'TD' | 'BT'
@@ -41,7 +42,7 @@ const SPECS: Spec[] = [
   {
     facility: 'TD',
     title: 'Sửa chữa điều hoà phòng 301',
-    status: 'pending',
+    stage: 'pending',
     daysAgo: 1,
     lines: [
       {
@@ -56,7 +57,7 @@ const SPECS: Spec[] = [
   {
     facility: 'BT',
     title: 'Sơn lại hành lang tầng 2',
-    status: 'pending',
+    stage: 'pending',
     daysAgo: 2,
     lines: [
       {
@@ -78,9 +79,9 @@ const SPECS: Spec[] = [
   {
     facility: 'TD',
     title: 'Hoàn ứng mua dụng cụ vệ sinh',
-    status: 'returned',
+    stage: 'rejected',
     daysAgo: 5,
-    returnReason: 'Thiếu hoá đơn, bổ sung ảnh hoá đơn rồi gửi lại',
+    rejectReason: 'Thiếu hoá đơn, bổ sung ảnh hoá đơn rồi gửi lại',
     lines: [
       {
         type: 'manual_advance',
@@ -95,7 +96,7 @@ const SPECS: Spec[] = [
     facility: 'both',
     title: 'Thanh toán thợ sửa điện hai cơ sở',
     note: 'Đợt tháng này',
-    status: 'approved',
+    stage: 'ready',
     daysAgo: 4,
     lines: [
       {
@@ -117,7 +118,7 @@ const SPECS: Spec[] = [
   {
     facility: 'BT',
     title: 'Thông tắc đường ống toà Bình Thạnh',
-    status: 'paid',
+    stage: 'paid',
     daysAgo: 10,
     lines: [
       {
@@ -132,7 +133,7 @@ const SPECS: Spec[] = [
 ]
 
 /**
- * Yêu cầu thanh toán (Đề nghị chi): một phiếu mỗi trạng thái (chờ duyệt, bị trả lại, đã duyệt, đã chi),
+ * Yêu cầu thanh toán (Đề nghị chi): một phiếu mỗi chỗ đứng (chờ duyệt, bị từ chối, chờ chi, đã chi),
  * gồm cả đợt hai cơ sở. Chỉ dùng khoản nhập tay nên không giữ chỗ khoản gốc nào.
  */
 export const paymentsSeed: SeedModule = {
@@ -170,19 +171,16 @@ export const paymentsSeed: SeedModule = {
         .insert(paymentRequests)
         .values({
           code: `YC-${String(++n).padStart(4, '0')}`,
-          status: spec.status,
+          status: spec.stage === 'paid' ? 'paid' : 'open',
           facilityId: spec.facility === 'both' ? null : (state.facilityIds[spec.facility] ?? null),
           title: spec.title,
           note: spec.note ?? '',
           amount: lines.reduce((s, l) => s + l.amount, 0),
           payee: lines[0].payee.name,
           data: { lines },
-          returnReason: spec.returnReason ?? '',
           createdBy: creator,
-          approvedBy: spec.status === 'approved' || spec.status === 'paid' ? approver : null,
-          approvedAt: spec.status === 'approved' || spec.status === 'paid' ? decided : null,
-          paidBy: spec.status === 'paid' ? approver : null,
-          paidAt: spec.status === 'paid' ? at(today, Math.max(spec.daysAgo - 2, 0), 16) : null,
+          paidBy: spec.stage === 'paid' ? approver : null,
+          paidAt: spec.stage === 'paid' ? at(today, Math.max(spec.daysAgo - 2, 0), 16) : null,
           createdAt: created,
           updatedAt: decided,
         })
@@ -190,11 +188,11 @@ export const paymentsSeed: SeedModule = {
       const events: { action: string; actorId: string; note: string; createdAt: Date }[] = [
         { action: 'created', actorId: creator, note: '', createdAt: created },
       ]
-      if (spec.status === 'returned')
-        events.push({ action: 'returned', actorId: approver, note: spec.returnReason ?? '', createdAt: decided })
-      if (spec.status === 'approved' || spec.status === 'paid')
+      if (spec.stage === 'rejected')
+        events.push({ action: 'returned', actorId: approver, note: spec.rejectReason ?? '', createdAt: decided })
+      if (spec.stage === 'ready' || spec.stage === 'paid')
         events.push({ action: 'approved', actorId: approver, note: '', createdAt: decided })
-      if (spec.status === 'paid')
+      if (spec.stage === 'paid')
         events.push({
           action: 'paid',
           actorId: approver,
@@ -202,7 +200,27 @@ export const paymentsSeed: SeedModule = {
           createdAt: at(today, Math.max(spec.daysAgo - 2, 0), 16),
         })
       await db.insert(paymentRequestEvents).values(events.map((e) => ({ ...e, requestId: row.id })))
-      if (spec.status === 'paid')
+      // Trạng thái duyệt của phiếu nằm ở quy trình, không nằm trên phiếu.
+      const approval = spec.stage === 'pending' ? 'pending' : spec.stage === 'rejected' ? 'rejected' : 'approved'
+      await db.insert(recordApprovals).values({
+        tableKey: 'payment_requests',
+        actionKey: 'pay',
+        effectType: 'unlock_action',
+        recordId: row.id,
+        facilityId: row.facilityId,
+        amount: row.amount,
+        stepOrder: 1,
+        stepName: 'Duyệt',
+        title: `Đề nghị chi ${row.code}`,
+        code: row.code,
+        status: approval,
+        requesterId: creator,
+        createdAt: created,
+        decidedBy: approval === 'pending' ? null : approver,
+        decidedAt: approval === 'pending' ? null : decided,
+        rejectReason: spec.rejectReason ?? null,
+      })
+      if (spec.stage === 'paid')
         paid = { id: row.id, code: row.code, amount: row.amount, on: daysAgo(today, spec.daysAgo - 2) }
     }
 

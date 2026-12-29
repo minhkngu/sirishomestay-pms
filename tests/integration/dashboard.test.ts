@@ -100,7 +100,7 @@ describe('getExpiringVisas', () => {
   it('người chỉ cơ sở A không thấy khách cơ sở B', async () => {
     await add('2026-11-16')
     await add('2026-11-17', { homeFacilityId: fb })
-    const r = await getExpiringVisas(db, ctxOf(['tenants', 'contracts'], [fa]), TODAY)
+    const r = await getExpiringVisas(db, ctxOf(['customers', 'contracts'], [fa]), TODAY)
     expect(r.map((x) => x.visaExpiry)).toEqual(['2026-11-16'])
   })
 

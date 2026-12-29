@@ -21,7 +21,6 @@ const item = (id: string, over: Partial<ApprovalItem> = {}): ApprovalItem => ({
   decidedByName: '',
   decidedAt: null,
   reason: '',
-  revision: null,
   ...over,
 })
 

@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { DateField } from '@/components/date-field'
 import { FormDialog } from '@/components/form-dialog'
 import { EmptyState } from '@/components/list/empty-state'
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { SummaryStrip } from '@/components/list/summary-strip'
 import { OptionSelect } from '@/components/option-select'
 import { RowDeleteButton, RowEditButton, RowExtrasMenu } from '@/components/row-actions'
@@ -269,7 +269,7 @@ export function FinanceCashView({
       <PageHeader
         addMenu
         title="Quỹ kế toán"
-        action={
+        actions={
           canManage ? (
             <>
               <Button variant="outline" onClick={() => setDialog('withdraw')}>

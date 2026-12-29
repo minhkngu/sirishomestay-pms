@@ -1,5 +1,6 @@
 'use client'
 
+import { approvalSent } from '@/components/approval-sent'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
@@ -12,40 +13,12 @@ import { Textarea } from '@/components/ui/textarea'
 import { useConfirm } from '@/components/use-confirm'
 import { APPROVAL_KIND_LABELS, type ApprovalItem } from '@/domain/approvals'
 import type { ActionResult } from '@/lib/action-result'
-import {
-  approveCorrectionAction,
-  cancelCorrectionAction,
-  rejectCorrectionAction,
-} from '@/modules/hr-attendance/actions'
-import {
-  approveSalaryAdvanceAction,
-  cancelSalaryAdvanceRequestAction,
-  rejectSalaryAdvanceAction,
-} from '@/modules/hr-payroll/actions'
-import {
-  approvePaymentRequestAction,
-  deletePaymentRequestAction,
-  returnPaymentRequestAction,
-} from '@/modules/payments/actions'
+import { deletePaymentRequestAction } from '@/modules/payments/actions'
+import { cancelWorkflowAction, decideWorkflowAction } from '@/modules/platform/actions'
 
-/** Duyệt hoặc từ chối đơn theo loại. Đề nghị chi gửi kèm số phiên bản để duyệt đúng bản đang xem. */
-function decide(item: ApprovalItem, reason: string | null): Promise<ActionResult<unknown>> {
-  if (item.kind === 'payment') {
-    const version = { id: item.id, revision: item.revision ?? 0 }
-    return reason === null ? approvePaymentRequestAction(version) : returnPaymentRequestAction({ ...version, reason })
-  }
-  if (item.kind === 'attendance') {
-    return reason === null ? approveCorrectionAction(item.id) : rejectCorrectionAction({ id: item.id, reason })
-  }
-  return reason === null ? approveSalaryAdvanceAction(item.id) : rejectSalaryAdvanceAction({ id: item.id, reason })
-}
-
-/** Đề nghị chi rút là xoá phiếu; sửa chấm công xoá yêu cầu; ứng lương giữ lại với trạng thái đã rút. */
-const WITHDRAW = {
-  payment: { run: deletePaymentRequestAction, warning: 'Phiếu và chứng từ đính kèm bị xoá.' },
-  attendance: { run: cancelCorrectionAction, warning: 'Yêu cầu và ảnh đính kèm bị xoá.' },
-  advance: { run: cancelSalaryAdvanceRequestAction, warning: 'Người duyệt không còn thấy yêu cầu này.' },
-}
+/** Duyệt hoặc từ chối đơn; gửi kèm số tiền đang xem để không duyệt nhầm số vừa được chỉnh. */
+const decide = (item: ApprovalItem, reason: string | null): Promise<ActionResult<unknown>> =>
+  decideWorkflowAction({ id: item.id, approve: reason === null, reason: reason ?? '', amount: item.amount })
 
 /** Nút nghiệp vụ của một đơn, dùng ở dòng trang Duyệt và đáy popup: Từ chối, Duyệt, Rút đơn, Sửa và gửi lại. */
 export function ApprovalActions({
@@ -66,6 +39,7 @@ export function ApprovalActions({
   const run = (action: () => Promise<ActionResult<unknown>>, done: string, after: () => void = router.refresh) =>
     start(async () => {
       const result = await action()
+      if (approvalSent(result)) return void router.refresh()
       if (!result.ok) return void toast.error(result.error)
       toast.success(done)
       setRejecting(false)
@@ -74,12 +48,15 @@ export function ApprovalActions({
     })
 
   const withdraw = () => {
-    const { run: cancel, warning } = WITHDRAW[item.kind]
+    // Đề nghị chi rút là xoá phiếu; các đơn khác chỉ rút khỏi quy trình.
+    const payment = item.kind === 'payment' ? item.recordId : null
+    const cancel = payment ? () => deletePaymentRequestAction(payment) : () => cancelWorkflowAction(item.id)
+    const warning = payment ? 'Phiếu và chứng từ đính kèm bị xoá.' : 'Người duyệt không còn thấy đơn này.'
     ask({
       title: 'Rút đơn này?',
       description: `${name}. ${warning}`,
       confirmLabel: 'Rút đơn',
-      onConfirm: () => run(() => cancel(item.id), 'Đã rút đơn', onWithdrawn),
+      onConfirm: () => run(cancel, 'Đã rút đơn', onWithdrawn),
     })
   }
 

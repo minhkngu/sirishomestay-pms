@@ -1,9 +1,9 @@
-import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
+import { ApprovalSentError, ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { runThroughActionRunner } from './action-runner'
 import { runOperation } from './operation'
 
 export type ActionResult<T = void> =
-  { ok: true; data: T } | { ok: false; error: string; fieldErrors?: Record<string, string> }
+  { ok: true; data: T } | { ok: false; error: string; fieldErrors?: Record<string, string>; sent?: true }
 
 const UNIQUE_MESSAGES: Record<string, { message: string; field?: string }> = {
   tenants_passport_unique: { message: 'Số passport đã tồn tại', field: 'passportNumber' },
@@ -46,6 +46,7 @@ export async function toActionResult<T>(
   } catch (e) {
     if (e instanceof NotFoundError) return { ok: false, error: 'Không tìm thấy' }
     if (e instanceof ForbiddenError) return { ok: false, error: e.message }
+    if (e instanceof ApprovalSentError) return { ok: false, error: e.message, sent: true }
     if (e instanceof ValidationError) return { ok: false, error: e.message, fieldErrors: e.fieldErrors }
     const dup = uniqueViolation(e)
     if (dup) return { ok: false, error: dup.message, fieldErrors: dup.field ? { [dup.field]: dup.message } : undefined }

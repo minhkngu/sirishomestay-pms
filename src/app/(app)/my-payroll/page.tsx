@@ -1,4 +1,4 @@
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { YearMonthAccordion } from '@/components/list/year-month-accordion'
 import { db } from '@/db/client'
 import { todayVN } from '@/domain/dates'

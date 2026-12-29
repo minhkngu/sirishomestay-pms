@@ -169,16 +169,23 @@ export function InvoiceList({
       }
       return next
     })
-  const runBulk = (list: InvoiceRow[], fn: (id: string) => Promise<{ ok: boolean; error?: string }>, done: string) =>
+  const runBulk = (
+    list: InvoiceRow[],
+    fn: (id: string) => Promise<{ ok: boolean; error?: string; sent?: boolean }>,
+    done: string,
+  ) =>
     startBulk(async () => {
       let ok = 0
+      let sent = 0
       const failed: string[] = []
       for (const i of list) {
         const r = await fn(i.id)
         if (r.ok) ok++
+        else if (r.sent) sent++
         else failed.push(`${i.code}: ${r.error ?? 'lỗi'}`)
       }
       if (ok) toast.success(`${done} ${ok} hoá đơn`)
+      if (sent) toast.info(`Đã gửi duyệt ${sent} hoá đơn`)
       if (failed.length) toast.error(failed.slice(0, 3).join('\n'))
       setPicked(new Set())
     })

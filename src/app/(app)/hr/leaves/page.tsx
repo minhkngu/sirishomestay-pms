@@ -15,12 +15,12 @@ export default async function LeavesPage({
   searchParams: Promise<{ month?: string; year?: string }>
 }) {
   const ctx = await getAccessContext()
-  if (!canView(ctx, 'hr_attendance')) notFound()
+  if (!canView(ctx, 'hr_timesheet.attendance')) notFound()
   const params = await searchParams
   const { month, year, collapsed } = parseMonthView(params)
   const canViewPayroll = canView(ctx, 'hr_payroll')
   const [employees, records, shifts, payroll] = await Promise.all([
-    listEmployeeOptions(db, ctx, 'hr_attendance'),
+    listEmployeeOptions(db, ctx, 'hr_timesheet.attendance'),
     collapsed ? [] : listAttendanceMonth(db, ctx, month),
     collapsed ? [] : listAttendanceMonthShifts(db, ctx, month),
     canViewPayroll && !collapsed ? getPayrollMonth(db, ctx, month) : null,
@@ -46,7 +46,7 @@ export default async function LeavesPage({
       shifts={shifts}
       penalties={penalties}
       canViewPayroll={canViewPayroll}
-      canEdit={can(ctx, 'hr_attendance')}
+      canEdit={can(ctx, 'hr_timesheet.attendance')}
     />
   )
 }

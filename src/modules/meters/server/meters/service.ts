@@ -1,3 +1,4 @@
+import { assertAdd, assertColumn } from '@/domain/table-rules'
 import { periodRange } from './period'
 export {
   roomMeterHistory,
@@ -217,6 +218,7 @@ export async function saveReadings(
   period: string,
   rows: ReadingInput[],
 ): Promise<{ saved: number; errors: ReadingError[] }> {
+  assertColumn(ctx, 'meters', 'reading')
   return db.transaction(async (tx) => applyReadings(tx as unknown as DB, ctx, period, rows))
 }
 
@@ -231,6 +233,7 @@ export async function setOpeningValue(
   period: string,
   value: number,
 ): Promise<{ facilityId: string; before: number | null }> {
+  assertColumn(ctx, 'meters', 'reading')
   const [info] = await tx
     .select({ m: meters, facilityId: rooms.facilityId })
     .from(meters)
@@ -265,6 +268,7 @@ export async function saveOpenings(
   period: string,
   rows: Array<{ meterId: string; value: number }>,
 ): Promise<{ saved: number; errors: ReadingError[] }> {
+  assertColumn(ctx, 'meters', 'reading')
   periodRange(period)
   return db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
@@ -454,6 +458,7 @@ export async function replaceMeter(
     note?: string
   },
 ): Promise<void> {
+  assertColumn(ctx, 'meters', 'list')
   await db.transaction(async (tx) => {
     const [room] = await tx.select().from(rooms).where(eq(rooms.id, roomId))
     if (!room) throw new NotFoundError()
@@ -616,6 +621,7 @@ export async function updateLeaseFeeMeter(
     startDate: string
   },
 ): Promise<void> {
+  assertColumn(ctx, 'meters', 'list')
   const [fee] = await tx
     .select({
       id: leaseFeeSnapshots.id,
@@ -741,6 +747,7 @@ export async function addRoomMeter(
   roomId: string,
   input: { name: string; startReading: number; installedOn: string; serial?: string },
 ): Promise<{ id: string }> {
+  assertAdd(ctx, 'meters')
   return db.transaction(async (tx) => {
     const [room] = await tx.select().from(rooms).where(eq(rooms.id, roomId))
     if (!room) throw new NotFoundError()
@@ -802,6 +809,7 @@ export async function updateMeterReading(
   id: string,
   input: { value: number; readOn: string; opening?: number },
 ): Promise<void> {
+  assertColumn(ctx, 'meters', 'history')
   await db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
     const f = await readingForEdit(tx, ctx, id)
@@ -870,6 +878,7 @@ export async function deleteMeterReadings(
   ctx: AccessContext,
   ids: string[],
 ): Promise<{ deleted: number; skipped: number }> {
+  assertColumn(ctx, 'meters', 'history')
   const unique = [...new Set(ids)].slice(0, 500)
   let deleted = 0
   for (const id of unique) {

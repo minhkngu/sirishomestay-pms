@@ -19,7 +19,7 @@ export function employeeSummary(row: EmployeeDetail): EmployeeSummary {
 }
 
 export async function listEmployees(db: DB, ctx: AccessContext): Promise<EmployeeSummary[]> {
-  assertCanView(ctx, 'hr')
+  assertCanView(ctx, 'hr_staff')
   return (await db.select().from(hrEmployees).orderBy(asc(hrEmployees.fullName))).map(employeeSummary)
 }
 export type EmployeeOption = Pick<EmployeeDetail, 'id' | 'fullName' | 'group' | 'startDate' | 'endDate'>
@@ -27,7 +27,7 @@ export type EmployeeOption = Pick<EmployeeDetail, 'id' | 'fullName' | 'group' | 
 export async function listEmployeeOptions(
   db: DB,
   ctx: AccessContext,
-  purpose: 'hr_schedule' | 'hr_attendance' | 'hr_payroll',
+  purpose: 'hr_timesheet.schedule' | 'hr_timesheet.attendance' | 'hr_payroll',
 ): Promise<EmployeeOption[]> {
   assertCanView(ctx, purpose)
   return db
@@ -42,10 +42,10 @@ export async function listEmployeeOptions(
     .orderBy(asc(hrEmployees.fullName))
 }
 export async function getEmployee(db: DB, ctx: AccessContext, employeeId: string): Promise<EmployeeDetail> {
-  assertCanView(ctx, 'hr')
+  assertCanView(ctx, 'hr_staff')
   const [row] = await db.select().from(hrEmployees).where(eq(hrEmployees.id, employeeId))
   if (!row) throw new NotFoundError()
-  if (!can(ctx, 'hr') && !can(ctx, 'hr_payroll')) {
+  if (!can(ctx, 'hr_staff') && !can(ctx, 'hr_payroll')) {
     return { ...row, bankAccount: maskId(row.bankAccount) }
   }
   return row
@@ -73,7 +73,7 @@ export async function getMyEmployee(db: DB, ctx: AccessContext) {
   return row ?? null
 }
 export async function saveEmployee(db: DB, ctx: AccessContext, input: unknown): Promise<EmployeeSummary> {
-  assertCan(ctx, 'hr')
+  assertCan(ctx, 'hr_staff')
   const { id, ...data } = parseInput(employeeSchema, input)
   return db.transaction(async (tx) => {
     await lockPayroll(tx)
@@ -118,7 +118,7 @@ export async function saveEmployee(db: DB, ctx: AccessContext, input: unknown): 
 }
 
 export async function listEmployeeAccounts(db: DB, ctx: AccessContext) {
-  assertCan(ctx, 'hr')
+  assertCan(ctx, 'hr_staff')
   return db
     .select({ id: userProfiles.id, fullName: userProfiles.fullName, email: userProfiles.email })
     .from(userProfiles)
@@ -127,7 +127,7 @@ export async function listEmployeeAccounts(db: DB, ctx: AccessContext) {
 
 /** Chỉ xoá hồ sơ chưa phát sinh gì (nhập nhầm); người đã có dữ liệu thì nhập ngày nghỉ việc. */
 export async function deleteEmployee(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  assertCan(ctx, 'hr')
+  assertCan(ctx, 'hr_staff')
   await db.transaction(async (tx) => {
     await lockPayroll(tx)
     const [before] = await tx.select().from(hrEmployees).where(eq(hrEmployees.id, id))

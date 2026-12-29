@@ -9,7 +9,7 @@ import {
   type Permission,
   type UsePermission,
 } from '@/domain/access'
-import type { FinanceCashAccess } from '@/domain/table-rules'
+import { ENFORCED_RULES } from '@/domain/table-rules'
 
 export type TableLevel = 'none' | 'view' | 'edit' | 'manage'
 export type FieldLevel = 'hidden' | 'view' | 'edit'
@@ -21,6 +21,8 @@ export const TABLE_LEVEL_LABELS: Record<TableLevel, string> = {
   manage: 'Quản trị',
 }
 export const FIELD_LEVEL_LABELS: Record<FieldLevel, string> = { hidden: 'Ẩn', view: 'Chỉ xem', edit: 'Được sửa' }
+/** Bản ngắn cho thanh chọn một chạm. */
+export const FIELD_LEVEL_SHORT_LABELS: Record<FieldLevel, string> = { hidden: 'Ẩn', view: 'Xem', edit: 'Sửa' }
 
 /** `all`: ai cũng được; `admin`: chỉ quản trị viên; mảng: có một trong các quyền này. */
 type Rule = 'all' | 'admin' | UsePermission[]
@@ -69,20 +71,9 @@ export const TABLES: TableSpec[] = [
     note: 'Xem, sửa từng việc theo tên trong việc; quyền Giao việc chỉ quyết định tạo mới và được chọn.',
     fields: [
       field('info', 'Thông tin việc', 'all', 'all'),
-      field('create', 'Tạo & giao việc', ['tasks'], ['tasks']),
+      field('create', 'Tạo & giao việc', ['tasks.create'], ['tasks.create']),
       field('status', 'Đổi trạng thái', 'all', 'all'),
       field('comments', 'Bình luận & tệp', 'all', 'all'),
-    ],
-  },
-  {
-    key: 'approvals',
-    open: 'all',
-    rows: 'people',
-    fields: [
-      field('payment', 'Duyệt Đề nghị chi', 'all', ['payments_approve']),
-      field('attendance', 'Duyệt sửa chấm công', 'all', ['hr_attendance_approve', 'hr_attendance']),
-      field('advance', 'Duyệt ứng lương', 'all', ['hr_advance_approve']),
-      field('approvers', 'Cài đặt người duyệt', ['settings'], ['settings']),
     ],
   },
   {
@@ -112,15 +103,14 @@ export const TABLES: TableSpec[] = [
   },
   {
     key: 'customers',
-    open: ['tenants'],
+    open: ['customers'],
     rows: 'facility',
-    remove: 'tenants',
+    remove: 'customers',
     fields: [
-      std('profile', 'Hồ sơ cơ bản & SĐT', 'tenants'),
-      field('identity', 'CCCD / Passport & ảnh giấy tờ', ['tenants'], ['tenants']),
-      std('visa', 'Hạn visa', 'tenants'),
-      std('wallet', 'Ví khách', 'tenants'),
-      std('merge', 'Gộp / rà soát khách trùng', 'tenants'),
+      std('profile', 'Hồ sơ cơ bản & SĐT', 'customers'),
+      field('identity', 'CCCD / Passport & ảnh giấy tờ', ['customers'], ['customers']),
+      std('visa', 'Hạn visa', 'customers'),
+      std('wallet', 'Ví khách', 'customers'),
     ],
   },
   {
@@ -155,7 +145,7 @@ export const TABLES: TableSpec[] = [
     remove: 'invoices',
     fields: [
       std('edit', 'Tạo / sửa hoá đơn', 'invoices'),
-      std('approve', 'Duyệt hoá đơn', 'invoices'),
+      std('approve', 'Phát hành hoá đơn', 'invoices'),
       std('collect', 'Ghi thu tiền', 'invoices'),
       std('charges', 'Khoản phát sinh / điều chỉnh', 'invoices'),
       field('export', 'Xuất PDF / PNG', ['invoices'], null),
@@ -163,14 +153,14 @@ export const TABLES: TableSpec[] = [
   },
   {
     key: 'housekeeping',
-    open: ['housekeeping', 'tenants'],
+    open: ['housekeeping', 'customers'],
     rows: 'facility',
     remove: 'housekeeping',
     note: 'Người có quyền Khách hàng cũng mở được trang.',
     fields: [
-      field('stays', 'Lượt lưu trú ngắn hạn', ['housekeeping', 'tenants'], ['tenants']),
+      field('stays', 'Lượt lưu trú ngắn hạn', ['housekeeping', 'customers'], ['customers']),
       std('schedule', 'Lịch dọn chu kỳ', 'housekeeping'),
-      field('assign', 'Phân công & đánh dấu xong', ['housekeeping', 'tenants'], ['housekeeping']),
+      field('assign', 'Phân công & đánh dấu xong', ['housekeeping', 'customers'], ['housekeeping']),
     ],
   },
   {
@@ -198,7 +188,7 @@ export const TABLES: TableSpec[] = [
   },
   {
     key: 'assets',
-    open: ['assets', 'catalog'],
+    open: ['assets', 'assets.catalog'],
     rows: 'facility',
     remove: 'assets',
     fields: [
@@ -207,7 +197,7 @@ export const TABLES: TableSpec[] = [
       std('move', 'Phân bổ / đổi vị trí', 'assets'),
       std('dispose', 'Thay thế / thanh lý', 'assets'),
       std('stock', 'Vật tư & xuất nhập kho', 'assets'),
-      field('catalog', 'Danh mục sản phẩm', ['catalog', 'assets', 'purchasing'], ['catalog']),
+      field('catalog', 'Danh mục sản phẩm', ['assets.catalog', 'assets', 'purchasing'], ['assets.catalog']),
     ],
   },
   {
@@ -237,19 +227,12 @@ export const TABLES: TableSpec[] = [
     key: 'payment_requests',
     open: 'all',
     rows: 'shared',
-    note: 'Ai cũng lập và xem phiếu của mình; quyền Xem / duyệt / chi mở phiếu của người khác.',
+    note: 'Ai cũng lập và xem phiếu của mình; quyền Xem / chi mở phiếu của người khác. Duyệt cài ở Quy trình.',
     fields: [
       field('request', 'Lập / sửa phiếu', 'all', 'all'),
-      field('account', 'Số tài khoản người nhận đầy đủ', 'all', ['payments_approve', 'payments_pay']),
-      field('total', 'Chỉnh tổng phiếu', 'all', ['payments_approve']),
-      field('paid', 'Xác nhận đã chi & chứng từ', 'all', ['payments_pay']),
-      field(
-        'internal',
-        'Phiếu nội bộ',
-        ['payments_approve', 'payments_pay'],
-        ['finance_internal', 'payments_approve', 'payments_pay'],
-      ),
-      field('direct', 'Lập phiếu không cần duyệt', 'all', ['payments_direct']),
+      field('account', 'Số tài khoản người nhận đầy đủ', 'all', ['payment_requests.pay']),
+      field('paid', 'Xác nhận đã chi & chứng từ', 'all', ['payment_requests.pay']),
+      field('internal', 'Phiếu nội bộ', ['payment_requests.internal'], ['payment_requests.internal']),
     ],
   },
   {
@@ -265,46 +248,45 @@ export const TABLES: TableSpec[] = [
   },
   {
     key: 'finance_cash',
-    open: ['payments_pay'],
+    open: ['finance_cash'],
     rows: 'shared',
-    note: 'Chưa có quyền riêng: cả bảng đi theo quyền Chi tiền.',
     fields: [
-      field('balance', 'Số dư quỹ', ['payments_pay'], null),
-      field('topup', 'Nạp / rút quỹ', ['payments_pay'], ['payments_pay']),
-      field('expense', 'Dòng chi từ phiếu / ứng lương', ['payments_pay'], ['payments_pay']),
+      field('balance', 'Số dư quỹ', ['finance_cash'], null),
+      field('topup', 'Nạp / rút quỹ', ['finance_cash'], ['finance_cash']),
+      field('expense', 'Dòng chi từ phiếu / ứng lương', ['finance_cash'], ['finance_cash']),
     ],
   },
   {
     key: 'operating_cash',
-    open: ['short_term_cash'],
+    open: ['operating_cash'],
     rows: 'shared',
-    remove: 'short_term_cash',
+    remove: 'operating_cash',
     fields: [
-      field('balance', 'Số dư quỹ', ['short_term_cash'], null),
-      std('entries', 'Thu / chi ngắn hạn', 'short_term_cash'),
-      std('advance', 'Nhân viên tạm ứng & hoàn ứng', 'short_term_cash'),
-      std('credit', 'Tín dụng khách', 'short_term_cash'),
+      field('balance', 'Số dư quỹ', ['operating_cash'], null),
+      std('entries', 'Thu / chi ngắn hạn', 'operating_cash'),
+      std('advance', 'Nhân viên tạm ứng & hoàn ứng', 'operating_cash'),
+      std('credit', 'Tín dụng khách', 'operating_cash'),
     ],
   },
   {
     key: 'hr_staff',
-    open: ['hr'],
+    open: ['hr_staff'],
     rows: 'facility',
     fields: [
-      std('profile', 'Hồ sơ & liên kết tài khoản', 'hr'),
-      std('salary', 'Mức lương & điều khoản', 'hr'),
-      field('bank', 'Số tài khoản ngân hàng đầy đủ', ['hr', 'hr_payroll'], ['hr']),
-      std('leaving', 'Ngày nghỉ việc', 'hr'),
+      std('profile', 'Hồ sơ & liên kết tài khoản', 'hr_staff'),
+      std('salary', 'Mức lương & điều khoản', 'hr_staff'),
+      field('bank', 'Số tài khoản ngân hàng đầy đủ', ['hr_staff', 'hr_payroll'], ['hr_staff']),
+      std('leaving', 'Ngày nghỉ việc', 'hr_staff'),
     ],
   },
   {
     key: 'hr_timesheet',
-    open: ['hr_schedule', 'hr_attendance'],
+    open: ['hr_timesheet.schedule', 'hr_timesheet.attendance'],
     rows: 'facility',
     fields: [
-      std('schedule', 'Xếp ca & mẫu ca', 'hr_schedule'),
-      std('attendance', 'Bảng chấm công & nhập Excel', 'hr_attendance'),
-      std('leave', 'Ngày nghỉ & tăng ca', 'hr_attendance'),
+      std('schedule', 'Xếp ca & mẫu ca', 'hr_timesheet.schedule'),
+      std('attendance', 'Bảng chấm công & nhập Excel', 'hr_timesheet.attendance'),
+      std('leave', 'Ngày nghỉ & tăng ca', 'hr_timesheet.attendance'),
     ],
   },
   {
@@ -391,8 +373,6 @@ export type Subject = {
   allFacilities: boolean
   facilityCount: number
   hasEmployee: boolean
-  /** Mức ghi đè Quỹ kế toán theo quy tắc vai trò. */
-  financeCash?: FinanceCashAccess
 }
 
 export type TableAccess = {
@@ -422,20 +402,6 @@ const passesEdit = (ctx: AccessContext, rule: EditRule) =>
 
 export function evaluateTable(table: TableSpec, subject: Subject): TableAccess {
   const ctx = contextOf(subject)
-  if (table.key === 'finance_cash' && !subject.isAdmin && subject.financeCash !== undefined) {
-    const level = subject.financeCash
-    const edit = level === 'edit'
-    return {
-      level,
-      canAdd: edit,
-      canDelete: null,
-      fields: {
-        balance: level === 'none' ? 'hidden' : 'view',
-        topup: edit ? 'edit' : level === 'view' ? 'view' : 'hidden',
-        expense: edit ? 'edit' : level === 'view' ? 'view' : 'hidden',
-      },
-    }
-  }
   const open = table.open === 'employee' ? subject.hasEmployee : passes(ctx, table.open)
   const fields: Record<string, FieldLevel> = {}
   for (const f of table.fields) {
@@ -511,12 +477,12 @@ export function normalizeRule(table: TableSpec, rule: TableRule): TableRule {
   }
 }
 
-const seesOthersRequests: Permission[] = ['payments', 'payments_view', 'payments_approve', 'payments_pay']
+const seesOthersRequests: Permission[] = ['payment_requests', 'payment_requests:view', 'payment_requests.pay']
 
 /** Quy tắc khởi đầu của một vai trò khi chưa lưu: suy từ quyền đang có. */
 export function deriveRule(table: TableSpec, subject: Subject): TableRule {
   const access = evaluateTable(table, subject)
-  const internal: Permission[] = ['finance_internal', 'payments_approve', 'payments_pay']
+  const internal: Permission[] = ['payment_requests.internal']
   return normalizeRule(table, {
     tableAccess: access.level,
     canAdd: access.canAdd,
@@ -531,5 +497,68 @@ export function deriveRule(table: TableSpec, subject: Subject): TableRule {
         : 'editable_only',
     includeInternal: internal.some((p) => subject.permissions.includes(p)),
     fields: access.fields,
+  })
+}
+
+/** Hai quy tắc cho cùng kết quả trên một bảng: dùng để biết có gì chưa lưu. */
+export const sameRule = (table: TableSpec, a: TableRule, b: TableRule): boolean =>
+  JSON.stringify(normalizeRule(table, a)) === JSON.stringify(normalizeRule(table, b))
+
+const TABLE_RANK: TableLevel[] = ['none', 'view', 'edit', 'manage']
+const FIELD_RANK: FieldLevel[] = ['hidden', 'view', 'edit']
+const EDIT_RANK: EditRowScope[] = ['none', 'own', 'facilities', 'all']
+const VIEW_RANK: ViewRowScope[] = ['editable_only', 'own', 'facilities', 'all']
+
+const widest = <T>(rank: T[], values: T[]): T => rank[Math.max(0, ...values.map((v) => rank.indexOf(v)))]!
+
+/**
+ * Quy tắc đang có hiệu lực của một bảng khi một người mang nhiều vai trò: hợp quy tắc đã lưu của các vai trò, để mở
+ * form chỉnh riêng rồi bấm Lưu ngay không nới cũng không bóp quyền đang có.
+ */
+export function mergeRules(table: TableSpec, rules: TableRule[]): TableRule {
+  const enforced = ENFORCED_RULES[table.key]
+  /** Cột có mã quyền riêng; thiếu trong quy tắc thì coi như Ẩn. Cột còn lại chỉ chặn sửa, thiếu thì theo mức bảng. */
+  const coded = new Set(enforced?.fields.filter((f) => !enforced.editOnly?.includes(f)))
+  /** Mỗi vai trò quy về đúng phần nó thật sự cho, trước khi gộp. */
+  const real = rules.map((r) => {
+    const viewOnly = r.tableAccess === 'edit' && !!enforced?.editRowScope && r.editRowScope === 'none'
+    const level = (key: string): FieldLevel => {
+      if (r.tableAccess === 'manage') return 'edit'
+      if (r.tableAccess === 'none') return 'hidden'
+      if (table.key === 'payment_requests' && key === 'internal' && !r.includeInternal) return 'hidden'
+      const stored = r.fields[key] ?? (coded.has(key) ? 'hidden' : r.tableAccess === 'edit' ? 'edit' : 'view')
+      return stored === 'edit' && ((viewOnly && coded.has(key)) || r.tableAccess === 'view') ? 'view' : stored
+    }
+    return {
+      ...r,
+      canDelete: r.canDelete && !viewOnly,
+      fields: Object.fromEntries(table.fields.map((f) => [f.key, level(f.key)])),
+    }
+  })
+  return normalizeRule(table, {
+    tableAccess: widest(
+      TABLE_RANK,
+      real.map((r) => r.tableAccess),
+    ),
+    canAdd: real.some((r) => r.canAdd),
+    canDelete: real.some((r) => r.canDelete),
+    editRowScope: widest(
+      EDIT_RANK,
+      real.map((r) => r.editRowScope),
+    ),
+    viewRowScope: widest(
+      VIEW_RANK,
+      real.map((r) => r.viewRowScope),
+    ),
+    includeInternal: real.some((r) => r.includeInternal),
+    fields: Object.fromEntries(
+      table.fields.map((f) => [
+        f.key,
+        widest(
+          FIELD_RANK,
+          real.map((r) => r.fields[f.key]!),
+        ),
+      ]),
+    ),
   })
 }

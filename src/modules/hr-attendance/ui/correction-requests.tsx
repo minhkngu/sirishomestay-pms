@@ -168,16 +168,18 @@ function CorrectionForm({ onDone }: { onDone: () => void }) {
       })
       if (!created.ok) return setError(created.error)
       const { id } = created.data
+      let applied = false
       try {
         for (const photo of photos) await uploadOne(photo, CORRECTION_OWNER, id)
         const sent = await submitCorrectionAction(id)
         if (!sent.ok) throw new Error(sent.error)
+        applied = sent.data.applied
       } catch (e) {
         // Bỏ bản nháp để lần gửi sau không bị trùng.
         await cancelCorrectionAction(id)
         return setError(e instanceof Error ? e.message : 'Không gửi được yêu cầu')
       }
-      toast.success('Đã gửi yêu cầu, chờ duyệt')
+      toast.success(applied ? 'Đã ghi vào bảng công' : 'Đã gửi yêu cầu, chờ duyệt')
       onDone()
     })
 

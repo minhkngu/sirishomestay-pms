@@ -1,18 +1,23 @@
 /** Trang Duyệt gộp các đơn có bước duyệt của nhiều module; mỗi module tự dựng mục của mình. Chi tiền không ở đây. */
-export const APPROVAL_KINDS = ['payment', 'attendance', 'advance'] as const
+export const APPROVAL_KINDS = ['payment', 'attendance', 'advance', 'invoice', 'purchase', 'other'] as const
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number]
 export const APPROVAL_KIND_LABELS: Record<ApprovalKind, string> = {
   payment: 'Đề nghị chi',
   attendance: 'Sửa chấm công',
   advance: 'Ứng lương',
+  invoice: 'Hoá đơn',
+  purchase: 'Mua hàng',
+  other: 'Khác',
 }
 
 /** `waiting`: chờ duyệt; `done`: đã duyệt (chi hay chưa xem ở mảng của đơn); `rejected`: bị từ chối. */
 export type ApprovalState = 'waiting' | 'done' | 'rejected'
 
 export type ApprovalItem = {
-  /** Khoản ứng lương mở chi tiết: mức ứng tối đa tính đến hôm nay; null khi chưa tính được. */
-  advanceLimit?: { max: number; earned: number; owed: number } | null
+  /** Đơn của quy trình nhiều bước (`record_approvals`): duyệt, rút qua lõi chung. */
+  workflow?: true
+  /** Bản ghi gốc của đơn quy trình; `null` khi đơn chờ chưa được ghi vào bảng. */
+  recordId?: string | null
   /** `loại:id`, duy nhất trong trang. */
   key: string
   kind: ApprovalKind
@@ -23,10 +28,6 @@ export type ApprovalItem = {
   mine: boolean
   /** Người gửi rút được ngay: đơn của mình và còn chờ duyệt. */
   canWithdraw: boolean
-  /** Lý do người gửi nêu (yêu cầu ứng lương). */
-  note?: string
-  /** Bản ghi gốc để đối chiếu, là liên kết phụ trong popup (khoản ứng trong Bảng lương). */
-  recordHref?: string
   /** Mã đơn (vd. YC-0004); rỗng khi loại đơn không có mã. */
   code: string
   /** Thẻ phân loại gắn cạnh mã đơn (phiếu nội bộ). */
@@ -52,8 +53,6 @@ export type ApprovalItem = {
   decidedAt: string | null
   /** Lý do từ chối. */
   reason: string
-  /** Số phiên bản của đề nghị chi để duyệt hoặc từ chối đúng bản đang xem; các loại khác không có. */
-  revision: number | null
   /** Vì sao người có quyền duyệt không duyệt được đơn này; không có khi không bị khoá. */
   blockedReason?: string
 }

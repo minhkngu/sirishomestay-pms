@@ -31,9 +31,9 @@ describe('asset-catalog', () => {
   let db: DB
   let fa: string
   const settingsCtx = () => ctxOf(['settings'], [], true)
-  const assetCtx = () => ctxOf(['catalog'], [fa])
-  const assetDelCtx = () => ctxOf(['catalog', 'catalog_delete'], [fa])
-  const assetViewCtx = () => ctxOf(['assets_view'], [fa])
+  const assetCtx = () => ctxOf(['assets.catalog'], [fa])
+  const assetDelCtx = () => ctxOf(['assets.catalog', 'assets.catalog:delete'], [fa])
+  const assetViewCtx = () => ctxOf(['assets:view'], [fa])
 
   beforeEach(async () => {
     db = await createTestDb()
@@ -166,7 +166,7 @@ describe('asset-catalog', () => {
 
   it('quyền Danh mục tách khỏi Tài sản và Mua hàng: chỉ Danh mục sửa, xoá mẫu; Tài sản, Mua hàng vẫn xem để chọn', async () => {
     const cat = await createAssetCategory(db, settingsCtx(), { name: 'Camera', group: 'asset', codePrefix: 'CAM' })
-    const assetsOnly = ctxOf(['assets', 'assets_delete'], [fa])
+    const assetsOnly = ctxOf(['assets', 'assets:delete'], [fa])
     const buyer = ctxOf(['purchasing'], [fa])
     const nobody = ctxOf(['meters'], [fa])
     const model = await createAssetModel(db, assetCtx(), { categoryId: cat.id, name: 'Camera Ezviz' })
@@ -187,7 +187,7 @@ describe('asset-catalog', () => {
     expect((await listAssetModels(db, buyer)).length).toBeGreaterThan(0)
 
     // Quyền Xem danh mục chỉ xem; người không liên quan không xem được.
-    const viewer = ctxOf(['catalog_view'], [fa])
+    const viewer = ctxOf(['assets.catalog:view'], [fa])
     expect((await listAssetModels(db, viewer)).map((m) => m.id)).toContain(model.id)
     await expect(updateAssetModel(db, viewer, model.id, { name: 'Đổi tên' })).rejects.toThrow(ForbiddenError)
     await expect(listAssetModels(db, nobody)).rejects.toThrow(ForbiddenError)

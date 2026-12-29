@@ -1,3 +1,4 @@
+import { assertColumn } from '@/domain/table-rules'
 import { documentIdentity } from '@/modules/tenants'
 import { and, asc, desc, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import { ASSET_CONDITION } from '@/domain/asset-labels'
@@ -168,6 +169,7 @@ export type HandoverSave = {
 }
 
 export async function saveHandover(db: DB, ctx: AccessContext, id: string, input: HandoverSave): Promise<void> {
+  assertColumn(ctx, 'contracts', 'handover')
   await db.transaction(async (tx) => {
     const { h, facilityId } = await loadHandover(tx, ctx, id)
     if (h.status === 'done') throw new ValidationError('Biên bản đã hoàn tất, không sửa được')
@@ -201,6 +203,7 @@ export async function saveHandover(db: DB, ctx: AccessContext, id: string, input
 }
 
 export async function completeHandover(db: DB, ctx: AccessContext, id: string): Promise<void> {
+  assertColumn(ctx, 'contracts', 'handover')
   await db.transaction(async (tx) => {
     const { h, facilityId } = await loadHandover(tx, ctx, id)
     if (h.status === 'done') return

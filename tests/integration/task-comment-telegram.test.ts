@@ -60,7 +60,7 @@ describe('báo Telegram khi có trao đổi trong công việc', () => {
   })
 
   const makeTask = async () => {
-    const { id } = await createTask(db, ctxOf(boss, ['tasks']), {
+    const { id } = await createTask(db, ctxOf(boss, ['tasks.create']), {
       title: 'Sửa <máy> lạnh',
       assigneeIds: [doer],
       followerIds: [f1, f2, f3, f4],
@@ -107,12 +107,12 @@ describe('báo Telegram khi có trao đổi trong công việc', () => {
   })
 
   it('người được giao và người được thêm theo dõi nhận tin theo vai', async () => {
-    const { id, added } = await createTask(db, ctxOf(boss, ['tasks']), {
+    const { id, added } = await createTask(db, ctxOf(boss, ['tasks.create']), {
       title: 'Kiểm kho',
       assigneeIds: [doer],
       followerIds: [f1],
     })
-    expect(await notifyTaskAdded(db, ctxOf(boss, ['tasks']), id, added)).toBe(2)
+    expect(await notifyTaskAdded(db, ctxOf(boss, ['tasks.create']), id, added)).toBe(2)
     expect(calls.find((x) => x.chat_id === '901')!.text).toContain('Bạn được giao công việc')
     expect(calls.find((x) => x.chat_id === '911')!.text).toContain('Bạn được thêm theo dõi công việc')
   })

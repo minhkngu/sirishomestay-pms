@@ -14,14 +14,15 @@ import {
   meterReadings,
 } from '@/db'
 import type { DB } from '@/db/client'
-import { assertCan, assertCanView, canView, type AccessContext } from '@/domain/access'
+import { facilityScope, assertCan, assertCanView, canView, type AccessContext } from '@/domain/access'
 import { NotFoundError } from '@/domain/errors'
 import { todayVN } from '@/domain/dates'
 import { settlementState } from '../../domain/invoice-builder'
 
 /** Số hoá đơn trong quyền, để quyết định có rút gọn danh sách không. */
 export async function countInvoices(db: DB, ctx: AccessContext): Promise<number> {
-  const scope = ctx.isAdmin ? null : [...ctx.facilityIds]
+  const all = facilityScope(ctx, 'invoices')
+  const scope = all === 'all' ? null : all
   if (scope && !scope.length) return 0
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
@@ -86,7 +87,8 @@ export async function listInvoices(
   const requested = input.facilityIds?.filter((id) =>
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id),
   )
-  const scope = ctx.isAdmin ? null : [...ctx.facilityIds]
+  const all = facilityScope(ctx, 'invoices')
+  const scope = all === 'all' ? null : all
   const facilityIds = input.facilityId
     ? [input.facilityId]
     : requested?.length

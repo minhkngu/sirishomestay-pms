@@ -10,7 +10,7 @@ import { FormDialog } from '@/components/form-dialog'
 import { useTableFilter } from '@/components/list/table-filter'
 import { EmptyState } from '@/components/list/empty-state'
 import { YearMonthAccordion } from '@/components/list/year-month-accordion'
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { SummaryStrip } from '@/components/list/summary-strip'
 import { OptionSelect } from '@/components/option-select'
 import { RowActions, RowEditButton } from '@/components/row-actions'
@@ -73,7 +73,7 @@ export function OvertimeList({
     <div className="space-y-4">
       <PageHeader
         title="Tăng ca"
-        action={
+        actions={
           canEdit ? (
             <Button data-add disabled={employees.length === 0} onClick={() => setEditing('new')}>
               Thêm tăng ca

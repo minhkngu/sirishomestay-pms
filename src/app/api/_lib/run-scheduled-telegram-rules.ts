@@ -5,9 +5,9 @@ import { isRuleDueNow, isScheduledEventType } from '@/lib/telegram/notifications
 import { buildScheduledTelegramDigest } from '@/modules/dashboard'
 import {
   claimScheduledRule,
+  dispatchRuleNotification,
   listActiveScheduledRules,
   markScheduledRuleResult,
-  sendToRuleTargets,
 } from '@/modules/platform'
 
 function nowTimeVN(now: Date = new Date()): string {
@@ -65,9 +65,9 @@ export async function runScheduledTelegramRules(now: Date = new Date()): Promise
         })
         continue
       }
-      const res = await sendToRuleTargets(db, target, { text: digest.text })
-      // Có ít nhất một nơi nhận được tin thì tính là đã gửi.
-      const ok = res.sent > 0
+      const res = await dispatchRuleNotification(db, { rule, target, text: digest.text })
+      // Đã thử Telegram thì phải có ít nhất một nơi nhận được; không gửi Telegram thì tin lên chuông là đã gửi.
+      const ok = res.attempted > 0 ? res.sent > 0 : res.web
       await markScheduledRuleResult(db, rule.id, ok, ok ? undefined : res.errors[0], {
         disableOnSuccess: Boolean(rule.scheduleDate),
       })

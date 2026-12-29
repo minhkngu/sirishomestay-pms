@@ -31,7 +31,7 @@ describe('nhắc việc lịch dọn ngày mai', () => {
     })
     expect(hkReminders.some((r) => r.kind === 'housekeeping_tomorrow' && r.count === 3)).toBe(true)
 
-    const stReminders = buildReminders(emptySnapshot, makeCtx(new Set(['tenants'])), '2026-11-28', {
+    const stReminders = buildReminders(emptySnapshot, makeCtx(new Set(['customers'])), '2026-11-28', {
       visaWarningDays: 30,
       contractWarningDays: 30,
     })
@@ -111,7 +111,7 @@ describe('nhắc việc khách ngắn hạn và quỹ tiền mặt', () => {
   }
 
   it('khoản ứng chờ hoàn: quá 14 ngày là khẩn, còn lại là sắp tới', () => {
-    const r = buildReminders(snap, makeCtx(new Set(['short_term_cash'])), '2026-11-28', settings).find(
+    const r = buildReminders(snap, makeCtx(new Set(['operating_cash'])), '2026-11-28', settings).find(
       (x) => x.kind === 'cash_advances_pending',
     )
     expect(r?.count).toBe(2)
@@ -120,7 +120,7 @@ describe('nhắc việc khách ngắn hạn và quỹ tiền mặt', () => {
   })
 
   it('tiền hộp: còn tiền thối khách là khẩn', () => {
-    const r = buildReminders(snap, makeCtx(new Set(['short_term_cash'])), '2026-11-28', settings).find(
+    const r = buildReminders(snap, makeCtx(new Set(['operating_cash'])), '2026-11-28', settings).find(
       (x) => x.kind === 'cash_box_pending',
     )
     expect(r?.count).toBe(2)
@@ -129,7 +129,7 @@ describe('nhắc việc khách ngắn hạn và quỹ tiền mặt', () => {
   })
 
   it('không còn thẻ nhắc trả phòng ngắn hạn: Siris không quản lý lượt ở', () => {
-    const r = buildReminders(snap, makeCtx(new Set(['tenants'])), '2026-11-28', settings)
+    const r = buildReminders(snap, makeCtx(new Set(['customers'])), '2026-11-28', settings)
     expect(r.some((x) => x.kind === ('short_term_checkout' as never) || x.href.startsWith('/short-term-guests'))).toBe(
       false,
     )

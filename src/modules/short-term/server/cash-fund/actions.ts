@@ -118,6 +118,7 @@ export async function createCashTransactionAction(input: unknown) {
       await dispatchTelegramEvent(db, {
         eventType: 'short_term_cash',
         facilityId: res.facilityId,
+        web: { actorId: ctx.userId, facilityIds: res.facilityId ? [res.facilityId] : [] },
         text: msg.text,
         variables: msg.variables,
       })
@@ -192,6 +193,7 @@ export async function collectBoxCashAction(id: string, input: unknown) {
       await dispatchTelegramEvent(db, {
         eventType: 'short_term_cash',
         facilityId: res.facilityId,
+        web: { actorId: ctx.userId, facilityIds: res.facilityId ? [res.facilityId] : [] },
         text: msg.text,
         variables: msg.variables,
       })
@@ -270,7 +272,7 @@ const shiftReportInput = z.object({
 export async function reportCashFundShiftAction(input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    assertCan(ctx, 'short_term_cash')
+    assertCan(ctx, 'operating_cash')
     const parsed = shiftReportInput.safeParse(input)
     if (!parsed.success) throw new ValidationError(parsed.error.issues[0].message)
 
@@ -303,12 +305,13 @@ export async function reportCashFundShiftAction(input: unknown) {
     const res = await dispatchTelegramEvent(db, {
       eventType: 'short_term_cash_report',
       facilityId: null,
+      web: { actorId: ctx.userId },
       text: msg.text,
       variables: msg.variables,
     })
     if (res.matched === 0) {
       throw new ValidationError(
-        "Chưa có quy tắc Telegram nào đang bật cho mục 'Báo quỹ cuối ca'. Vào Cài đặt → Thông báo Telegram để thêm quy tắc.",
+        "Chưa có quy tắc thông báo nào đang bật cho mục 'Báo quỹ cuối ca'. Vào Quy trình & Telegram để thêm quy tắc.",
       )
     }
     if (res.sent === 0 && res.errors.length > 0) {

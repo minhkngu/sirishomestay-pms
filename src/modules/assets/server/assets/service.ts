@@ -1,3 +1,4 @@
+import { assertAdd } from '@/domain/table-rules'
 import { and, asc, desc, eq, ilike, inArray, like, ne, sql } from 'drizzle-orm'
 import { ASSET_CONDITION, ASSET_STATE_OPTIONS, toAssetConditionStatus } from '@/domain/asset-labels'
 import { z } from 'zod'
@@ -25,7 +26,7 @@ import {
 } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { buildSearchText, removeDiacritics } from '@/domain/text'
-import { recordAudit } from '@/modules/platform'
+import { recordAudit, registerWorkflowHandler, requireWorkflow } from '@/modules/platform'
 import { ensureCategoryByName } from '../categories/service'
 
 export type Asset = typeof assets.$inferSelect
@@ -120,6 +121,7 @@ async function locationFacility(db: Pick<DB, 'select'>, loc: Location): Promise<
 }
 
 export async function createAsset(db: DB, ctx: AccessContext, input: unknown): Promise<Asset> {
+  assertAdd(ctx, 'assets')
   const data = parse(createInput, input)
   assertCan(ctx, 'assets', data.facilityId)
   return db.transaction((tx) => createAssetInTransaction(tx as unknown as DB, ctx, input))
@@ -194,6 +196,8 @@ export async function updateAsset(
   permission: 'assets' | 'import' = 'assets',
 ): Promise<Asset> {
   const data = parse(updateInput, input)
+  if (permission === 'assets' && data.state)
+    await requireDisposal(db, ctx, id, toAssetConditionStatus(data.state).status)
   return db.transaction(async (tx) => {
     const before = await loadAsset(tx, ctx, id, permission)
     if (data.code && data.code !== before.code) {
@@ -272,7 +276,7 @@ export async function listAssets(
   opts: { facilityId?: string; facilityIds?: string[]; location?: Location; q?: string; status?: AssetStatus },
 ): Promise<Asset[]> {
   assertCanView(ctx, 'assets', opts.facilityId)
-  const scope = facilityScope(ctx)
+  const scope = facilityScope(ctx, 'assets')
   if (scope !== 'all' && scope.length === 0) return []
   const conds = []
   if (scope !== 'all') conds.push(inArray(assets.facilityId, scope))
@@ -376,7 +380,28 @@ export async function moveAssetsInTransaction(
   }
 }
 
+/** Thanh lý hoặc báo hỏng mất phải qua quy trình duyệt nếu có quy tắc. */
+async function requireDisposal(db: DB, ctx: AccessContext, id: string, status: AssetStatus | undefined) {
+  if (!status || status === 'in_use') return
+  const asset = await loadAsset(db, ctx, id)
+  if (asset.status === status) return
+  await requireWorkflow(db, ctx, {
+    tableKey: 'assets',
+    actionKey: 'dispose',
+    recordId: id,
+    facilityId: asset.facilityId,
+    amount: asset.value || null,
+    code: asset.code,
+    title: `${status === 'disposed' ? 'Thanh lý' : 'Báo hỏng, mất'} ${asset.name}`,
+  })
+}
+
+registerWorkflowHandler('assets', 'dispose', {
+  detail: async (_db, _ctx, row) => ({ href: `/assets/${row.recordId}` }),
+})
+
 export async function setAssetStatus(db: DB, ctx: AccessContext, id: string, status: AssetStatus): Promise<void> {
+  await requireDisposal(db, ctx, id, status)
   await db.transaction((tx) => setAssetStatusInTransaction(tx as unknown as DB, ctx, id, status))
 }
 
@@ -560,6 +585,7 @@ async function allocateAssetCodes(tx: DB, prefixRaw: string | undefined, quantit
 
 /** Sinh hàng loạt N tài sản có sẵn (không qua mua hàng) từ danh mục. */
 export async function createExistingAssetsBatch(db: DB, ctx: AccessContext, input: unknown): Promise<Asset[]> {
+  assertAdd(ctx, 'assets')
   const data = parse(createBatchInput, input)
   assertCan(ctx, 'assets', data.facilityId)
   return db.transaction(async (rawTx) => {
@@ -697,7 +723,7 @@ export async function createAssetsBatchInTransaction(
 /** Danh sách tài sản sinh ra từ một lô mua hàng: người xem được tài sản hoặc xem được mua hàng đều đọc được. */
 export async function listAssetsByPurchase(db: DB, ctx: AccessContext, purchaseId: string): Promise<Asset[]> {
   if (!canView(ctx, 'assets')) assertCanView(ctx, 'purchasing')
-  const scope = facilityScope(ctx)
+  const scope = facilityScope(ctx, 'assets')
   const conds = [eq(assets.purchaseId, purchaseId)]
   if (scope !== 'all') {
     if (!scope.length) return []
@@ -725,6 +751,7 @@ export async function replaceAsset(
 ): Promise<{ oldAsset: Asset; newAsset: Asset }> {
   const data = parse(replaceInput, input)
   if (data.newAssetId === oldAssetId) throw new ValidationError('Không thể thay thế tài sản bằng chính nó')
+  await requireDisposal(db, ctx, oldAssetId, data.oldStatus)
   return db.transaction(async (tx) => {
     const oldFirst = await loadAsset(tx as unknown as DB, ctx, oldAssetId)
     await tx.select({ id: facilities.id }).from(facilities).where(eq(facilities.id, oldFirst.facilityId)).for('update')

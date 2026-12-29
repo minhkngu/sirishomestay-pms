@@ -1,4 +1,4 @@
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { RequirePermission, getAccessContext } from '@/modules/platform'
 import { db } from '@/db/client'
 import { canDelete, can } from '@/domain/access'
@@ -137,7 +137,7 @@ async function Meters({
       <PageHeader
         addMenu
         title="Chỉ số"
-        action={
+        actions={
           facilityId && can(ctx, 'meters', facilityId) ? (
             <div className="flex items-center gap-2">
               <AddMeterButton

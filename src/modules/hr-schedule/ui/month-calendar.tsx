@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { CalendarDotsIcon as CalendarDays, PlusIcon as Plus } from '@phosphor-icons/react/ssr'
 import { Button } from '@/components/ui/button'
-import { addDays, daysInMonth, formatDateVN, todayVN, VN_TIME_ZONE } from '@/domain/dates'
+import { addDays, calendarRange, daysInMonth, formatDateVN, todayVN, VN_TIME_ZONE } from '@/domain/dates'
 import { dayBounds, overlaps } from '@/domain/hr-schedule'
 import { cn } from '@/lib/utils'
 import type { MyShiftView, ShiftView } from '../index'
@@ -81,9 +81,13 @@ export function MonthCalendar({
   const first = `${month}-01`,
     count = daysInMonth(month)
   const leading = (new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7
-  const cells = Array.from({ length: Math.ceil((leading + count) / 7) * 7 }, (_, i) =>
-    i < leading || i >= leading + count ? null : addDays(first, i - leading),
-  )
+  // Đủ tuần: cả ngày lẻ của tháng trước và sau.
+  const { from } = calendarRange(month)
+  const cells = Array.from({ length: Math.ceil((leading + count) / 7) * 7 }, (_, i) => addDays(from, i))
+  const inMonth = (day: string) => day.startsWith(month)
+  const monthLeaves = leaves.filter((leave) => inMonth(leave.day)).length
+  const monthActuals = actuals.filter((item) => inMonth(item.day)).length
+  const monthShifts = shifts.filter((shift) => inMonth(dayOf.format(new Date(shift.startsAt)))).length
   const shiftsOn = (day: string) => {
     const [start, end] = dayBounds(day)
     return shifts.filter((shift) => overlaps(new Date(shift.startsAt), new Date(shift.endsAt), start, end))
@@ -104,8 +108,8 @@ export function MonthCalendar({
         <MonthSwitcher month={month} basePath={path} />
         <span className="ml-auto text-sm text-muted-foreground">
           {housekeeping
-            ? `${leaves.length} ngày nghỉ trong tháng`
-            : `${shifts.length} ca · ${actuals.length} ngày đã chấm công`}
+            ? `${monthLeaves} ngày nghỉ trong tháng`
+            : `${monthShifts} ca · ${monthActuals} ngày đã chấm công`}
         </span>
       </div>
       {!personal && employees.length === 0 && (
@@ -127,14 +131,8 @@ export function MonthCalendar({
           ))}
         </div>
         <div className="grid grid-cols-7">
-          {cells.map((day, index) => {
-            if (!day)
-              return (
-                <div
-                  key={`blank-${index}`}
-                  className="min-h-14 border-b border-r border-border/50 bg-muted/20 md:min-h-28"
-                />
-              )
+          {cells.map((day) => {
+            const outside = !inMonth(day)
             const dayShifts = shiftsOn(day),
               dayLeaves = leaves.filter((leave) => leave.day === day),
               dayActuals = actuals.filter((item) => item.day === day),
@@ -145,23 +143,34 @@ export function MonthCalendar({
                 className={cn(
                   'min-w-0 min-h-14 border-b border-r border-border/50 p-1 md:min-h-28 md:p-2',
                   selectedDay && 'bg-primary/5',
+                  outside && 'bg-muted/30 opacity-60',
                 )}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <button
-                    type="button"
-                    aria-label={`Xem ngày ${formatDateVN(day)}`}
-                    aria-pressed={selectedDay}
-                    onClick={() => setSelected(day)}
-                    className={cn(
-                      'flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-medium',
-                      day === today && !selectedDay && 'text-primary ring-1 ring-primary/50',
-                      selectedDay && 'bg-primary text-primary-foreground',
-                    )}
-                  >
-                    {Number(day.slice(-2))}
-                  </button>
-                  {canEdit && employees.length > 0 && (
+                  {outside ? (
+                    <Link
+                      href={`${path}?month=${day.slice(0, 7)}`}
+                      aria-label={`Ngày ${formatDateVN(day)}: mở tháng ${day.slice(5, 7)}`}
+                      className="flex h-8 shrink-0 items-center px-1 text-sm font-medium text-muted-foreground"
+                    >
+                      {Number(day.slice(8))}/{Number(day.slice(5, 7))}
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={`Xem ngày ${formatDateVN(day)}`}
+                      aria-pressed={selectedDay}
+                      onClick={() => setSelected(day)}
+                      className={cn(
+                        'flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-medium',
+                        day === today && !selectedDay && 'text-primary ring-1 ring-primary/50',
+                        selectedDay && 'bg-primary text-primary-foreground',
+                      )}
+                    >
+                      {Number(day.slice(-2))}
+                    </button>
+                  )}
+                  {!outside && canEdit && employees.length > 0 && (
                     <Button
                       size="icon-xs"
                       variant="ghost"
@@ -184,7 +193,7 @@ export function MonthCalendar({
                     </div>
                   ))}
                   {dayShifts.slice(0, 3).map((shift) =>
-                    canEdit ? (
+                    canEdit && !outside ? (
                       <button
                         key={shift.id}
                         type="button"

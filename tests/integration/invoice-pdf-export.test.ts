@@ -150,13 +150,13 @@ describe('xuất hoá đơn và phiếu thu', () => {
   it('chỉ admin tải bản hoá đơn cũ khi chưa biết khách có giấy tờ đầy đủ', async () => {
     const file = await exported('invoice_monthly', invoiceId)
     await db.update(files).set({ meta: null }).where(eq(files.id, file.id))
-    const tenantViewer = { ...ctx, permissions: new Set<Permission>(['invoices', 'tenants']) }
+    const tenantViewer = { ...ctx, permissions: new Set<Permission>(['invoices', 'customers']) }
     const [other] = await db.insert(facilities).values({ code: 'B', name: 'B' }).returning()
     await db.update(tenants).set({ homeFacilityId: other.id }).where(eq(tenants.homeFacilityId, facilityId))
     await expect(getDownloadUrl(db, tenantViewer, storage, file.id, false)).rejects.toThrow(ForbiddenError)
     await expect(getDownloadUrl(db, { ...ctx, isAdmin: true }, storage, file.id, false)).resolves.toBeTruthy()
     await expect(
-      getDownloadUrl(db, { ...ctx, permissions: new Set(['contracts', 'tenants']) }, storage, file.id, false),
+      getDownloadUrl(db, { ...ctx, permissions: new Set(['contracts', 'customers']) }, storage, file.id, false),
     ).rejects.toThrow(ForbiddenError)
   })
 

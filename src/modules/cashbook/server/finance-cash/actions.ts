@@ -33,6 +33,7 @@ function notify(
     await dispatchTelegramEvent(db, {
       eventType: 'finance_cash',
       facilityId: null,
+      web: { actorId: ctx.userId },
       text: msg.text,
       variables: msg.variables,
     })

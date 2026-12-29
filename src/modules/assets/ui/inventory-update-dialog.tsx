@@ -1,5 +1,6 @@
 'use client'
 
+import { approvalSent } from '@/components/approval-sent'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { OptionSelect } from '@/components/option-select'
@@ -142,15 +143,18 @@ function InventoryUpdateBody({
       if (isAsset) {
         if (purpose === 'dispose') {
           const r = await setAssetStatusAction(target.asset.id, 'disposed')
+          if (approvalSent(r)) return void onClose()
           if (!r.ok) return void setError(r.error)
           toast.success(`Đã thanh lý ${target.asset.code}`)
         } else if (purpose === 'replace') {
           const r = await replaceAssetAction(target.asset.id, { newAssetId, oldStatus, reason })
+          if (approvalSent(r)) return void onClose()
           if (!r.ok) return void setError(r.error)
           toast.success(`Đã thay thế ${target.asset.code}`)
         } else {
           const { loc, note } = parseDest(dest)
           const r = await moveAssetsAction([target.asset.id], loc, reason, note)
+          if (approvalSent(r)) return void onClose()
           if (!r.ok) return void setError(r.error)
           toast.success(`Đã di chuyển ${target.asset.code}`)
         }

@@ -8,6 +8,7 @@ const PREFIX_MAP: Record<string, string> = {
   ten_: '/tenants/',
   pay_: '/payments/',
   ac_: '/hr/corrections/',
+  wf_: '/approvals/requests/',
   // Ghép với id ra `/approvals?focus=<id>`; trang Duyệt bỏ qua tham số này, chỉ để link riêng từng yêu cầu.
   ad_: '/approvals?focus=',
 }
@@ -22,6 +23,7 @@ export function resolveTelegramStartParam(startParam?: string | null): string {
   if (value === 'meters') return '/meters'
   if (value === 'home') return '/'
   if (value === 'tasks') return '/tasks'
+  if (value === 'payments') return '/payments'
 
   for (const [prefix, basePath] of Object.entries(PREFIX_MAP)) {
     if (value.startsWith(prefix)) {

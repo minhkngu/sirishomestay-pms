@@ -41,9 +41,9 @@ test.describe('lịch nhân sự', () => {
     if (!staff || !viewer) throw new Error('Cần tài khoản demo Lan và Minh; Lan chưa liên kết hồ sơ nhân sự')
     viewerId = viewer.id
     const existing =
-      await sql`select 1 from user_permissions where user_id = ${viewerId} and permission = 'hr_schedule_view'`
+      await sql`select 1 from user_permissions where user_id = ${viewerId} and permission = 'hr_timesheet.schedule:view'`
     if (!existing.length) {
-      await sql`insert into user_permissions (user_id, permission) values (${viewerId}, 'hr_schedule_view')`
+      await sql`insert into user_permissions (user_id, permission) values (${viewerId}, 'hr_timesheet.schedule:view')`
       viewerPermissionAdded = true
     }
     await sql`insert into hr_employees (id, full_name, "group", start_date, user_profile_id) values (${a}, ${nameA}, 'customer_service', '2032-01-01', ${admin.id})`
@@ -66,7 +66,7 @@ test.describe('lịch nhân sự', () => {
     await sql`delete from hr_shifts where employee_id in (${a}, ${b})`
     await sql`delete from hr_employees where id in (${a}, ${b})`
     if (viewerPermissionAdded)
-      await sql`delete from user_permissions where user_id = ${viewerId} and permission = 'hr_schedule_view'`
+      await sql`delete from user_permissions where user_id = ${viewerId} and permission = 'hr_timesheet.schedule:view'`
     await sql.end()
   })
   test('thêm, sửa, chuyển và xóa ca; lịch cá nhân tự cập nhật', async ({ page, browser }) => {
@@ -190,7 +190,7 @@ test.describe('lịch nhân sự', () => {
       .getByRole('region', { name: /Ứng lương chờ chi/ })
       .getByRole('row')
       .filter({ hasText: nameA })
-      .getByRole('button', { name: 'Đã chi', exact: true })
+      .getByRole('button', { name: 'Xác nhận đã chi', exact: true })
       .click()
     await dialog.getByLabel('Nguồn chi').click()
     await page.getByRole('option', { name: 'Chuyển khoản' }).click()

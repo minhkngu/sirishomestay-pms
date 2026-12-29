@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import { useTableFilter } from '@/components/list/table-filter'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import {
   parseWorkbookAction,
   previewImportAction,
@@ -168,52 +169,92 @@ export function ImportWizard() {
   }
 
   return (
-    <div className="max-w-3xl space-y-4">
-      <ol className="flex gap-4 text-sm">
-        {['1. Chọn file', '2. Ghép cột', '3. Xem trước & nhập'].map((s, i) => (
-          <li key={s} className={step === i + 1 ? 'font-semibold' : 'text-muted-foreground'}>
-            {s}
+    <div className="max-w-5xl space-y-5">
+      {/* Ba bước thật sự nối tiếp nhau nên đánh số. */}
+      <ol className="flex items-center gap-3 text-[13px]">
+        {['Chọn file', 'Ghép cột', 'Xem trước và nhập'].map((label, i) => (
+          <li
+            key={label}
+            aria-current={step === i + 1 ? 'step' : undefined}
+            className="flex min-w-0 items-center gap-2 not-last:flex-1"
+          >
+            <span
+              className={cn(
+                'flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums',
+                step > i ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-muted-foreground',
+              )}
+            >
+              {i + 1}
+            </span>
+            <span className={cn('truncate', step === i + 1 ? 'font-semibold' : 'text-muted-foreground max-sm:sr-only')}>
+              {label}
+            </span>
+            {i < 2 && <span aria-hidden className={cn('h-px flex-1', step > i + 1 ? 'bg-primary' : 'bg-border')} />}
           </li>
         ))}
       </ol>
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       {step === 1 && (
-        <div className="space-y-3">
-          <div className="space-y-1">
-            <label htmlFor="target" className="text-sm font-medium">
-              Loại dữ liệu
+        <div className="grid items-start gap-4 lg:grid-cols-[24rem_1fr]">
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <label htmlFor="target" className="text-sm font-medium">
+                Loại dữ liệu
+              </label>
+              <OptionSelect
+                id="target"
+                ariaLabel="Loại dữ liệu"
+                value={target}
+                onValueChange={(next) => setTarget(next as ImportTarget)}
+                options={(Object.keys(IMPORT_TARGETS) as ImportTarget[]).map((t) => ({
+                  value: t,
+                  label: IMPORT_TARGETS[t].label,
+                }))}
+              />
+            </div>
+            <Button variant="outline" onClick={downloadSample}>
+              Tải file mẫu
+            </Button>
+            {/* Ô chọn file của trình duyệt hiện chữ tiếng Anh nên ẩn đi, cả khung là nút chọn. */}
+            <label className="flex w-full cursor-pointer flex-col items-center gap-1 rounded-2xl border-2 border-dashed border-primary/60 bg-primary/5 px-4 py-10 text-center focus-within:ring-2 focus-within:ring-ring/50 hover:border-primary hover:bg-primary/10">
+              <UploadSimpleIcon className="size-6 text-primary" />
+              <span className="text-sm font-semibold">{pending ? 'Đang đọc file…' : 'Chọn file Excel'}</span>
+              <span className="text-xs text-muted-foreground">
+                Đuôi .xlsx, tối đa 10MB và 5.000 dòng. Dòng đầu là tiêu đề cột.
+              </span>
+              <input
+                type="file"
+                accept=".xlsx"
+                aria-label="Chọn file Excel"
+                className="sr-only"
+                disabled={pending}
+                onChange={(e) => upload(e.target.files?.[0])}
+              />
             </label>
-            <OptionSelect
-              id="target"
-              ariaLabel="Loại dữ liệu"
-              value={target}
-              onValueChange={(next) => setTarget(next as ImportTarget)}
-              options={(Object.keys(IMPORT_TARGETS) as ImportTarget[]).map((t) => ({
-                value: t,
-                label: IMPORT_TARGETS[t].label,
-              }))}
-            />
           </div>
-          <Button variant="outline" onClick={downloadSample}>
-            Tải file mẫu
-          </Button>
-          {/* Ô chọn file của trình duyệt hiện chữ tiếng Anh nên ẩn đi, cả khung là nút chọn. */}
-          <label className="flex w-full cursor-pointer flex-col items-center gap-1 rounded-2xl border border-dashed border-primary/40 bg-card px-4 py-6 text-center focus-within:ring-2 focus-within:ring-ring/50 hover:bg-muted/40 sm:w-96">
-            <UploadSimpleIcon className="size-6 text-primary" />
-            <span className="text-sm font-semibold">{pending ? 'Đang đọc file…' : 'Chọn file Excel'}</span>
-            <span className="text-xs text-muted-foreground">
-              Đuôi .xlsx, tối đa 10MB và 5.000 dòng. Dòng đầu là tiêu đề cột.
-            </span>
-            <input
-              type="file"
-              accept=".xlsx"
-              aria-label="Chọn file Excel"
-              className="sr-only"
-              disabled={pending}
-              onChange={(e) => upload(e.target.files?.[0])}
-            />
-          </label>
+          <section className="rounded-2xl border border-border/80 bg-card p-4">
+            <h2 className="text-sm font-semibold">
+              File {IMPORT_TARGETS[target].label.toLowerCase()} cần những cột này
+            </h2>
+            <p className="mt-0.5 text-[13px] text-muted-foreground">
+              Tên cột không cần giống hệt, bước sau ghép lại được. Cột có dấu * là bắt buộc.
+            </p>
+            <ul className="mt-3 flex flex-wrap gap-1.5">
+              {fields.map((f) => (
+                <li
+                  key={f.key}
+                  className={cn(
+                    'rounded-md border px-2 py-1 text-xs',
+                    f.required ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-foreground',
+                  )}
+                >
+                  {f.label}
+                  {f.required && ' *'}
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
       )}
 

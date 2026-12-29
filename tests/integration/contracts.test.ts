@@ -71,7 +71,7 @@ describe('contracts', () => {
   let tenant2: string
   let feePerson: string
   const admin = ctxOf([], [], true)
-  const lan = () => ctxOf(['tenants', 'contracts'], [fa])
+  const lan = () => ctxOf(['customers', 'contracts'], [fa])
 
   beforeEach(async () => {
     db = await createTestDb()
@@ -521,7 +521,7 @@ describe('contracts', () => {
       remove: [{ assetId: a.id, action: 'move', to: { kind: 'room', id: rB } }],
     }
     await expect(
-      createLease(db, ctxOf(['tenants', 'contracts', 'assets'], [fa]), leaseInput({ handover })),
+      createLease(db, ctxOf(['customers', 'contracts', 'assets'], [fa]), leaseInput({ handover })),
     ).rejects.toThrow(NotFoundError)
     expect(await db.select().from(leases)).toHaveLength(0)
     expect((await db.select().from(assets).where(eq(assets.id, a.id)))[0]).toMatchObject({
@@ -997,11 +997,11 @@ describe('contracts', () => {
 
   it('người của cơ sở khác → NotFoundError; thiếu nhóm quyền → ForbiddenError', async () => {
     const { lease } = await createLease(db, lan(), leaseInput())
-    await expect(getLease(db, ctxOf(['tenants', 'contracts'], [fb]), lease.id)).rejects.toThrow(NotFoundError)
+    await expect(getLease(db, ctxOf(['customers', 'contracts'], [fb]), lease.id)).rejects.toThrow(NotFoundError)
     await expect(getLease(db, ctxOf(['invoices'], [fa]), lease.id)).rejects.toThrow(ForbiddenError)
-    await expect(createLease(db, ctxOf(['tenants', 'contracts'], [fb]), leaseInput({ roomId: r302 }))).rejects.toThrow(
-      NotFoundError,
-    )
+    await expect(
+      createLease(db, ctxOf(['customers', 'contracts'], [fb]), leaseInput({ roomId: r302 })),
+    ).rejects.toThrow(NotFoundError)
     await expect(
       createLease(db, ctxOf(['meters', 'assets', 'incidents'], [fa]), leaseInput({ roomId: r302 })),
     ).rejects.toThrow(ForbiddenError)
@@ -1035,7 +1035,7 @@ describe('contracts', () => {
       tenantName: 'Khách 1',
       facilityId: fa,
     })
-    expect(await listLeases(db, ctxOf(['tenants', 'contracts'], [fb]), {})).toHaveLength(0)
+    expect(await listLeases(db, ctxOf(['customers', 'contracts'], [fb]), {})).toHaveLength(0)
   })
 
   it('chuyển trạng thái ký: draft → exported → signed; không lùi về draft', async () => {
@@ -1075,10 +1075,10 @@ describe('contracts', () => {
     })
     const list = await listDepositContracts(db, lan(), { status: 'pending' })
     expect(list.map((c) => [c.id, c.roomCode, c.tenantName])).toEqual([[contract.id, '301', 'Khách 1']])
-    expect(await listDepositContracts(db, ctxOf(['tenants', 'contracts'], [fb]), {})).toEqual([])
+    expect(await listDepositContracts(db, ctxOf(['customers', 'contracts'], [fb]), {})).toEqual([])
     const detail = await getDepositContract(db, lan(), contract.id)
     expect(detail.entries).toHaveLength(1)
-    await expect(getDepositContract(db, ctxOf(['tenants', 'contracts'], [fb]), contract.id)).rejects.toThrow(
+    await expect(getDepositContract(db, ctxOf(['customers', 'contracts'], [fb]), contract.id)).rejects.toThrow(
       NotFoundError,
     )
   })

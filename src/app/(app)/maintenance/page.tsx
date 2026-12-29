@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation'
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { db } from '@/db/client'
 import { canDelete, assertCanView, canView, can } from '@/domain/access'
 import { todayVN } from '@/domain/dates'

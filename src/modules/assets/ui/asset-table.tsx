@@ -71,7 +71,7 @@ function stateTone(state: string): string {
   if (state === ASSET_STATUS_LABELS.broken || state === ASSET_CONDITION.damaged)
     return 'border-rose-200/80 bg-rose-50 text-rose-700'
   if (state === ASSET_STATUS_LABELS.disposed) return 'border-border bg-muted/70 text-muted-foreground'
-  return 'border-border/80 bg-card text-foreground/80'
+  return 'border-border/80 bg-card text-foreground'
 }
 
 export function AssetTable({

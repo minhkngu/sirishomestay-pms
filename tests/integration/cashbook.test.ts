@@ -33,7 +33,7 @@ const context = (permissions: Permission[], facilityIds: string[]): AccessContex
 
 describe('sổ quỹ thu chi', () => {
   let db: DB, facilityId: string, otherId: string, roomId: string, leaseId: string
-  const ctx = () => context(['invoices', 'invoices_delete', 'cashbook', 'cashbook_delete'], [facilityId])
+  const ctx = () => context(['invoices', 'invoices:delete', 'cashbook', 'cashbook:delete'], [facilityId])
   const expense = (over: Record<string, unknown> = {}) => ({
     facilityId,
     category: 'repair',
@@ -195,7 +195,7 @@ describe('sổ quỹ thu chi', () => {
     const row = await addExpense(db, ctx(), expense())
     await updateExpense(db, ctx(), row.id, expense({ amount: 700000, category: 'utility' }))
     expect((await listCashbook(db, ctx(), {})).rows[0]).toMatchObject({ amount: 700000, kind: 'utility' })
-    await deleteExpense(db, context(['cashbook', 'payments_pay'], [facilityId]), row.id)
+    await deleteExpense(db, context(['cashbook', 'payment_requests.pay'], [facilityId]), row.id)
     expect((await listCashbook(db, ctx(), {})).rows).toHaveLength(0)
     const logs = await db.select().from(auditLogs).where(eq(auditLogs.entity, 'expense'))
     expect(logs.map((l) => l.action).sort()).toEqual(['create', 'delete', 'update'])
@@ -221,7 +221,7 @@ describe('sổ quỹ thu chi', () => {
 
 describe('sửa, xoá khoản thu và cọc ở sổ quỹ', () => {
   let db: DB, facilityId: string, otherId: string, leaseId: string, invoiceTotal: number
-  const ctx = () => context(['invoices', 'invoices_delete', 'cashbook', 'cashbook_delete'], [facilityId])
+  const ctx = () => context(['invoices', 'invoices:delete', 'cashbook', 'cashbook:delete'], [facilityId])
   beforeEach(async () => {
     db = await createTestDb()
     const [a] = await db.insert(facilities).values({ code: 'TD', name: 'Thảo Điền' }).returning()

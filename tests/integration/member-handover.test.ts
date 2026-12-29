@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { facilities, userPermissions, userProfiles } from '@/db'
+import { facilities, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext, Permission } from '@/domain/access'
 import '@/modules/registrations'
@@ -7,6 +7,7 @@ import { createIncident, getIncidentPeek } from '@/modules/leasing/server/incide
 import { createTask, getTask } from '@/modules/tasks'
 import { saveUserAccess } from '@/modules/users/server/users/service'
 import { createTestDb } from '../helpers/db'
+import { createRoleWith, grantPermissions } from '../../scripts/seed/grant'
 
 const ctxOf = (userId: string, perms: Permission[] = [], isAdmin = false): AccessContext => ({
   userId,
@@ -35,20 +36,20 @@ describe('khoá tài khoản thì chuyển người thực hiện', () => {
       { id: first, email: 'f1@x.com', fullName: 'Theo dõi 1', allFacilities: true },
       { id: second, email: 'f2@x.com', fullName: 'Theo dõi 2', allFacilities: true },
     ])
-    for (const userId of [doer, first, second])
-      await db.insert(userPermissions).values({ userId, permission: 'incidents' })
+    for (const userId of [doer, first, second]) await grantPermissions(db, userId, ['incidents'])
   })
 
-  const lock = (userId: string) =>
-    saveUserAccess(db, boss, userId, {
+  const lock = async (userId: string) => {
+    const handoverRole = await createRoleWith(db, `Giữ việc ${userId}`, ['incidents'])
+    return saveUserAccess(db, boss, userId, {
       fullName: 'Người làm',
       facilityIds: [],
       allFacilities: true,
-      permissions: ['incidents'],
       isAdmin: false,
-      roleIds: [],
+      roleIds: [handoverRole],
       isActive: false,
     })
+  }
 
   it('người theo dõi được thêm sớm nhất lên làm người thực hiện, ở cả công việc và sự cố', async () => {
     const task = await createTask(db, boss, { title: 'Việc', assigneeIds: [doer], followerIds: [first] })

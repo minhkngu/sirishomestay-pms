@@ -11,7 +11,6 @@ import {
   formatSchedulePublishedMessage,
   formatScheduleSummary,
   formatShortTermCashAlertMessage,
-  formatSalaryAdvancePaidMessage,
   formatShortTermCashShiftReportMessage,
   isRuleDueNow,
   isScheduledEventType,
@@ -201,30 +200,14 @@ describe('telegram notifications helpers', () => {
     expect(over.text).toContain('Đã khoá két')
   })
 
-  it('formatSalaryAdvancePaidMessage: kind request báo cần chi, kind paid báo đã chi', () => {
-    const base = {
-      month: '2026-12',
-      items: [
-        { date: '2026-12-05', fullName: 'Trần <Mai>', amount: 3000000, methodLabel: 'Tiền mặt' },
-        { date: '2026-12-08', fullName: 'Lê Thị Hoa', amount: 2000000, methodLabel: 'Chuyển khoản' },
-      ],
-      note: ' Chi trước ngày 10 ',
-      actorName: 'Admin',
-    }
-    const request = formatSalaryAdvancePaidMessage({ ...base, kind: 'request' })
-    expect(request.text).toContain('ỨNG LƯƠNG THÁNG 12/2026 · CẦN CHI')
-    expect(request.text).toContain('Tổng cần chi')
-    expect(request.text).toContain('Trần &lt;Mai&gt;')
-    expect(request.text).toContain('Chi trước ngày 10')
-    expect(request.variables.so_khoan).toBe('2')
-    expect(request.variables.tong_chi).toContain('5.000.000')
-
-    const paid = formatSalaryAdvancePaidMessage({ ...base, kind: 'paid', items: base.items.slice(0, 1) })
-    expect(paid.text).toContain('ĐÃ CHI ỨNG LƯƠNG THÁNG 12/2026')
-    expect(paid.text).toContain('Tổng đã chi')
-    expect(paid.variables.tong_chi).toContain('3.000.000')
-
-    expect(renderSamplePreview('salary_advance_paid')).toContain('5.000.000')
+  it('hai tin tiền dùng chung: xem thử đủ tiêu đề, người duyệt, hình thức và người chi', () => {
+    const approved = renderSamplePreview('payment_approved')
+    expect(approved).toContain('ĐÃ DUYỆT · CHỜ CHI')
+    expect(approved).toContain('Người duyệt: Quản lý Lan')
+    const paid = renderSamplePreview('payment_paid')
+    expect(paid).toContain('ĐÃ CHI')
+    expect(paid).toContain('Chuyển khoản')
+    expect(paid).toContain('Người chi: Kế toán Lan')
   })
 
   it('formatSchedulePublishedMessage tóm tắt số ca từng người, escape tên và cắt danh sách dài', () => {

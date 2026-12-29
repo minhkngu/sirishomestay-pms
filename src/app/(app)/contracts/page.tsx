@@ -1,4 +1,4 @@
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -49,7 +49,7 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
       <PageHeader
         addMenu
         title="Hợp đồng"
-        action={
+        actions={
           can(ctx, 'contracts') && (
             <div className="flex flex-wrap items-center gap-2.5">
               <Link

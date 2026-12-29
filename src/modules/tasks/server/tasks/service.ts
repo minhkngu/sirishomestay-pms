@@ -90,7 +90,7 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 
 /** Người được giao việc: admin hoặc người có quyền "Giao việc". */
 export function canAssignTasks(ctx: AccessContext): boolean {
-  return ctx.isAdmin || ctx.permissions.has('tasks')
+  return ctx.isAdmin || ctx.permissions.has('tasks.create')
 }
 
 export type TaskPerson = { id: string; name: string }

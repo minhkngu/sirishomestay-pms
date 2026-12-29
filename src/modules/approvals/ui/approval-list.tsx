@@ -1,20 +1,22 @@
+'use client'
+
 import Link from 'next/link'
-import type { ReactNode } from 'react'
 import { EmptyState } from '@/components/list/empty-state'
-import { FilterChips } from '@/components/list/filter-chips'
-import { PageHeader } from '@/components/list/page-header'
+import { ParamChips } from '@/components/list/param-chips'
+import { useListParam } from '@/components/list/use-list-params'
+import { PageHeader } from '@/components/page-header'
 import { StatusChip } from '@/components/status-chip'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
-import { APPROVAL_KIND_LABELS, APPROVAL_KINDS, type ApprovalItem, type ApprovalKind } from '@/domain/approvals'
+import { APPROVAL_KIND_LABELS, APPROVAL_KINDS, type ApprovalItem } from '@/domain/approvals'
 import { formatVND } from '@/domain/money'
 import type { Approvals } from '../server/service'
 import { ApprovalActions } from './approval-actions'
 import { ApprovalRow } from './approval-row'
 import { dateText, KIND_TONES, STATE_TONES } from './format'
 
-export const APPROVAL_TABS = ['todo', 'rejected', 'sent', 'watching', 'history'] as const
-export type ApprovalTab = (typeof APPROVAL_TABS)[number]
+const APPROVAL_TABS = ['todo', 'rejected', 'sent', 'watching', 'history'] as const
+type ApprovalTab = (typeof APPROVAL_TABS)[number]
 
 const TAB_LABELS: Record<ApprovalTab, string> = {
   todo: 'Cần tôi duyệt',
@@ -31,23 +33,13 @@ const EMPTY_TITLES: Record<ApprovalTab, string> = {
   history: 'Chưa có đơn nào được duyệt hay từ chối',
 }
 
-function href(tab: ApprovalTab, kind: ApprovalKind | 'all') {
-  return `/approvals?tab=${tab}${kind === 'all' ? '' : `&kind=${kind}`}`
-}
-
 /** Trang Duyệt: đơn đang tới tay người xem, đơn họ đã gửi và lịch sử, của mọi loại đơn. */
-export function ApprovalList({
-  approvals,
-  tab,
-  kind,
-  actions,
-}: {
-  approvals: Approvals
-  tab: ApprovalTab
-  kind: ApprovalKind | 'all'
-  /** Nút ở đầu trang, ví dụ chọn người duyệt. */
-  actions?: ReactNode
-}) {
+export function ApprovalList({ approvals }: { approvals: Approvals }) {
+  // Đổi tab, đổi loại ngay tại trình duyệt: dữ liệu mọi tab đã có sẵn, URL vẫn giữ để tải lại và chia sẻ link.
+  const tabParam = useListParam('tab')
+  const kindParam = useListParam('kind')
+  const tab = APPROVAL_TABS.find((t) => t === tabParam) ?? 'todo'
+  const kind = APPROVAL_KINDS.find((k) => k === kindParam) ?? 'all'
   const source = approvals[tab]
   const rows = kind === 'all' ? source : source.filter((i) => i.kind === kind)
   // "Bị từ chối" và "Đang chờ người khác" không phải ai cũng có, nên ẩn khi trống.
@@ -67,22 +59,23 @@ export function ApprovalList({
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Duyệt" action={actions} />
-      <FilterChips
-        items={tabs.map((t) => ({
-          label: TAB_LABELS[t],
-          count: approvals[t].length,
-          href: href(t, kind),
-          active: t === tab,
-        }))}
+      <PageHeader title="Duyệt" />
+      <ParamChips
+        param="tab"
+        defaultValue="todo"
+        items={tabs.map((t) => ({ value: t, label: TAB_LABELS[t], count: approvals[t].length }))}
       />
-      <FilterChips
-        items={(['all', ...APPROVAL_KINDS] as const).map((k) => ({
-          label: k === 'all' ? 'Mọi loại' : APPROVAL_KIND_LABELS[k],
-          count: k === 'all' ? source.length : source.filter((i) => i.kind === k).length,
-          href: href(tab, k),
-          active: k === kind,
-        }))}
+      <ParamChips
+        param="kind"
+        defaultValue="all"
+        items={(['all', ...APPROVAL_KINDS] as const)
+          // "Khác" chỉ hiện khi có đơn của menu ngoài năm loại quen thuộc, hoặc đang được chọn.
+          .filter((k) => k !== 'other' || kind === 'other' || source.some((i) => i.kind === 'other'))
+          .map((k) => ({
+            value: k,
+            label: k === 'all' ? 'Mọi loại' : APPROVAL_KIND_LABELS[k],
+            count: k === 'all' ? source.length : source.filter((i) => i.kind === k).length,
+          }))}
       />
       {rows.length === 0 ? (
         <EmptyState title={EMPTY_TITLES[tab]} />
@@ -157,7 +150,7 @@ function Row({ item, columns }: { item: ApprovalItem; columns: Columns }) {
     // Sao chép, chia sẻ dòng đề nghị chi thì đưa link phiếu gốc, không phải popup chỉ-duyệt của trang này.
     <ApprovalRow
       href={item.href}
-      recordHref={item.kind === 'payment' ? `/payments/${item.id}` : undefined}
+      recordHref={item.kind === 'payment' && item.recordId ? `/payments/${item.recordId}` : undefined}
       className="max-lg:relative max-lg:flex max-lg:flex-wrap max-lg:items-center max-lg:gap-x-2 max-lg:gap-y-1 max-lg:px-4 max-lg:py-3.5 max-lg:[&>td]:p-0 max-lg:[&>td]:whitespace-normal max-lg:[&>[data-share-cell]]:absolute max-lg:[&>[data-share-cell]]:right-1 max-lg:[&>[data-share-cell]]:bottom-1"
     >
       {columns.actions && (

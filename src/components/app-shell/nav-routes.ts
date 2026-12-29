@@ -26,25 +26,97 @@ export const NAV_ROUTES = [
   { href: '/my-payroll', label: 'Lương của tôi' },
   { href: '/my-advances', label: 'Ứng lương của tôi' },
   { href: '/users', label: 'Người dùng' },
+  {
+    href: '/workflows',
+    label: 'Quy trình duyệt',
+    hint: 'Chọn nút nào phải chờ duyệt và ai được duyệt. Bấm vào một bước để sửa.',
+  },
   { href: '/settings', label: 'Cài đặt' },
-  { href: '/templates', label: 'Mẫu giấy tờ' },
+  { href: '/templates', label: 'Mẫu giấy tờ', hint: 'Mẫu hoá đơn, hợp đồng, phụ lục và biên bản soạn trong app.' },
   { href: '/import', label: 'Nhập dữ liệu' },
-  { href: '/audit', label: 'Nhật ký' },
+  { href: '/audit', label: 'Nhật ký', hint: 'Ai đã làm gì, lúc nào, và tin Telegram nào đã gửi.' },
+  { href: '/dev/tables', label: 'Bảng dữ liệu (dev)' },
 ] as const
 
-type SpaceTab = { href: string; label: string; requires?: 'hr_attendance' }
+type SpaceTab = {
+  /** Có thể kèm `?tab=` khi tab là một phần của trang. */
+  href: string
+  label: string
+  /** Việc làm được ở tab, hiện dưới tên nhóm Quản trị. */
+  hint?: string
+  requires?: 'hr_timesheet.attendance' | 'settings' | 'templates' | 'audit' | 'import'
+  adminOnly?: boolean
+}
 
 /**
- * Không gian Nhân sự và Của tôi: một mục menu, mỗi trang là một tab, giữ nguyên đường dẫn.
+ * Không gian Nhân sự, Của tôi, Quản trị: một mục menu, mỗi trang là một tab, giữ nguyên đường dẫn.
  * Tab đầu là đích của mục menu; `requires` chỉ cần khi tab đòi quyền hẹp hơn mục menu.
+ * `grouped`: mục menu hiện khi mở được bất kỳ tab nào, nên mọi tab đều khai quyền của mình.
  */
-export const SPACES: readonly { label: string; tabs: readonly SpaceTab[] }[] = [
+export const SPACES: readonly { label: string; grouped?: boolean; tabs: readonly SpaceTab[] }[] = [
+  {
+    label: 'Quy trình & Telegram',
+    grouped: true,
+    tabs: [
+      { href: '/workflows', label: 'Quy trình duyệt', adminOnly: true },
+      {
+        href: '/workflows/telegram',
+        label: 'Thông báo & Telegram',
+        hint: 'Chọn tin nào hiện trên web, tin nào gửi ra Telegram và lúc nào.',
+        requires: 'settings',
+      },
+    ],
+  },
+  {
+    label: 'Cài đặt hệ thống',
+    grouped: true,
+    tabs: [
+      {
+        href: '/settings',
+        label: 'Chung & Ngân hàng',
+        hint: 'Mức mặc định cho toàn công ty. Hợp đồng và cơ sở có thể đặt riêng.',
+        requires: 'settings',
+      },
+      {
+        href: '/settings?tab=catalog',
+        label: 'Danh mục vận hành',
+        hint: 'Các lựa chọn dùng khi lập phí, ghi công tơ, khai phòng, tài sản và quỹ.',
+        requires: 'settings',
+      },
+      {
+        href: '/settings?tab=hr',
+        label: 'Nhân sự',
+        hint: 'Ca làm, cách chấm công, ngày lễ và mức phạt dùng khi tính lương.',
+        requires: 'settings',
+      },
+      { href: '/templates', label: 'Mẫu giấy tờ', requires: 'templates' },
+    ],
+  },
+  {
+    label: 'Dữ liệu & Giám sát',
+    grouped: true,
+    tabs: [
+      { href: '/audit', label: 'Nhật ký', requires: 'audit' },
+      {
+        href: '/import',
+        label: 'Nhập Excel',
+        hint: 'Đưa dữ liệu từ file Excel vào hệ thống, xem trước rồi mới ghi.',
+        requires: 'import',
+      },
+      {
+        href: '/dev/tables',
+        label: 'Bảng dữ liệu (DEV)',
+        hint: 'Sửa ở đây ghi thẳng vào database, bỏ qua quy tắc nghiệp vụ của từng màn.',
+        adminOnly: true,
+      },
+    ],
+  },
   {
     label: 'Lịch & công',
     tabs: [
       { href: '/hr/timesheet', label: 'Ca & công' },
-      { href: '/hr/leaves', label: 'Ngày nghỉ', requires: 'hr_attendance' },
-      { href: '/hr/overtime', label: 'Tăng ca', requires: 'hr_attendance' },
+      { href: '/hr/leaves', label: 'Ngày nghỉ', requires: 'hr_timesheet.attendance' },
+      { href: '/hr/overtime', label: 'Tăng ca', requires: 'hr_timesheet.attendance' },
     ],
   },
   {
@@ -73,14 +145,20 @@ export const SPACES: readonly { label: string; tabs: readonly SpaceTab[] }[] = [
   },
 ]
 
-/** Trang là tab phụ, không có mục menu riêng. */
-export const SUB_ROUTES = SPACES.flatMap((space) =>
-  space.tabs.slice(1).map((tab) => ({ href: tab.href, label: tab.label, parent: space.tabs[0].href })),
+/** Trang nằm dưới tab phụ của một không gian: menu tô sáng và ghim cũ quy về mục đầu. */
+const MEMBER_ROUTES = SPACES.flatMap((space) =>
+  space.tabs
+    .slice(1)
+    .filter((tab) => !tab.href.includes('?'))
+    .map((tab) => ({ href: tab.href, label: tab.label, parent: space.tabs[0].href })),
 )
+
+/** Trang là tab phụ, chưa có trong `NAV_ROUTES`. */
+export const SUB_ROUTES = MEMBER_ROUTES.filter((r) => !NAV_ROUTES.some((n) => n.href === r.href))
 
 /** Mục menu cần tô sáng khi đang ở `pathname`. */
 export function menuPathOf(pathname: string): string {
-  const sub = SUB_ROUTES.find((r) => pathname === r.href || pathname.startsWith(`${r.href}/`))
+  const sub = MEMBER_ROUTES.find((r) => pathname === r.href || pathname.startsWith(`${r.href}/`))
   return sub ? sub.parent : pathname
 }
 
@@ -91,7 +169,7 @@ export function menuPathOf(pathname: string): string {
 export const LEGACY_ROUTES: readonly { href: string; to: string }[] = [
   { href: '/short-term-guests', to: '/tenants' },
   { href: '/catalog', to: '/assets' },
-  ...SUB_ROUTES.map((r) => ({ href: r.href, to: r.parent })),
+  ...MEMBER_ROUTES.map((r) => ({ href: r.href, to: r.parent })),
 ]
 
 /** Đổi đường dẫn đã lưu (ghim, ẩn mục) từ đường cũ sang đích mới. */

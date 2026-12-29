@@ -1,7 +1,7 @@
 import { HistoryNotice } from '@/components/list/history-notice'
 import { LIST_HISTORY_LIMIT } from '@/domain/list-history'
 import { canManageAsMember, noMembers } from '@/domain/members'
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { buttonVariants } from '@/components/ui/button'
@@ -51,7 +51,7 @@ export default async function IncidentsPage({ searchParams }: { searchParams: Pr
       <div className="space-y-1">
         <PageHeader
           title="Sự cố & sửa chữa"
-          action={
+          actions={
             can(ctx, 'incidents') ? (
               <Link prefetch={false} data-add href="/incidents/new" className={buttonVariants()}>
                 Báo sự cố

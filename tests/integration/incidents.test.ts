@@ -11,7 +11,6 @@ import {
   rooms,
   tenants,
   userFacilities,
-  userPermissions,
   userProfiles,
 } from '@/db'
 import type { DB } from '@/db/client'
@@ -33,6 +32,7 @@ import {
   updateIncident,
 } from '@/modules/leasing/server/incidents/service'
 import { createTestDb } from '../helpers/db'
+import { grantPermissions } from '../../scripts/seed/grant'
 
 // Chỉ người có tên trong sự cố mới xem, sửa được: mặc định mọi ca đóng vai người thực hiện này.
 const workerId = crypto.randomUUID()
@@ -54,7 +54,7 @@ describe('sự cố và sửa chữa', () => {
     facilityId = f.id
     await db.insert(userProfiles).values({ id: workerId, email: 'w@example.com', fullName: 'Kỹ thuật' })
     await db.insert(userFacilities).values({ userId: workerId, facilityId })
-    await db.insert(userPermissions).values({ userId: workerId, permission: 'incidents' })
+    await grantPermissions(db, workerId, ['incidents'])
     const [r] = await db.insert(rooms).values({ facilityId, code: '301' }).returning()
     roomId = r.id
     const [t] = await db
@@ -100,10 +100,10 @@ describe('sự cố và sửa chữa', () => {
 
   it('người chỉ xem đọc được liên kết và popup sự cố trong phạm vi', async () => {
     const inc = await createIncident(db, context(['incidents'], facilityId), { ...mine(), roomId, title: 'Hỏng đèn' })
-    const viewer = context(['incidents_view'], facilityId)
+    const viewer = context(['incidents:view'], facilityId)
     await expect(listIncidentLinks(db, viewer, inc.id)).resolves.toEqual([])
     await expect(getIncidentPeek(db, viewer, inc.id)).resolves.toMatchObject({ canEdit: false, canDelete: false })
-    await expect(listIncidentLinks(db, context(['incidents_view'], crypto.randomUUID()), inc.id)).rejects.toThrow(
+    await expect(listIncidentLinks(db, context(['incidents:view'], crypto.randomUUID()), inc.id)).rejects.toThrow(
       NotFoundError,
     )
   })
@@ -211,7 +211,7 @@ describe('sự cố và sửa chữa', () => {
     const inc = await createIncident(db, ctx, { ...mine(), title: 'Y', facilityId, places: [{ roomId }] })
     const [p] = (await listIncidentPlaces(db, [inc.id])).get(inc.id) ?? []
     await expect(
-      setIncidentPlaceDone(db, context(['incidents_view'], facilityId), { placeId: p.id, done: true }),
+      setIncidentPlaceDone(db, context(['incidents:view'], facilityId), { placeId: p.id, done: true }),
     ).rejects.toThrow(ForbiddenError)
     await expect(
       setIncidentPlaceDone(db, context(['incidents'], crypto.randomUUID()), { placeId: p.id, done: true }),
@@ -257,7 +257,7 @@ describe('sự cố và sửa chữa', () => {
     const followerId = crypto.randomUUID()
     await db.insert(userProfiles).values({ id: followerId, email: 'f@example.com', fullName: 'Theo dõi' })
     await db.insert(userFacilities).values({ userId: followerId, facilityId })
-    await db.insert(userPermissions).values({ userId: followerId, permission: 'incidents' })
+    await grantPermissions(db, followerId, ['incidents'])
     const inc = await createIncident(db, context(['incidents'], facilityId), {
       ...mine(),
       followerIds: [followerId],

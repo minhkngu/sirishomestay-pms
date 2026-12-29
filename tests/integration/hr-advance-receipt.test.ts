@@ -22,7 +22,7 @@ const storage = { createUploadUrl: async (key: string) => `memory:${key}` } as u
 
 describe('biên nhận ứng lương', () => {
   let db: DB, advanceId: string, employeeId: string
-  const editor = context('hr', 'hr_payroll')
+  const editor = context('hr_staff', 'hr_payroll')
   const upload = (ctx: AccessContext, ownerId: string, contentType = 'image/jpeg') =>
     requestUpload(db, ctx, storage, { ownerType: 'advance_receipt', ownerId, contentType })
 
@@ -48,9 +48,9 @@ describe('biên nhận ứng lương', () => {
   it('chỉ quyền bảng lương được tải lên; quyền xem chỉ xem được', async () => {
     const { fileId } = await upload(editor, advanceId)
     await confirmUpload(db, editor, fileId)
-    expect(await listFiles(db, context('hr_payroll_view'), 'advance_receipt', advanceId)).toHaveLength(1)
-    await expect(upload(context('hr_payroll_view'), advanceId)).rejects.toThrow()
-    await expect(listFiles(db, context('hr'), 'advance_receipt', advanceId)).rejects.toThrow()
+    expect(await listFiles(db, context('hr_payroll:view'), 'advance_receipt', advanceId)).toHaveLength(1)
+    await expect(upload(context('hr_payroll:view'), advanceId)).rejects.toThrow()
+    await expect(listFiles(db, context('hr_staff'), 'advance_receipt', advanceId)).rejects.toThrow()
   })
 
   it('từ chối khoản ứng không tồn tại và tệp không phải ảnh', async () => {
@@ -65,7 +65,7 @@ describe('biên nhận ứng lương', () => {
     expect(updated.method).toBe('cash')
     // Kỳ thu hồi theo tháng của ngày ứng.
     expect(updated.startMonth).toBe('2026-12')
-    await expect(updateSalaryAdvance(db, context('hr_payroll_view'), data)).rejects.toThrow()
+    await expect(updateSalaryAdvance(db, context('hr_payroll:view'), data)).rejects.toThrow()
     await finalizePayroll(db, editor, '2026-12')
     await expect(updateSalaryAdvance(db, editor, data)).rejects.toThrow('đã ghi thực chi')
   })

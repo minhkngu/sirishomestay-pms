@@ -36,7 +36,7 @@ export function Sidebar({
         {grouped.map((group) => (
           <div key={group.section} className="flex flex-col gap-0.5">
             {group.label && (
-              <div className="px-2.5 pt-3.5 pb-1 text-xs font-medium tracking-wide text-muted-foreground/75">
+              <div className="px-2.5 pt-3.5 pb-1 text-xs font-medium tracking-wide text-muted-foreground">
                 {group.label}
               </div>
             )}
@@ -53,14 +53,14 @@ export function Sidebar({
                   className={cn(
                     'group flex items-start gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] leading-5 font-medium transition-colors duration-150',
                     active
-                      ? 'bg-primary/10 font-semibold text-primary'
+                      ? 'bg-primary font-semibold text-primary-foreground'
                       : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
                   )}
                 >
                   <Icon
                     className={cn(
                       'mt-0.5 size-4 shrink-0 transition-colors',
-                      active ? 'text-primary' : 'text-muted-foreground/80 group-hover:text-foreground',
+                      active ? 'text-primary-foreground' : 'text-muted-foreground group-hover:text-foreground',
                     )}
                   />
                   <span>{i.label}</span>

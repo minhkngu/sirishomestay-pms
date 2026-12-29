@@ -122,7 +122,7 @@ export function RecordAuditHistory() {
                   <div className="space-y-1 rounded-lg border border-border/60 bg-background px-2.5 py-2 text-xs">
                     {item.changes.map((c, idx) => (
                       <div key={idx} className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                        <span className="font-medium text-foreground/85">{c.field}:</span>
+                        <span className="font-medium text-foreground">{c.field}:</span>
                         {item.action === 'create' ? (
                           <span className="text-emerald-700">{c.after}</span>
                         ) : (

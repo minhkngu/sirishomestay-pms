@@ -1,3 +1,4 @@
+import { assertColumn } from '@/domain/table-rules'
 import { and, asc, eq, gt, gte, inArray, isNull, lt, ne, or } from 'drizzle-orm'
 import { hrAdjustments, hrAttendance, hrEmployees, hrEmploymentTerms, hrHolidays, hrShifts } from '@/db'
 import type { DB } from '@/db/client'
@@ -10,7 +11,7 @@ import {
   NotFoundError,
   type AccessContext,
 } from '@/domain/access'
-import { addDays, addMonths, VN_TIME_ZONE, formatDateVN } from '@/domain/dates'
+import { calendarRange, addDays, addMonths, VN_TIME_ZONE, formatDateVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
 import { recordAudit } from '@/modules/platform'
@@ -70,8 +71,8 @@ const monthlyEntrySchema = z.object({
 /** Ghi nhiều ngày trong cùng giao dịch, dùng lại các kiểm tra của từng service. */
 export async function saveMonthlyTimesheet(db: DB, ctx: AccessContext, input: unknown): Promise<void> {
   const data = parseInput(monthlyEntrySchema, input)
-  if (data.days.some((entry) => entry.shift)) assertCan(ctx, 'hr_schedule')
-  if (data.days.some((entry) => entry.attendance)) assertCan(ctx, 'hr_attendance')
+  if (data.days.some((entry) => entry.shift)) assertCan(ctx, 'hr_timesheet.schedule')
+  if (data.days.some((entry) => entry.attendance)) assertCan(ctx, 'hr_timesheet.attendance')
   if (
     new Set(data.days.map((entry) => entry.day)).size !== data.days.length ||
     data.days.some((entry) => !entry.day.startsWith(data.month))
@@ -122,7 +123,7 @@ export async function saveMonthlyTimesheet(db: DB, ctx: AccessContext, input: un
           throw new ValidationError('Lịch đã thay đổi, hãy tải lại trang')
         let shiftId = current?.id
         if (entry.shift) {
-          assertCan(ctx, 'hr_schedule')
+          assertCan(ctx, 'hr_timesheet.schedule')
           const proposedStart = new Date(entry.shift.startsAt)
           if (!Number.isFinite(proposedStart.getTime()) || proposedStart < start || proposedStart >= end)
             throw new ValidationError('Giờ bắt đầu phải thuộc ngày đã chọn')
@@ -135,7 +136,7 @@ export async function saveMonthlyTimesheet(db: DB, ctx: AccessContext, input: un
           shiftId = saved.id
         }
         if (entry.attendance) {
-          assertCan(ctx, 'hr_attendance')
+          assertCan(ctx, 'hr_timesheet.attendance')
           if (!shiftId) throw new ValidationError('Cần có ca dự kiến trước khi ghi công')
           const existing = await tx
             .select()
@@ -183,7 +184,7 @@ export function resolveTerms(versions: EmploymentTerms[], day: string): Employme
     .sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate))[0]
 }
 export async function listEmploymentTerms(db: DB, ctx: AccessContext, employeeId: string): Promise<EmploymentTerms[]> {
-  assertCanView(ctx, 'hr')
+  assertCanView(ctx, 'hr_staff')
   return db
     .select()
     .from(hrEmploymentTerms)
@@ -191,7 +192,8 @@ export async function listEmploymentTerms(db: DB, ctx: AccessContext, employeeId
     .orderBy(asc(hrEmploymentTerms.effectiveDate))
 }
 export async function saveEmploymentTerms(db: DB, ctx: AccessContext, input: unknown): Promise<EmploymentTerms> {
-  assertCan(ctx, 'hr')
+  assertColumn(ctx, 'hr_staff', 'salary')
+  assertCan(ctx, 'hr_staff')
   const { id: _id, ...data } = parseInput(termsSchema, input)
   void _id
   if (data.fixedAllowances.length) {
@@ -283,14 +285,29 @@ export async function saveHoliday(db: DB, ctx: AccessContext, input: unknown): P
     return row
   })
 }
-export async function listAttendanceMonth(db: DB, ctx: AccessContext, month: string): Promise<AttendanceRecord[]> {
-  assertCanView(ctx, 'hr_attendance')
-  return listAttendanceRows(db, month)
+export async function listAttendanceMonth(
+  db: DB,
+  ctx: AccessContext,
+  month: string,
+  opts: { fullWeeks?: boolean } = {},
+): Promise<AttendanceRecord[]> {
+  assertCanView(ctx, 'hr_timesheet.attendance')
+  return listAttendanceRows(db, month, undefined, opts.fullWeeks)
 }
-async function listAttendanceRows(db: DB, month: string, employeeId?: string): Promise<AttendanceRecord[]> {
+/** Khoảng ngày cần đọc của một tháng (`to` không bao gồm); `fullWeeks` mở ra cho đủ tuần trên lịch. */
+const monthRange = (month: string, fullWeeks?: boolean) =>
+  fullWeeks ? calendarRange(month) : { from: `${month}-01`, to: addMonths(`${month}-01`, 1) }
+
+async function listAttendanceRows(
+  db: DB,
+  month: string,
+  employeeId?: string,
+  fullWeeks?: boolean,
+): Promise<AttendanceRecord[]> {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new ValidationError('Tháng không hợp lệ')
-  const [start] = dayBounds(`${month}-01`)
-  const [end] = dayBounds(addMonths(`${month}-01`, 1))
+  const { from, to } = monthRange(month, fullWeeks)
+  const [start] = dayBounds(from)
+  const [end] = dayBounds(to)
   return db
     .select()
     .from(hrAttendance)
@@ -298,7 +315,7 @@ async function listAttendanceRows(db: DB, month: string, employeeId?: string): P
       and(
         employeeId ? eq(hrAttendance.employeeId, employeeId) : undefined,
         or(
-          and(gte(hrAttendance.day, `${month}-01`), lt(hrAttendance.day, addMonths(`${month}-01`, 1))),
+          and(gte(hrAttendance.day, from), lt(hrAttendance.day, to)),
           and(lt(hrAttendance.plannedStart, end), gt(hrAttendance.plannedEnd, start)),
           and(lt(hrAttendance.actualStart, end), gt(hrAttendance.actualEnd, start)),
         ),
@@ -307,9 +324,15 @@ async function listAttendanceRows(db: DB, month: string, employeeId?: string): P
     .orderBy(asc(hrAttendance.day))
 }
 /** Thông tin tối thiểu để người có quyền lịch thấy ai nghỉ, không tiết lộ loại công. */
-export async function listScheduleLeaves(db: DB, ctx: AccessContext, month: string) {
-  assertCanView(ctx, 'hr_schedule')
+export async function listScheduleLeaves(
+  db: DB,
+  ctx: AccessContext,
+  month: string,
+  opts: { fullWeeks?: boolean } = {},
+) {
+  assertCanView(ctx, 'hr_timesheet.schedule')
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new ValidationError('Tháng không hợp lệ')
+  const { from, to } = monthRange(month, opts.fullWeeks)
   return db
     .select({
       id: hrAttendance.id,
@@ -321,16 +344,16 @@ export async function listScheduleLeaves(db: DB, ctx: AccessContext, month: stri
     .innerJoin(hrEmployees, eq(hrEmployees.id, hrAttendance.employeeId))
     .where(
       and(
-        gte(hrAttendance.day, `${month}-01`),
-        lt(hrAttendance.day, addMonths(`${month}-01`, 1)),
+        gte(hrAttendance.day, from),
+        lt(hrAttendance.day, to),
         or(eq(hrAttendance.kind, 'paid_leave'), eq(hrAttendance.kind, 'unpaid_leave')),
       ),
     )
     .orderBy(asc(hrAttendance.day))
 }
 /** Thứ làm việc của buồng phòng để dựng bảng công; không trả lương, giờ hay phụ cấp. */
-export async function listWorkWeekdays(db: DB, ctx: AccessContext, month: string) {
-  if (!canView(ctx, 'hr_schedule') && !canView(ctx, 'hr_attendance')) throw new ForbiddenError()
+export async function listWorkWeekdays(db: DB, ctx: AccessContext, month: string, opts: { fullWeeks?: boolean } = {}) {
+  if (!canView(ctx, 'hr_timesheet.schedule') && !canView(ctx, 'hr_timesheet.attendance')) throw new ForbiddenError()
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new ValidationError('Tháng không hợp lệ')
   const rows = await db
     .select({
@@ -340,7 +363,12 @@ export async function listWorkWeekdays(db: DB, ctx: AccessContext, month: string
     })
     .from(hrEmploymentTerms)
     .innerJoin(hrEmployees, eq(hrEmployees.id, hrEmploymentTerms.employeeId))
-    .where(and(eq(hrEmployees.group, 'housekeeping'), lt(hrEmploymentTerms.effectiveDate, addMonths(`${month}-01`, 1))))
+    .where(
+      and(
+        eq(hrEmployees.group, 'housekeeping'),
+        lt(hrEmploymentTerms.effectiveDate, monthRange(month, opts.fullWeeks).to),
+      ),
+    )
     .orderBy(asc(hrEmploymentTerms.effectiveDate))
   return rows.map(({ employeeId, effectiveDate, weeklySchedule }) => ({
     employeeId,
@@ -351,10 +379,15 @@ export async function listWorkWeekdays(db: DB, ctx: AccessContext, month: string
   }))
 }
 /** Dữ liệu cá nhân chỉ được xác định từ phiên đăng nhập. */
-export async function listMyAttendanceMonth(db: DB, ctx: AccessContext, month: string) {
+export async function listMyAttendanceMonth(
+  db: DB,
+  ctx: AccessContext,
+  month: string,
+  opts: { fullWeeks?: boolean } = {},
+) {
   const employeeId = await getMyEmployeeId(db, ctx)
   if (!employeeId) return []
-  return (await listAttendanceRows(db, month, employeeId)).map(
+  return (await listAttendanceRows(db, month, employeeId, opts.fullWeeks)).map(
     ({ id, day, kind, noNotice, actualStart, actualEnd, paidMinutes, note }) => ({
       id,
       day,
@@ -377,7 +410,7 @@ export async function listAttendanceForPayroll(db: DB, ctx: AccessContext, month
   return (await listAttendanceRows(db, month)).map(({ id, employeeId, day, kind }) => ({ id, employeeId, day, kind }))
 }
 export async function saveAttendance(db: DB, ctx: AccessContext, input: unknown): Promise<AttendanceRecord> {
-  assertCan(ctx, 'hr_attendance')
+  assertCan(ctx, 'hr_timesheet.attendance')
   const { id, actualStart, actualEnd, allowNoShift, ...data } = parseInput(attendanceSchema, input)
   const actualFrom = actualStart ? new Date(actualStart) : null,
     actualTo = actualEnd ? new Date(actualEnd) : null
@@ -587,7 +620,7 @@ export async function saveAttendance(db: DB, ctx: AccessContext, input: unknown)
 }
 /** Xóa bản ghi nhập nhầm, giữ nhật ký và bảo vệ kỳ lương đã chốt. */
 export async function deleteAttendance(db: DB, ctx: AccessContext, id: string): Promise<void> {
-  assertCan(ctx, 'hr_attendance')
+  assertCan(ctx, 'hr_timesheet.attendance')
   await db.transaction(async (tx) => {
     await lockPayroll(tx)
     const [row] = await tx.select().from(hrAttendance).where(eq(hrAttendance.id, id)).for('update')
@@ -623,7 +656,7 @@ export async function deleteAttendance(db: DB, ctx: AccessContext, id: string): 
   })
 }
 export async function generateHousekeepingShifts(db: DB, ctx: AccessContext, input: unknown): Promise<ShiftView[]> {
-  assertCan(ctx, 'hr_schedule')
+  assertCan(ctx, 'hr_timesheet.schedule')
   const { employeeId, weekStart } = parseInput(generateSchema, input)
   return db.transaction(async (tx) => {
     await lockPayroll(tx)
@@ -690,7 +723,8 @@ export async function deleteHoliday(db: DB, ctx: AccessContext, day: string): Pr
 
 /** Chỉ xoá được khi các kỳ mà mức lương này đang áp dụng đều còn mở. */
 export async function deleteEmploymentTerms(db: DB, ctx: AccessContext, id: string) {
-  assertCan(ctx, 'hr')
+  assertColumn(ctx, 'hr_staff', 'salary')
+  assertCan(ctx, 'hr_staff')
   return db.transaction(async (tx) => {
     await lockPayroll(tx)
     const [before] = await tx.select().from(hrEmploymentTerms).where(eq(hrEmploymentTerms.id, id))

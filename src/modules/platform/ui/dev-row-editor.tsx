@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { devColumnLabel, devTableLabel } from '../domain/dev-tables'
-import type { DevColumn } from '../server/dev-tables/service'
+import type { DevChoices, DevColumn } from '../server/dev-tables/service'
 import { deleteDevRowAction, insertDevRowAction, updateDevRowAction } from '../server/dev-tables/actions'
 
 /** Drawer thêm dòng (không có `row`) hoặc sửa / xoá một dòng. Chỉ gửi những ô đã đổi. */
@@ -19,11 +19,14 @@ export function DevRowEditor({
   columns,
   row,
   sensitive,
+  choices,
 }: {
   table: string
   columns: DevColumn[]
   row?: string[]
   sensitive: boolean
+  /** Danh sách chọn theo tên cột: ô liên kết và ô mã giá trị. */
+  choices: DevChoices
 }) {
   const initial = () => Object.fromEntries(columns.map((c, i) => [c.name, row?.[i] ?? '']))
   const [open, setOpen] = useState(false)
@@ -99,6 +102,20 @@ export function DevRowEditor({
                       { value: '', label: '(trống)' },
                       { value: 'true', label: '✓ Có (true)' },
                       { value: 'false', label: '— Không (false)' },
+                    ]}
+                  />
+                ) : choices[c.name] ? (
+                  <OptionSelect
+                    ariaLabel={label}
+                    value={values[c.name]}
+                    onValueChange={(v) => setValues((s) => ({ ...s, [c.name]: v }))}
+                    options={[
+                      { value: '', label: '(trống)' },
+                      ...choices[c.name],
+                      // Giá trị đang có mà không nằm trong danh sách thì vẫn hiện, khỏi mất khi mở form.
+                      ...(values[c.name] && !choices[c.name].some((o) => o.value === values[c.name])
+                        ? [{ value: values[c.name], label: values[c.name] }]
+                        : []),
                     ]}
                   />
                 ) : c.type.startsWith('json') || c.type.endsWith('[]') || values[c.name].length > 60 ? (

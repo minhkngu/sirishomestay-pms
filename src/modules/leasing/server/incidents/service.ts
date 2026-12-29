@@ -1,3 +1,4 @@
+import { assertAdd } from '@/domain/table-rules'
 import { apportion } from '@/domain/money'
 import { and, desc, eq, exists, gte, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
@@ -589,6 +590,7 @@ export async function createIncident(
   ctx: AccessContext,
   input: unknown,
 ): Promise<Incident & { added: AddedMember[] }> {
+  assertAdd(ctx, 'incidents')
   const data = parse(createSchema, input)
   const members = splitMembers(data.assigneeIds, data.followerIds)
   return db.transaction(async (tx) => {

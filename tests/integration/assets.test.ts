@@ -180,13 +180,13 @@ describe('assets', () => {
   it('xoá tài sản cần quyền Xoá; tài sản đã có lịch sử thì chặn', async () => {
     const a = await mk('DEL-01')
     await expect(deleteAsset(db, hung(), a.id)).rejects.toThrow(ForbiddenError)
-    const canDel = ctxOf(['assets', 'assets_delete'], [fb])
+    const canDel = ctxOf(['assets', 'assets:delete'], [fb])
     await deleteAsset(db, canDel, a.id)
     await expect(getAsset(db, canDel, a.id)).rejects.toThrow(NotFoundError)
     // Đã chuyển vị trí (có lịch sử) → có thể bị khoá ngoại; xoá được hay không thì lịch sử không được mất lặng lẽ
     const b = await mk('DEL-02')
     await moveAssets(db, hung(), [b.id], { kind: 'room', id: r301 }, 'Lắp')
-    await expect(deleteAsset(db, ctxOf(['assets', 'assets_delete'], [fa]), b.id)).rejects.toThrow()
+    await expect(deleteAsset(db, ctxOf(['assets', 'assets:delete'], [fa]), b.id)).rejects.toThrow()
   })
 
   it('createAssetsBatchInTransaction sinh đủ N tài sản theo tiền tố và bỏ qua mã đã tồn tại', async () => {
@@ -220,7 +220,7 @@ describe('assets', () => {
     expect(created.every((x) => x.purchaseId === purchaseId && x.locationKind === 'unassigned')).toBe(true)
     const byPurchase = await listAssetsByPurchase(db, hung(), purchaseId)
     expect(byPurchase).toHaveLength(3)
-    await expect(deleteAsset(db, ctxOf(['assets', 'assets_delete'], [fb]), created[0].id)).rejects.toThrow(
+    await expect(deleteAsset(db, ctxOf(['assets', 'assets:delete'], [fb]), created[0].id)).rejects.toThrow(
       ValidationError,
     )
   })
@@ -317,10 +317,10 @@ describe('assets', () => {
     expect(res.newAsset).toMatchObject({ locationKind: 'room', locationId: r301, replacedAssetId: oldAsset.id })
 
     // Tài sản đã có lịch sử thay thế không xoá được
-    await expect(deleteAsset(db, ctxOf(['assets', 'assets_delete'], [fb]), oldAsset.id)).rejects.toThrow(
+    await expect(deleteAsset(db, ctxOf(['assets', 'assets:delete'], [fb]), oldAsset.id)).rejects.toThrow(
       ValidationError,
     )
-    await expect(deleteAsset(db, ctxOf(['assets', 'assets_delete'], [fb]), res.newAsset.id)).rejects.toThrow(
+    await expect(deleteAsset(db, ctxOf(['assets', 'assets:delete'], [fb]), res.newAsset.id)).rejects.toThrow(
       ValidationError,
     )
 

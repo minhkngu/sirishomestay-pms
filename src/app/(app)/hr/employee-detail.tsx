@@ -17,7 +17,7 @@ export async function EmployeeDetailBody({
   employeeId: string
   readOnly?: boolean
 }) {
-  const canEdit = !readOnly && can(ctx, 'hr')
+  const canEdit = !readOnly && can(ctx, 'hr_staff')
   const [employee, terms, shiftTemplates] = await Promise.all([
     getEmployee(db, ctx, employeeId),
     listEmploymentTerms(db, ctx, employeeId),

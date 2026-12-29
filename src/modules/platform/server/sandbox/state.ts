@@ -48,6 +48,9 @@ export function buildSandboxContext(real: AccessContext, target: AccessContext, 
     // Chỉnh tạm quyền thì nguồn cấp thật không còn đúng, bỏ đi để không hiện sai.
     permissionSources: useOverride && cookie.permissions ? undefined : target.permissionSources,
     financeCash: useOverride && cookie.permissions ? undefined : target.financeCash,
+    // Cột bị chặn và phạm vi "Tất cả dòng" của đích đi cùng quyền thật; chỉnh tạm quyền thì không còn đúng.
+    allRows: useOverride && cookie.permissions ? undefined : target.allRows,
+    denied: useOverride && cookie.permissions ? undefined : target.denied,
     facilityIds: useOverride && cookie.facilityIds ? new Set(cookie.facilityIds) : new Set(target.facilityIds),
     facilityCount: target.facilityCount,
     // Chỉnh tạm danh sách cơ sở thì không còn là phạm vi tất cả cơ sở, trừ khi cookie nói rõ.

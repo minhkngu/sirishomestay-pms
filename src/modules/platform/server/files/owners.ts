@@ -27,18 +27,18 @@ export type OwnerType = (typeof OWNER_TYPES)[number]
 export function fileAccessPermission(ownerType: OwnerType, meta?: { docType?: string } | null): UsePermission {
   switch (ownerType) {
     case 'tenant_document':
-      return 'tenants'
+      return 'customers'
     case 'lease_photo':
     case 'handover_photo':
     case 'signed_contract':
     case 'signed_addendum':
       return 'contracts'
     case 'short_term_guest_document':
-      return 'tenants'
+      return 'customers'
     case 'incident_photo':
       return 'incidents'
     case 'task_photo':
-      return 'tasks'
+      return 'tasks.create'
     case 'maintenance_log_photo':
       return 'maintenance'
     case 'template':
@@ -46,9 +46,9 @@ export function fileAccessPermission(ownerType: OwnerType, meta?: { docType?: st
     case 'advance_receipt':
       return 'hr_payroll'
     case 'payment_request':
-      return 'payments'
+      return 'payment_requests'
     case 'attendance_request':
-      return 'hr_attendance'
+      return 'hr_timesheet.attendance'
     case 'export':
       return meta?.docType?.startsWith('invoice') || meta?.docType === 'receipt' ? 'invoices' : 'contracts'
   }

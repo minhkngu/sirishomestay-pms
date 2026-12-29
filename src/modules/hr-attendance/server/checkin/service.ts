@@ -24,6 +24,7 @@ import {
   resolveClockState,
   selectableTemplates,
   templateShift,
+  toMinute,
   type CheckinLocation,
   type CheckinSettings,
   type ClockChoice,
@@ -384,7 +385,7 @@ export async function clockIn(db: DB, ctx: AccessContext, input: unknown, now: D
     if (existing && (existing.kind !== 'shift' || existing.actualStart || existing.actualEnd))
       throw new ValidationError('Ca này đã có dữ liệu chấm công')
     const values = {
-      actualStart: now,
+      actualStart: toMinute(now),
       checkinPlace: place,
       source: CHECKIN_SOURCE,
       updatedAt: now,
@@ -422,7 +423,9 @@ export async function clockOut(db: DB, ctx: AccessContext, input: unknown, now: 
   return inClockTransaction(db, ctx, now, async (tx, employee, state, settings) => {
     if (state.kind !== 'working') throw new ValidationError('Bạn chưa vào ca nên chưa ra ca được')
     const place = verifyPlace(input, settings)
-    if (now.getTime() <= state.since.getTime()) throw new ValidationError('Giờ ra phải sau giờ vào')
+    const at = toMinute(now)
+    const since = toMinute(state.since)
+    if (at <= since) throw new ValidationError('Giờ ra phải sau giờ vào')
     const found = state.shift
       ? (await tx.select().from(hrAttendance).where(eq(hrAttendance.shiftId, state.shift.id)).for('update'))[0]
       : await findOpenUnscheduled(tx, employee.id, now)
@@ -435,8 +438,8 @@ export async function clockOut(db: DB, ctx: AccessContext, input: unknown, now: 
       .where(
         and(
           eq(hrAttendance.employeeId, employee.id),
-          lt(hrAttendance.actualStart, now),
-          gt(hrAttendance.actualEnd, state.since),
+          lt(hrAttendance.actualStart, at),
+          gt(hrAttendance.actualEnd, since),
           ne(hrAttendance.id, before.id),
         ),
       )
@@ -444,7 +447,13 @@ export async function clockOut(db: DB, ctx: AccessContext, input: unknown, now: 
     if (clash) throw new ValidationError('Giờ làm trùng với bản ghi công khác, hãy báo quản trị viên kiểm tra')
     const [row] = await tx
       .update(hrAttendance)
-      .set({ actualEnd: now, checkoutPlace: place, source: CHECKIN_SOURCE, updatedAt: now })
+      .set({
+        actualStart: before.actualStart && toMinute(before.actualStart),
+        actualEnd: at,
+        checkoutPlace: place,
+        source: CHECKIN_SOURCE,
+        updatedAt: now,
+      })
       .where(eq(hrAttendance.id, before.id))
       .returning()
     await recordAudit(tx, ctx, {

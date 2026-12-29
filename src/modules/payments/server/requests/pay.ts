@@ -5,7 +5,7 @@ import type { AccessContext } from '@/domain/access'
 import { ForbiddenError, ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
 import { addExpense, spendFinanceCash } from '@/modules/cashbook'
-import { recordAudit } from '@/modules/platform'
+import { assertWorkflowUnlocked, recordAudit } from '@/modules/platform'
 import { recordPurchasePayment } from '@/modules/purchasing'
 import { reimburseStaffAdvances } from '@/modules/short-term'
 import {
@@ -22,8 +22,11 @@ import {
   type RequestLine,
 } from '../../domain/payment-request'
 import { payInput } from './schemas'
-import { addRequestEvent, assertRevision, lockRequest } from './service'
+import { addRequestEvent, assertRefundPhotos, assertRevision, lockRequest } from './service'
 import { assertStillOwed } from './sources'
+
+/** Quyền chi đã kiểm ở Đề nghị chi (`canPay`): ghi sổ sang màn khác không đòi thêm quyền của màn đó. */
+const CHECKED_HERE = { skipPermission: true }
 
 type PayData = ReturnType<typeof payInput.parse>
 type Payment = Pick<PayData, 'paidOn' | 'expenseMethod' | 'sourceMethod'>
@@ -57,7 +60,7 @@ async function spendCash(
   })
 }
 
-/** Ghi một khoản vào màn nghiệp vụ sở hữu; quyền và luật của màn đó vẫn áp dụng. */
+/** Ghi một khoản vào màn nghiệp vụ sở hữu; luật của màn đó vẫn áp dụng. */
 async function writeLine(
   tx: DB,
   ctx: AccessContext,
@@ -71,17 +74,22 @@ async function writeLine(
 
   await assertStillOwed(tx, line)
   if (writesExpense(line.type)) {
-    await addExpense(tx, ctx, {
-      facilityId: line.facilityId,
-      roomId: line.roomId,
-      category: expenseCategoryOf(line.type),
-      date: paidOn,
-      amount,
-      method: expenseMethod,
-      payee: line.payee.name,
-      note: `${note} · ${line.title}`,
-      paymentRequestId: request.id,
-    })
+    await addExpense(
+      tx,
+      ctx,
+      {
+        facilityId: line.facilityId,
+        roomId: line.roomId,
+        category: expenseCategoryOf(line.type),
+        date: paidOn,
+        amount,
+        method: expenseMethod,
+        payee: line.payee.name,
+        note: `${note} · ${line.title}`,
+        paymentRequestId: request.id,
+      },
+      CHECKED_HERE,
+    )
     if (expenseMethod === 'cash') await spendCash(tx, ctx, request, line, payment)
     return
   }
@@ -94,18 +102,23 @@ async function writeLine(
       occurredOn: paidOn,
       note,
     }
-    await recordPurchasePayment(tx, ctx, input)
+    await recordPurchasePayment(tx, ctx, input, CHECKED_HERE)
     if (sourceMethod === 'cash') await spendCash(tx, ctx, request, line, payment)
     return
   }
 
-  await reimburseStaffAdvances(tx, ctx, {
-    ids: [line.sourceId],
-    reimbursedOn: paidOn,
-    // Tiền mặt trả hoàn ứng đi từ sổ tiền mặt của tài chính, không phải quỹ tiền mặt ngắn hạn.
-    reimbursementMethod: 'external',
-    reimbursementNote: note.slice(0, 500),
-  })
+  await reimburseStaffAdvances(
+    tx,
+    ctx,
+    {
+      ids: [line.sourceId],
+      reimbursedOn: paidOn,
+      // Tiền mặt trả hoàn ứng đi từ sổ tiền mặt của tài chính, không phải quỹ tiền mặt ngắn hạn.
+      reimbursementMethod: 'external',
+      reimbursementNote: note.slice(0, 500),
+    },
+    CHECKED_HERE,
+  )
   if (sourceMethod === 'cash') await spendCash(tx, ctx, request, line, payment)
 }
 
@@ -132,17 +145,22 @@ async function writeLump(
   }
   const titles = data.lines.map((l) => l.title).join('; ')
   const payee = data.lines[0].payee.name
-  await addExpense(tx, ctx, {
-    facilityId: lumpFacilityIdOf(data.lines),
-    roomId: lumpRoomIdOf(data.lines),
-    category: expenseCategoryOf(data.lines[0].type),
-    date: payment.paidOn,
-    amount: lumpSum,
-    method: payment.expenseMethod,
-    payee,
-    note: `${note} · ${titles}`.slice(0, 500),
-    paymentRequestId: request.id,
-  })
+  await addExpense(
+    tx,
+    ctx,
+    {
+      facilityId: lumpFacilityIdOf(data.lines),
+      roomId: lumpRoomIdOf(data.lines),
+      category: expenseCategoryOf(data.lines[0].type),
+      date: payment.paidOn,
+      amount: lumpSum,
+      method: payment.expenseMethod,
+      payee,
+      note: `${note} · ${titles}`.slice(0, 500),
+      paymentRequestId: request.id,
+    },
+    CHECKED_HERE,
+  )
   if (payment.expenseMethod === 'cash')
     await spendCash(tx, ctx, request, { amount: lumpSum, title: titles, payee: { name: payee } }, payment)
 }
@@ -159,17 +177,22 @@ async function writeSurcharge(
   const title = data.surchargeNote ?? 'Cộng thêm'
   const payee = data.lines[0].payee.name
   const method = payment.expenseMethod ?? (payment.sourceMethod === 'cash' ? 'cash' : 'transfer')
-  await addExpense(tx, ctx, {
-    facilityId: lumpFacilityIdOf(data.lines),
-    roomId: lumpRoomIdOf(data.lines),
-    category: expenseCategoryOf(data.lines[0].type),
-    date: payment.paidOn,
-    amount,
-    method,
-    payee,
-    note: `${note} · ${title}`.slice(0, 500),
-    paymentRequestId: request.id,
-  })
+  await addExpense(
+    tx,
+    ctx,
+    {
+      facilityId: lumpFacilityIdOf(data.lines),
+      roomId: lumpRoomIdOf(data.lines),
+      category: expenseCategoryOf(data.lines[0].type),
+      date: payment.paidOn,
+      amount,
+      method,
+      payee,
+      note: `${note} · ${title}`.slice(0, 500),
+      paymentRequestId: request.id,
+    },
+    CHECKED_HERE,
+  )
   if (method === 'cash') await spendCash(tx, ctx, request, { amount, title, payee: { name: payee } }, payment)
 }
 
@@ -180,9 +203,11 @@ export async function payRequest(db: DB, ctx: AccessContext, input: unknown): Pr
     const tx = trx as unknown as DB
     const row = await lockRequest(tx, ctx, data.id)
     if (row.status === 'paid') throw new ValidationError('Phiếu đã được chi')
-    if (row.status !== 'approved') throw new ValidationError('Phiếu chưa được duyệt')
     if (!canPay(ctx, row)) throw new ForbiddenError('Bạn không có quyền chi phiếu này')
+    // Còn bước chờ duyệt hay bị từ chối ở quy trình thì không chi.
+    await assertWorkflowUnlocked(tx, 'payment_requests', 'pay', row.id)
     assertRevision(row, data.revision)
+    await assertRefundPhotos(tx, row)
 
     const { lines } = row.data
     if (data.lineMethods && (isLump(row.data) || data.lineMethods.length !== lines.length))

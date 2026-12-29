@@ -1,3 +1,4 @@
+import { assertAdd, assertColumn } from '@/domain/table-rules'
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { contactLinks, contacts } from '@/db'
 import type { DB } from '@/db/client'
@@ -41,7 +42,7 @@ const escapeLike = (q: string) => q.replace(/[%_\\]/g, '\\$&')
 
 /** Liên hệ không gắn cơ sở: mọi người có quyền Liên hệ thấy; có cơ sở: chỉ người thuộc cơ sở đó. */
 function visibleTo(ctx: AccessContext): SQL | undefined {
-  const scope = facilityScope(ctx)
+  const scope = facilityScope(ctx, 'contacts')
   if (scope === 'all') return undefined
   return scope.length
     ? or(isNull(contacts.facilityId), inArray(contacts.facilityId, scope))
@@ -56,6 +57,7 @@ async function loadContact(db: DB, ctx: AccessContext, id: string, view = false)
 }
 
 export async function createContact(db: DB, ctx: AccessContext, input: unknown): Promise<Contact> {
+  assertAdd(ctx, 'contacts')
   assertCan(ctx, 'contacts')
   const data = parseInput(contactInputSchema, input)
   if (data.facilityId) assertCan(ctx, 'contacts', data.facilityId)
@@ -72,6 +74,7 @@ export async function createContact(db: DB, ctx: AccessContext, input: unknown):
 }
 
 export async function updateContact(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<Contact> {
+  assertColumn(ctx, 'contacts', 'name')
   assertCan(ctx, 'contacts')
   const data = parseInput(contactInputSchema, input)
   const before = await loadContact(db, ctx, id)
@@ -94,6 +97,7 @@ export async function updateContact(db: DB, ctx: AccessContext, id: string, inpu
 }
 
 export async function archiveContact(db: DB, ctx: AccessContext, id: string, archived: boolean): Promise<void> {
+  assertColumn(ctx, 'contacts', 'name')
   assertCan(ctx, 'contacts')
   const before = await loadContact(db, ctx, id)
   await db.update(contacts).set({ isActive: !archived, updatedAt: new Date() }).where(eq(contacts.id, id))

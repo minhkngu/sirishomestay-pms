@@ -83,7 +83,9 @@ export async function updateUser(id: string, input: unknown): Promise<ActionResu
     const parsed = userUpdateInput.safeParse(input)
     if (!parsed.success) throw new ValidationError('Thông tin chưa hợp lệ', fieldErrorsOf(parsed.error))
     notifyAfter(await saveUserAccess(db, ctx, id, parsed.data))
-    revalidatePath('/users')
+    // Quyền riêng đổi thì menu và các trang đang mở cũng đổi theo.
+    if (parsed.data.tableRules) revalidatePath('/', 'layout')
+    else revalidatePath('/users')
   })
 }
 
@@ -98,7 +100,6 @@ export async function setUserActive(id: string, active: boolean): Promise<Action
       fullName: user.fullName,
       facilityIds: user.facilityIds,
       allFacilities: user.allFacilities,
-      permissions: user.ownPermissions,
       isAdmin: user.isAdmin,
       roleIds: user.roleIds,
       isActive: active,

@@ -16,14 +16,19 @@ const target: AccessContext = {
   userId: uuid(),
   email: 'lan@x.com',
   fullName: 'Lan',
-  permissions: new Set(['payments', 'payments_approve']),
+  permissions: new Set(['payment_requests', 'payment_requests.pay']),
   facilityIds: new Set([fac]),
   isAdmin: false,
 }
 
 describe('cookie xem thử', () => {
   it('encode rồi parse trả lại đúng giá trị', () => {
-    const c = { v: 1 as const, targetUserId: target.userId, permissions: ['payments' as const], facilityIds: [fac] }
+    const c = {
+      v: 1 as const,
+      targetUserId: target.userId,
+      permissions: ['payment_requests' as const],
+      facilityIds: [fac],
+    }
     expect(parseSandboxCookie(encodeSandboxCookie(c))).toEqual(c)
   })
 
@@ -50,7 +55,7 @@ describe('buildSandboxContext', () => {
     expect(ctx.userId).toBe(target.userId)
     expect(ctx.fullName).toBe('Lan')
     expect(ctx.isAdmin).toBe(false)
-    expect([...ctx.permissions]).toEqual(['payments', 'payments_approve'])
+    expect([...ctx.permissions]).toEqual(['payment_requests', 'payment_requests.pay'])
     expect([...ctx.facilityIds]).toEqual([fac])
     expect(ctx.sandbox).toEqual({ realUserId: real.userId, realName: 'Admin' })
   })
@@ -62,17 +67,24 @@ describe('buildSandboxContext', () => {
 
   it('chỉnh tạm thay quyền và cơ sở, không đổi quyền gốc của đích', () => {
     const other = uuid()
-    const ctx = buildSandboxContext(real, target, { ...cookie, permissions: ['tenants'], facilityIds: [other] })
-    expect([...ctx.permissions]).toEqual(['tenants'])
+    const ctx = buildSandboxContext(real, target, { ...cookie, permissions: ['customers'], facilityIds: [other] })
+    expect([...ctx.permissions]).toEqual(['customers'])
     expect([...ctx.facilityIds]).toEqual([other])
-    expect([...target.permissions]).toEqual(['payments', 'payments_approve'])
+    expect([...target.permissions]).toEqual(['payment_requests', 'payment_requests.pay'])
+  })
+
+  it('giữ cột bị chặn và phạm vi tất cả dòng của đích; chỉnh tạm quyền thì bỏ', () => {
+    const limited = { ...target, denied: new Set(['invoices.approve']), allRows: new Set<'invoices'>(['invoices']) }
+    expect(buildSandboxContext(real, limited, cookie).denied).toEqual(limited.denied)
+    expect(buildSandboxContext(real, limited, cookie).allRows).toEqual(limited.allRows)
+    expect(buildSandboxContext(real, limited, { ...cookie, permissions: ['customers'] }).denied).toBeUndefined()
   })
 
   it('đích là admin thì bỏ qua chỉnh tạm', () => {
     const adminTarget = { ...target, isAdmin: true }
-    const ctx = buildSandboxContext(real, adminTarget, { ...cookie, permissions: ['tenants'] })
+    const ctx = buildSandboxContext(real, adminTarget, { ...cookie, permissions: ['customers'] })
     expect(ctx.isAdmin).toBe(true)
-    expect([...ctx.permissions]).toEqual(['payments', 'payments_approve'])
+    expect([...ctx.permissions]).toEqual(['payment_requests', 'payment_requests.pay'])
   })
 
   it('không sửa real', () => {

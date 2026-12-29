@@ -13,11 +13,11 @@ const inputSchema = z.object({
 })
 
 /**
- * Nút "Báo lịch": báo vào nhóm Telegram đã chọn ở Cài đặt (loại tin `schedule_published`) rằng lịch làm việc
+ * Nút "Báo lịch": báo vào nhóm Telegram đã chọn ở Quy trình & Telegram (loại tin `schedule_published`) rằng lịch làm việc
  * của tháng đã xếp xong, kèm số ca từng người. Số liệu lấy từ lịch trong DB, không tin số do trình duyệt gửi.
  */
 export async function notifySchedulePublished(db: DB, ctx: AccessContext, input: unknown) {
-  assertCan(ctx, 'hr_schedule')
+  assertCan(ctx, 'hr_timesheet.schedule')
   const data = parseInput(inputSchema, input)
   const counts = new Map<string, { fullName: string; shiftCount: number }>()
   for (const shift of await listMonthShifts(db, ctx, data.month)) {
@@ -37,13 +37,14 @@ export async function notifySchedulePublished(db: DB, ctx: AccessContext, input:
   const res = await dispatchTelegramEvent(db, {
     eventType: 'schedule_published',
     facilityId: null,
+    web: { actorId: ctx.userId },
     text: msg.text,
     variables: msg.variables,
     replyMarkup: msg.replyMarkup,
   })
   if (res.matched === 0) {
     throw new ValidationError(
-      "Chưa có quy tắc Telegram nào đang bật cho mục 'Báo lịch'. Vào Cài đặt → Thông báo Telegram để thêm quy tắc.",
+      "Chưa có quy tắc thông báo nào đang bật cho mục 'Báo lịch'. Vào Quy trình & Telegram để thêm quy tắc.",
     )
   }
   if (res.sent === 0 && res.errors.length > 0) {

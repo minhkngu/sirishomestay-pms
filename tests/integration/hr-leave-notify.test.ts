@@ -11,7 +11,7 @@ const editor: AccessContext = {
   userId,
   email: 'hr@example.com',
   fullName: 'Quản lý',
-  permissions: new Set(['hr', 'hr_attendance']),
+  permissions: new Set(['hr_staff', 'hr_timesheet.attendance']),
   facilityIds: new Set(),
   isAdmin: false,
 }

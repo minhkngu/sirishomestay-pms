@@ -61,7 +61,7 @@ describe('beginSandbox', () => {
   })
 
   it('chỉnh tạm đi vào cookie', async () => {
-    const { cookie } = await beginSandbox(db, admin, { targetUserId: lanId, permissions: ['payments'] })
-    expect(parseSandboxCookie(cookie)?.permissions).toEqual(['payments'])
+    const { cookie } = await beginSandbox(db, admin, { targetUserId: lanId, permissions: ['payment_requests'] })
+    expect(parseSandboxCookie(cookie)?.permissions).toEqual(['payment_requests'])
   })
 })

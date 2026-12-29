@@ -20,7 +20,7 @@ const ctx: AccessContext = {
   userId: crypto.randomUUID(),
   email: 'hr@example.com',
   fullName: 'Quản lý',
-  permissions: new Set(['hr', 'hr_schedule', 'hr_attendance', 'hr_payroll', 'settings']),
+  permissions: new Set(['hr_staff', 'hr_timesheet.schedule', 'hr_timesheet.attendance', 'hr_payroll', 'settings']),
   facilityIds: new Set(),
   isAdmin: true,
 }

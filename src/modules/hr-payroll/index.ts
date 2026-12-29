@@ -28,21 +28,11 @@ export {
   listPayrollVersions,
 } from './server/payroll/service'
 export type { FinalizedPayroll } from './server/payroll/service'
-export { advanceEmployeeId, listAdvanceApprovalFeed } from './server/adjustments/approval-feed'
-export {
-  ADVANCE_CALLBACK_PREFIX,
-  handleAdvanceCallback,
-  handleAdvanceReply,
-} from './server/adjustments/telegram-actions'
 export {
   approveSalaryAdvance,
   cancelSalaryAdvanceRequest,
-  listAdvanceApprovers,
-  loadAdvanceApproverIds,
   rejectSalaryAdvance,
   requestSalaryAdvance,
-  saveAdvanceApprovers,
-  type AdvanceApproverRow,
   type AdvanceRow,
 } from './server/adjustments/requests'
 export { getMyDisbursement, listDisbursements, listRetainedTotals } from './server/payroll/disbursement'
@@ -53,3 +43,4 @@ export { toEditableAdjustment, type EditableAdjustment } from './domain/adjustme
 export { registerAdvanceFund, type AdvanceFund } from './server/adjustments/fund'
 export { notifyAdvancePaid } from './server/payroll/advance-notify'
 export { advanceLimit, type AdvanceLimit } from './server/payroll/service'
+export { advanceStatusLabel } from './domain/advance-status'

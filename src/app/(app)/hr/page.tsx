@@ -17,7 +17,7 @@ export default async function HrPage({
   searchParams: Promise<{ employee?: string; edit?: string }>
 }) {
   const ctx = await getAccessContext()
-  if (!canView(ctx, 'hr')) notFound()
+  if (!canView(ctx, 'hr_staff')) notFound()
   const employees = await listEmployees(db, ctx)
   // Chỉ mở popup cho người còn trong danh sách (vừa xoá thì popup tự đóng).
   // Bấm tên chỉ xem; nút bút ở dòng (`edit=1`) mới sửa được.
@@ -37,10 +37,10 @@ export default async function HrPage({
       ]
     }),
   )
-  const editing = edit === '1' && can(ctx, 'hr')
+  const editing = edit === '1' && can(ctx, 'hr_staff')
   return (
     <div className="space-y-4">
-      <EmployeeList employees={employees} salaries={salaries} canEdit={can(ctx, 'hr')} />
+      <EmployeeList employees={employees} salaries={salaries} canEdit={can(ctx, 'hr_staff')} />
       {viewed && (
         <RouteModal
           key={`${viewed.id}-${edit}`}

@@ -14,7 +14,7 @@ import { deleteTenants, updateTenant } from '@/modules/tenants/server/tenants/se
 import { createTestDb } from '../helpers/db'
 
 const STAFF = '00000000-0000-4000-8000-0000000000aa'
-const PERMS: Permission[] = ['short_term_cash', 'short_term_cash_delete', 'tenants', 'tenants_delete']
+const PERMS: Permission[] = ['operating_cash', 'operating_cash:delete', 'customers', 'customers:delete']
 
 describe('bản ghi không thuộc cơ sở nào', () => {
   let db: DB

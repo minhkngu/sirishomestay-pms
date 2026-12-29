@@ -1,3 +1,4 @@
+import { assertAdd, assertColumn } from '@/domain/table-rules'
 import { and, asc, eq, inArray, ne } from 'drizzle-orm'
 import { depositContracts, depositEntries, leases, rooms, tenants } from '@/db'
 import type { AgreedFee } from '@/db/schema/contracts'
@@ -6,7 +7,7 @@ import { facilityScope, type AccessContext, assertCanView } from '@/domain/acces
 import { NotFoundError, ValidationError } from '@/domain/errors'
 import { todayVN } from '@/domain/dates'
 import { depositBalance } from '@/domain/deposit'
-import { recordAudit } from '@/modules/platform'
+import { recordAudit, requireWorkflow } from '@/modules/platform'
 import { captureContractVersion } from './history'
 import { loadRoom, loadTenant, toDomainEntry, checkMoney, checkDate, type DepositContract } from './shared'
 
@@ -28,6 +29,7 @@ export async function createDepositContract(
   ctx: AccessContext,
   input: DepositInput,
 ): Promise<{ contract: DepositContract; warnings: string[] }> {
+  assertAdd(ctx, 'contracts')
   const room = await loadRoom(db, ctx, input.roomId)
   await loadTenant(db, ctx, input.tenantId)
   if (!room.isActive) throw new ValidationError('Phòng đã ngừng sử dụng')
@@ -92,6 +94,18 @@ export async function cancelDepositContract(
   id: string,
   outcome: 'forfeit' | 'refund',
 ): Promise<void> {
+  assertColumn(ctx, 'contracts', 'lease')
+  const [found] = await db.select().from(depositContracts).where(eq(depositContracts.id, id))
+  if (found?.status === 'pending') {
+    const { facilityId } = await loadRoom(db, ctx, found.roomId)
+    await requireWorkflow(db, ctx, {
+      tableKey: 'contracts',
+      actionKey: 'terminate',
+      recordId: id,
+      facilityId,
+      title: `Huỷ hợp đồng cọc (${outcome === 'forfeit' ? 'mất cọc' : 'hoàn cọc'})`,
+    })
+  }
   await db.transaction(async (tx) => {
     const [c] = await tx.select().from(depositContracts).where(eq(depositContracts.id, id)).for('update')
     if (!c) throw new NotFoundError()
@@ -145,6 +159,7 @@ export async function updateDepositContract(
   input: DepositInput,
   confirmedSigned: boolean,
 ): Promise<void> {
+  assertColumn(ctx, 'contracts', 'lease')
   await db.transaction(async (raw) => {
     const tx = raw as unknown as DB
     const [before] = await tx.select().from(depositContracts).where(eq(depositContracts.id, id)).for('update')
@@ -209,7 +224,7 @@ export async function listDepositContracts(
   opts: { status?: 'pending' | 'converted' | 'cancelled'; facilityId?: string; facilityIds?: string[] },
 ): Promise<DepositListItem[]> {
   assertCanView(ctx, 'contracts', opts.facilityId)
-  const scope = facilityScope(ctx)
+  const scope = facilityScope(ctx, 'contracts')
   if (scope !== 'all' && scope.length === 0) return []
   const conds = []
   if (scope !== 'all') conds.push(inArray(rooms.facilityId, scope))

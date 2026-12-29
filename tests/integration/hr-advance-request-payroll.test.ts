@@ -20,7 +20,7 @@ const ctx: AccessContext = {
   userId,
   email: 'hr@example.com',
   fullName: 'Quản lý',
-  permissions: new Set(['hr', 'hr_payroll', 'settings']),
+  permissions: new Set(['hr_staff', 'hr_payroll', 'settings']),
   facilityIds: new Set(),
   isAdmin: true,
 }

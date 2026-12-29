@@ -122,7 +122,7 @@ it('sửa vật tư; xoá cần quyền Xoá và hết tồn kho', async () => {
   expect((await listStock(db, ctx, {}))[0]).toMatchObject({ name: 'Bóng LED', unit: 'bóng' })
   await expect(updateStockItem(db, ctx, item.id, { name: '', unit: 'cái', category: '' })).rejects.toThrow()
   await receiveStock(db, ctx, item.id, warehouse, 5, 'Nhập')
-  const canDel = mk(['assets', 'assets_delete'])
+  const canDel = mk(['assets', 'assets:delete'])
   await expect(deleteStockItem(db, ctx, item.id)).rejects.toThrow('Bạn không có quyền')
   await expect(deleteStockItem(db, canDel, item.id)).rejects.toThrow('còn tồn kho')
   await consumeStock(db, ctx, item.id, warehouse, 5, 'Dùng hết')

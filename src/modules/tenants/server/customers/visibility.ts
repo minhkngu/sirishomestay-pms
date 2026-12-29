@@ -14,7 +14,7 @@ export async function visibleCondition(
   ctx: AccessContext,
   scopeOverride?: string[],
 ): Promise<SQL | undefined | false> {
-  const base = scopeOverride ?? facilityScope(ctx)
+  const base = scopeOverride ?? facilityScope(ctx, 'customers')
   if (base === 'all') return undefined
   // Chuyển dữ liệu xét đúng cơ sở của dòng nguồn (kể cả toà đã đóng); người dùng thường chỉ tính toà đang hoạt động.
   const active =
@@ -57,7 +57,7 @@ export async function isTenantVisible(db: Pick<DB, 'select'>, ctx: AccessContext
  * Trả `null` khi người dùng không có cơ sở nào được ghi.
  */
 export function defaultHomeFacility(ctx: AccessContext, preferred: string | null): string | null {
-  if (preferred && can(ctx, 'tenants', preferred)) return preferred
+  if (preferred && can(ctx, 'customers', preferred)) return preferred
   if (ctx.isAdmin || seesAllFacilities(ctx)) return preferred
-  return [...ctx.facilityIds].sort().find((f) => can(ctx, 'tenants', f)) ?? null
+  return [...ctx.facilityIds].sort().find((f) => can(ctx, 'customers', f)) ?? null
 }

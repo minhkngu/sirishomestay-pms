@@ -11,8 +11,12 @@ export default async function AssetsPage({ searchParams }: { searchParams: Promi
   const { tab } = await searchParams
   const ctx = await getAccessContext()
   // Người chỉ quản lý mẫu vào thẳng tab Mẫu, không tải danh sách tài sản.
-  const models = tab === 'models' || (!canView(ctx, 'assets') && canView(ctx, 'catalog'))
-  return <RequirePermission perm={models ? 'catalog' : 'assets'}>{models ? <Models /> : <Assets />}</RequirePermission>
+  const models = tab === 'models' || (!canView(ctx, 'assets') && canView(ctx, 'assets.catalog'))
+  return (
+    <RequirePermission perm={models ? 'assets.catalog' : 'assets'}>
+      {models ? <Models /> : <Assets />}
+    </RequirePermission>
+  )
 }
 
 async function Models() {
@@ -23,8 +27,8 @@ async function Models() {
   ])
   return (
     <AssetModelsView
-      canEdit={can(ctx, 'catalog')}
-      canDelete={canDelete(ctx, 'catalog')}
+      canEdit={can(ctx, 'assets.catalog')}
+      canDelete={canDelete(ctx, 'assets.catalog')}
       showTabs={canView(ctx, 'assets')}
       categories={categories.map((c) => ({
         id: c.id,
@@ -96,7 +100,7 @@ async function Assets() {
   return (
     <AssetsView
       canEdit={can(ctx, 'assets')}
-      showModelsTab={canView(ctx, 'catalog')}
+      showModelsTab={canView(ctx, 'assets.catalog')}
       tree={tree}
       purchaseMap={purchaseMap}
       pendingPurchases={pendingPurchases}

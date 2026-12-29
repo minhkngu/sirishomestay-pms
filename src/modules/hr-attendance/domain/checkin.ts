@@ -267,3 +267,6 @@ export function toClockView(state: ClockState | { kind: 'no_profile' }, choices:
     return { kind: 'done', shift, start: state.start.toISOString(), end: state.end.toISOString() }
   return { kind: 'ready', shift, options, selected: state.shift!.id }
 }
+
+/** Giờ chấm công chỉ tính tới phút: bỏ giây, mili giây. */
+export const toMinute = (at: Date) => new Date(Math.floor(at.getTime() / 60000) * 60000)

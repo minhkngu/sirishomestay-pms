@@ -1,6 +1,8 @@
 import '@/modules/registrations'
 import { NextResponse } from 'next/server'
+import { db } from '@/db/client'
 import { getServerEnv } from '@/lib/env'
+import { pruneNotifications } from '@/modules/platform'
 import { bearerMatches, runScheduledTelegramRules } from '../../_lib/run-scheduled-telegram-rules'
 
 /**
@@ -14,5 +16,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false }, { status: 401 })
   }
   await runScheduledTelegramRules()
+  // Cron này chạy sẵn đều đặn nên dọn luôn tin web quá hạn.
+  await pruneNotifications(db)
   return NextResponse.json({ ok: true })
 }

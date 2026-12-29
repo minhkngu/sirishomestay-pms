@@ -60,9 +60,6 @@ export const requestInput = z.object({
 })
 
 export const versionInput = z.object({ id: z.uuid(), revision: z.number().int() })
-export const returnInput = versionInput.extend({
-  reason: z.string().trim().min(1, 'Nhập lý do từ chối').max(500, 'Tối đa 500 ký tự'),
-})
 export const adjustInput = versionInput.extend({
   /** Vị trí khoản cần chỉnh; không có là chỉnh tổng của phiếu chỉ có tổng. */
   index: z.number().int().min(0).optional(),

@@ -11,6 +11,7 @@ import {
   isSecretColumn,
   isSensitiveTable,
   isSystemColumn,
+  devLooseTarget,
 } from '../../domain/dev-tables'
 import { recordAudit } from '../audit'
 
@@ -84,6 +85,36 @@ export function devTableSchema(ctx: AccessContext, name: string) {
 
 const LABEL_COLUMNS = ['full_name', 'name', 'code', 'title', 'number', 'email']
 
+/** Bảng cha nhiều hơn số này thì để gõ mã, khỏi đổ cả bảng xuống trình duyệt. */
+const MAX_CHOICES = 500
+
+export type DevChoices = Record<string, { value: string; label: string }[]>
+
+/** Danh sách chọn cho ô liên kết (khoá ngoại hoặc mã không khai khoá) ở form sửa. */
+async function choicesOf(db: DB, name: string, columns: DevColumn[]): Promise<DevChoices> {
+  const out: DevChoices = {}
+  await Promise.all(
+    columns.map(async (c) => {
+      if (!c.editable || c.type.endsWith('[]')) return
+      const target = c.ref?.table ?? (c.type === 'uuid' ? devLooseTarget(name, c.name) : null)
+      const parent = target ? tables.get(target) : undefined
+      if (!parent) return
+      const pg = byName(parent)
+      const labelColumn = LABEL_COLUMNS.map((n) => pg.get(n)).find(Boolean)
+      const key = pg.get(c.ref?.column ?? 'id')
+      if (!labelColumn || !key) return
+      const rows = await db
+        .select({ key, label: labelColumn })
+        .from(parent)
+        .orderBy(asc(labelColumn))
+        .limit(MAX_CHOICES + 1)
+      if (rows.length <= MAX_CHOICES)
+        out[c.name] = rows.map((r) => ({ value: String(r.key), label: toText(r.label) || String(r.key) }))
+    }),
+  )
+  return out
+}
+
 const input = z.object({
   table: z.string(),
   q: z.string().trim().max(100).default(''),
@@ -134,6 +165,7 @@ export async function readDevTable(db: DB, ctx: AccessContext, raw: unknown) {
 
   // Nhãn dễ đọc cho khoá ngoại: mỗi cột FK một truy vấn theo các giá trị có trên trang.
   const labels = new Map<string, Map<string, string>>()
+  const arrayText = new Map<unknown, string>()
   for (const c of open) {
     if (!c.ref) continue
     const parent = byName(tables.get(c.ref.table)!)
@@ -146,6 +178,30 @@ export async function readDevTable(db: DB, ctx: AccessContext, raw: unknown) {
       .from(tables.get(c.ref.table)!)
       .where(inArray(key, values))
     labels.set(c.name, new Map(found.map((f) => [String(f.key), toText(f.label)])))
+  }
+
+  // Cột giữ mã dòng bảng khác mà không khai khoá ngoại (người thực hiện, danh sách người nhận…): vẫn hiện tên.
+  for (const c of open) {
+    if (c.ref || c.primary || !c.type.startsWith('uuid')) continue
+    const target = devLooseTarget(name, c.name)
+    const parent = target ? tables.get(target) : undefined
+    if (!parent) continue
+    const labelColumn = LABEL_COLUMNS.map((n) => byName(parent).get(n)).find(Boolean)
+    const ids = [...new Set(records.flatMap((r) => [r[c.name]].flat()).filter(Boolean))] as string[]
+    if (!labelColumn || !ids.length) continue
+    const key = byName(parent).get('id')!
+    const found = await db.select({ key, label: labelColumn }).from(parent).where(inArray(key, ids))
+    const names = new Map(found.map((f) => [String(f.key), toText(f.label)]))
+    if (!c.type.endsWith('[]')) labels.set(c.name, names)
+    else
+      for (const r of records)
+        arrayText.set(
+          r[c.name],
+          [r[c.name]]
+            .flat()
+            .map((id) => names.get(String(id)) || id)
+            .join(', '),
+        )
   }
 
   const cells = records.map((r) =>
@@ -161,17 +217,20 @@ export async function readDevTable(db: DB, ctx: AccessContext, raw: unknown) {
               ? JSON.stringify(source)
               : String(source)
       const value = toText(r[c.name])
-      if (!c.ref || !value) return { text: value, raw }
+      if (!value) return { text: value, raw }
+      if (!c.ref) return { text: arrayText.get(source) || labels.get(c.name)?.get(value) || value, raw }
       return { text: labels.get(c.name)?.get(value) || value, raw, ref: { ...c.ref, value } }
     }),
   )
+  const readOnly = isReadOnlyTable(name) || !columns.some((c) => c.primary)
   return {
+    choices: readOnly ? {} : await choicesOf(db, name, columns),
     columns,
     rows: cells,
     total,
     page,
     pageCount: Math.max(1, Math.ceil(total / DEV_PAGE_SIZE)),
-    readOnly: isReadOnlyTable(name) || !columns.some((c) => c.primary),
+    readOnly,
     sensitive: isSensitiveTable(name),
   }
 }

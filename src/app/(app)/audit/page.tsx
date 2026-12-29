@@ -1,7 +1,7 @@
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { CardLabels } from '@/components/table-cards'
 import { db } from '@/db/client'
-import { assertCan } from '@/domain/access'
+import { can } from '@/domain/access'
 import { VN_TIME_ZONE } from '@/domain/dates'
 import { listFacilities } from '@/modules/facilities'
 import { getAccessContext, listAuditLogs, listAuditUsers, listTelegramDeliveries } from '@/modules/platform'
@@ -18,9 +18,8 @@ export default async function AuditPage({
 }) {
   const sp = await searchParams
   const ctx = await getAccessContext()
-  try {
-    assertCan(ctx, 'audit')
-  } catch {
+  if (!can(ctx, 'audit')) {
+    if (can(ctx, 'import')) redirect('/import')
     notFound()
   }
   const [logs, users, facilities, deliveries] = await Promise.all([
@@ -43,7 +42,6 @@ export default async function AuditPage({
   const entities = [...new Set(logs.map((l) => l.entity))].sort()
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Nhật ký thao tác</h1>
       {/* Điện thoại: bộ lọc gấp lại để thấy nhật ký ngay, mở sẵn khi đang lọc. */}
       <input
         type="checkbox"

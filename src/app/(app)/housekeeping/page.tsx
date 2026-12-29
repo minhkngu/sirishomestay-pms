@@ -18,7 +18,7 @@ export default async function HousekeepingRoutePage({
   searchParams: Promise<{ month?: string; tab?: string }>
 }) {
   const ctx = await getAccessContext()
-  if (!canView(ctx, 'housekeeping') && !canView(ctx, 'tenants')) {
+  if (!canView(ctx, 'housekeeping') && !canView(ctx, 'customers')) {
     notFound()
   }
 
@@ -49,7 +49,7 @@ export default async function HousekeepingRoutePage({
       facilities={facilities.filter((f) => f.isActive).map((f) => ({ id: f.id, code: f.code, name: f.name }))}
       rooms={rooms.map((r) => ({ id: r.id, facilityId: r.facilityId, code: r.code }))}
       assignees={monthData.assignees.map((a) => ({ id: a.id, fullName: a.fullName }))}
-      canPickCustomer={canView(ctx, 'tenants')}
+      canPickCustomer={canView(ctx, 'customers')}
       schedules={schedules}
       canClean={can(ctx, 'housekeeping')}
       deleteFacilityIds={facilities.filter((f) => canDelete(ctx, 'housekeeping', f.id)).map((f) => f.id)}

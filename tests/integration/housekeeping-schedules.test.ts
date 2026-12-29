@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { asc, eq } from 'drizzle-orm'
-import { facilities, housekeepingTasks, rooms, userFacilities, userPermissions, userProfiles } from '@/db'
+import { facilities, housekeepingTasks, rooms, userFacilities, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import { ForbiddenError, type AccessContext } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
@@ -23,6 +23,7 @@ import { checkoutShortTermStay, createShortTermStay } from '@/modules/short-term
 import { buildScheduledTelegramDigest } from '@/modules/dashboard'
 import { movedFrom } from '@/modules/short-term/domain/recurring-cleaning'
 import { createTestDb } from '../helpers/db'
+import { grantPermissions } from '../../scripts/seed/grant'
 
 const TODAY = '2026-12-14'
 
@@ -30,7 +31,7 @@ const guestOnlyCtx = (facilityId: string): AccessContext => ({
   userId: '00000000-0000-0000-0000-000000000010',
   email: 'guest@siris.vn',
   fullName: 'Lễ tân',
-  permissions: new Set(['tenants']),
+  permissions: new Set(['customers']),
   facilityIds: new Set([facilityId]),
   isAdmin: false,
 })
@@ -39,7 +40,7 @@ const hkCtx = (facilityId: string): AccessContext => ({
   userId: '00000000-0000-0000-0000-000000000011',
   email: 'hk@siris.vn',
   fullName: 'Buồng phòng',
-  permissions: new Set(['housekeeping', 'housekeeping_delete']),
+  permissions: new Set(['housekeeping', 'housekeeping:delete']),
   facilityIds: new Set([facilityId]),
   isAdmin: false,
 })
@@ -58,7 +59,7 @@ describe('lịch dọn định kỳ', () => {
     const hkId = '00000000-0000-0000-0000-000000000011'
     await db.insert(userProfiles).values({ id: hkId, email: 'hk@siris.vn', fullName: 'Cô Lan' })
     await db.insert(userFacilities).values({ userId: hkId, facilityId: f1 })
-    await db.insert(userPermissions).values({ userId: hkId, permission: 'housekeeping' })
+    await grantPermissions(db, hkId, ['housekeeping'])
   })
 
   const visits = () => db.select().from(housekeepingTasks).orderBy(asc(housekeepingTasks.scheduledDate))

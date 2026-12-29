@@ -1,16 +1,18 @@
 'use client'
 
+import { approvalSent } from '@/components/approval-sent'
 import { useState, useTransition } from 'react'
 
 export function useRun() {
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
-  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, okMsg = 'Đã lưu') =>
+  const run = (fn: () => Promise<{ ok: boolean; error?: string; sent?: boolean }>, okMsg = 'Đã lưu') =>
     start(async () => {
       setError(null)
       setOk(null)
       const r = await fn()
+      if (approvalSent(r)) return
       if (!r.ok) setError(r.error ?? 'Có lỗi')
       else {
         setOk(okMsg)

@@ -20,7 +20,7 @@ const context = (...permissions: Permission[]): AccessContext => ({
 
 describe('trạng thái chi của khoản ứng lương', () => {
   let db: DB, advanceId: string
-  const editor = context('hr', 'hr_payroll')
+  const editor = context('hr_staff', 'hr_payroll')
 
   beforeEach(async () => {
     db = await createTestDb()
@@ -56,7 +56,7 @@ describe('trạng thái chi của khoản ứng lương', () => {
 
   it('chỉ quyền bảng lương được đổi trạng thái; trạng thái lạ bị từ chối', async () => {
     await expect(
-      setSalaryAdvanceStatus(db, context('hr_payroll_view'), { id: advanceId, status: 'paid' }),
+      setSalaryAdvanceStatus(db, context('hr_payroll:view'), { id: advanceId, status: 'paid' }),
     ).rejects.toThrow()
     await expect(setSalaryAdvanceStatus(db, editor, { id: advanceId, status: 'done' })).rejects.toThrow()
   })

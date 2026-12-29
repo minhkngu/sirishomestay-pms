@@ -1,2 +1,3 @@
 // Cổng phía server của module approvals.
-export { getAdvanceApproval, getApprovals, type Approvals } from './server/service'
+export { getApprovals, type Approvals } from './server/service'
+export { findWorkflowApprovalId, getWorkflowApproval } from './server/workflow-feed'

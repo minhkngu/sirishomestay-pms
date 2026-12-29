@@ -1,7 +1,7 @@
 import { HistoryNotice } from '@/components/list/history-notice'
 import { todayVN } from '@/domain/dates'
 import { LIST_HISTORY_LIMIT } from '@/domain/list-history'
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { listFacilities, listRooms } from '@/modules/facilities'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -33,7 +33,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
       <PageHeader
         addMenu
         title="Hoá đơn"
-        action={
+        actions={
           can(ctx, 'invoices') && (
             <>
               <Link prefetch={false} href="/invoices/new" className={buttonVariants({ variant: 'outline' })}>

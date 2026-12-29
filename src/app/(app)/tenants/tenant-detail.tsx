@@ -143,7 +143,7 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
 
           <div className="flex flex-wrap items-center gap-2">
             <TenantEditButton tenant={tenant as never} />
-            {can(ctx, 'tenants', facilityKey(tenant.homeFacilityId)) && (
+            {can(ctx, 'customers', facilityKey(tenant.homeFacilityId)) && (
               <TenantArchiveButton id={id} name={displayName} archived={!!tenant.archivedAt} />
             )}
             <TenantDeleteButton id={id} name={displayName} />
@@ -380,7 +380,7 @@ export default async function TenantDetail({ id, embedded = false }: { id: strin
       {/* Documents */}
       <div className="rounded-2xl border border-border/80 bg-card p-5">
         <TenantDocuments
-          canDelete={canDelete(ctx, 'tenants', facilityKey(tenant.homeFacilityId))}
+          canDelete={canDelete(ctx, 'customers', facilityKey(tenant.homeFacilityId))}
           tenantId={id}
           docs={docs.map((d) => ({ id: d.id, name: d.name }))}
         />

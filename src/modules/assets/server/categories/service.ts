@@ -30,7 +30,12 @@ export async function listAssetCategories(
   ctx: AccessContext,
   opts: { includeInactive?: boolean; group?: AssetGroup } = {},
 ): Promise<AssetCategory[]> {
-  if (!canView(ctx, 'assets') && !canView(ctx, 'catalog') && !canView(ctx, 'purchasing') && !canView(ctx, 'settings'))
+  if (
+    !canView(ctx, 'assets') &&
+    !canView(ctx, 'assets.catalog') &&
+    !canView(ctx, 'purchasing') &&
+    !canView(ctx, 'settings')
+  )
     throw new ForbiddenError()
   const conds = []
   if (!opts.includeInactive) conds.push(eq(assetCategories.isActive, true))

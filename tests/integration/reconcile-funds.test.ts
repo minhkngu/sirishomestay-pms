@@ -4,11 +4,12 @@ import { expenses, facilities, financeCashEntries, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { addFinanceCashEntry } from '@/modules/cashbook'
-import { approveRequest, createRequest, payRequest } from '@/modules/payments'
+import { createRequest, payRequest } from '@/modules/payments'
 import '@/modules/registrations'
 import { createCashCategory, createCashTransaction } from '@/modules/short-term'
 import { reconcileFunds } from '../../scripts/reconcile/funds'
 import { createTestDb } from '../helpers/db'
+import { approvePayment } from '../helpers/payment-approval'
 
 const period = { from: '2026-12-01', to: '2026-12-31' }
 
@@ -33,7 +34,7 @@ describe('đối soát đọc song song ba sổ quỹ', () => {
     const payee = { name: 'Thợ A', bankName: 'MB', bankAccount: '0123456789', bankAccountName: 'THO A' }
     const line = { type: 'manual_other', facilityId, title: 'Sửa cửa', amount: 900_000, payee }
     ;({ id: requestId } = await createRequest(db, boss, { lines: [line] }))
-    await approveRequest(db, boss, { id: requestId, revision: 1 })
+    await approvePayment(db, boss, requestId)
     await payRequest(db, boss, { id: requestId, revision: 1, paidOn: '2026-12-10', expenseMethod: 'cash' })
     await createCashTransaction(db, boss, { kind: 'fund_topup', amount: 1_000_000, occurredOn: '2026-12-02' })
     await createCashTransaction(db, boss, { kind: 'fund_withdraw', amount: 200_000, occurredOn: '2026-12-03' })

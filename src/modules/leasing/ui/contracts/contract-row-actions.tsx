@@ -1,5 +1,6 @@
 'use client'
 
+import { approvalSent } from '@/components/approval-sent'
 import { DateField } from '@/components/date-field'
 import { useState, useTransition } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
@@ -354,8 +355,8 @@ export function ContractRowActions({
                 onClick={() =>
                   start(async () => {
                     const result = await cancelDepositContractAction(id, cancelOutcome)
-                    if (!result.ok) setError(result.error)
-                    else close()
+                    if (approvalSent(result) || result.ok) close()
+                    else setError(result.error)
                   })
                 }
               >

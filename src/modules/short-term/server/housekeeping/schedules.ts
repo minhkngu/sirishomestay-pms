@@ -1,3 +1,4 @@
+import { assertAdd } from '@/domain/table-rules'
 import { and, asc, eq, gte, inArray, isNull, lt, or } from 'drizzle-orm'
 import { facilities, housekeepingSchedules, housekeepingTasks, rooms, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
@@ -117,6 +118,7 @@ export async function ensureRecurringTasks(db: DB, opts: { today?: string; until
 }
 
 export async function createHousekeepingSchedule(db: DB, ctx: AccessContext, rawInput: unknown, today = todayVN()) {
+  assertAdd(ctx, 'housekeeping')
   const input = parseWithValidation(createScheduleSchema, rawInput)
   assertCan(ctx, 'housekeeping', input.facilityId)
   await assertValidAssignee(db, input.assignedTo)
@@ -261,7 +263,7 @@ export async function listHousekeepingSchedules(
   today = todayVN(),
 ): Promise<HousekeepingScheduleItem[]> {
   assertCanAccessHousekeeping(ctx, undefined, true)
-  const scope = facilityScope(ctx)
+  const scope = facilityScope(ctx, 'housekeeping')
   if (scope !== 'all' && scope.length === 0) return []
 
   const rows = await db

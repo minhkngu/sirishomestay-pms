@@ -13,11 +13,11 @@ export default async function OvertimePage({
   searchParams: Promise<{ month?: string; year?: string }>
 }) {
   const ctx = await getAccessContext()
-  if (!canView(ctx, 'hr_attendance')) notFound()
+  if (!canView(ctx, 'hr_timesheet.attendance')) notFound()
   const params = await searchParams
   const { month, year, collapsed } = parseMonthView(params)
   const [employees, records] = await Promise.all([
-    listEmployeeOptions(db, ctx, 'hr_attendance'),
+    listEmployeeOptions(db, ctx, 'hr_timesheet.attendance'),
     collapsed ? [] : listAttendanceMonth(db, ctx, month),
   ])
   return (
@@ -28,7 +28,7 @@ export default async function OvertimePage({
       collapsed={collapsed}
       records={records.filter((item) => item.kind === 'overtime' && item.day.startsWith(month)).reverse()}
       employees={employees}
-      canEdit={can(ctx, 'hr_attendance')}
+      canEdit={can(ctx, 'hr_timesheet.attendance')}
     />
   )
 }

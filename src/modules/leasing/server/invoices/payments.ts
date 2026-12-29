@@ -1,3 +1,4 @@
+import { assertColumn } from '@/domain/table-rules'
 import { and, asc, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { invoiceLines, invoices, leases, payments, tenantWalletEntries } from '@/db'
@@ -29,6 +30,7 @@ export async function addPayment(
   id: string,
   input: { paidOn: string; amount: number; method: 'cash' | 'transfer' | 'other'; note?: string },
 ) {
+  assertColumn(ctx, 'invoices', 'collect')
   const data = parse(paymentSchema, input)
   return db.transaction(async (tx0) => {
     const tx = tx0 as unknown as DB
@@ -116,6 +118,7 @@ export async function recordLeasePayment(
     note?: string
   },
 ) {
+  assertColumn(ctx, 'invoices', 'collect')
   const data = parse(leasePaymentSchema, input)
   const facilityId = await facilityOfLease(db, ctx, leaseId)
   return db.transaction(async (tx0) => {
@@ -229,6 +232,7 @@ export const paymentEditInput = entryEditInput.extend({ paidOn: z.iso.date() }).
  * Mọi thay đổi có ghi nhật ký với trạng thái trước và sau.
  */
 export async function updatePayment(db: DB, ctx: AccessContext, id: string, input: unknown): Promise<void> {
+  assertColumn(ctx, 'invoices', 'collect')
   const parsed = paymentEditInput.safeParse(input)
   if (!parsed.success)
     throw new ValidationError(

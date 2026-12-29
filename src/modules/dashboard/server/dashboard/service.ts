@@ -72,8 +72,8 @@ export async function getExpiringVisas(
   today?: string,
   now?: Date,
 ): Promise<ExpiringVisa[]> {
-  if (!canView(ctx, 'tenants')) return []
-  const scope = facilityScope(ctx)
+  if (!canView(ctx, 'customers')) return []
+  const scope = facilityScope(ctx, 'customers')
   if (scope !== 'all' && scope.length === 0) return []
   const base = today ?? todayVN(now)
   const [{ visaWarningDays }, activeLeaseRows, facilityRows] = await Promise.all([
@@ -140,7 +140,7 @@ export async function getDashboard(
       -1,
     )
   const wantBilling = can(ctx, 'invoices'),
-    wantTenants = can(ctx, 'tenants')
+    wantTenants = can(ctx, 'customers')
   const [settings, facilityRows, activeLeases, roomRows] = await Promise.all([
     getSettings(db),
     db.select().from(facilities).where(inScope(facilities.id)),
@@ -352,7 +352,7 @@ export async function getDashboard(
     loadPendingDeposits(),
     loadPhotos(),
     hourVN() >= settings.housekeepingReminderHour ? getTomorrowUnnotifiedCount(db, ctx, today) : 0,
-    can(ctx, 'short_term_cash') ? listCashFundOverview(db, ctx) : null,
+    can(ctx, 'operating_cash') ? listCashFundOverview(db, ctx) : null,
     listDueMaintenance(db, ctx, { withinDays: 7, today }),
     db.select({ r: depositContracts.roomId }).from(depositContracts).where(eq(depositContracts.status, 'pending')),
     extraReminderCards(db, ctx, today),

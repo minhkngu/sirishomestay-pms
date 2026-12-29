@@ -39,7 +39,7 @@ export function AdvanceRequestDialog({ disabled = false }: { disabled?: boolean 
         setFields(result.fieldErrors ?? {})
         return
       }
-      toast.success('Đã gửi yêu cầu ứng lương, chờ duyệt')
+      toast.success(result.data.ready ? 'Đã ghi yêu cầu ứng lương, chờ chi' : 'Đã gửi yêu cầu ứng lương, chờ duyệt')
       setOpen(false)
       setAmount('')
       setReason('')

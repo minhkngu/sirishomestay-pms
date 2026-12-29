@@ -18,12 +18,16 @@ type Props = {
   spaceHrefs: string[]
   userName: string
   logoutAction: (formData: FormData) => Promise<void>
+  /** Nút chuông trên thanh trên cùng. */
+  bell: ReactNode
+  /** Mục thêm trong menu điện thoại khi thanh trên bị ẩn (mở trong Telegram). */
+  menuExtra: ReactNode
 }
 
-export function AppShell({ children, hrefs, spaceHrefs, userName, logoutAction }: Props) {
+export function AppShell({ children, hrefs, spaceHrefs, userName, logoutAction, bell, menuExtra }: Props) {
   const [open, setOpen] = useState(false)
   const { isTelegram } = useTelegram()
-  const items = NAV_ITEMS.filter((i) => hrefs.includes(i.href))
+  const items = NAV_ITEMS.filter((i) => hrefs.includes(i.href)).map((i) => ({ ...i, label: i.menuLabel ?? i.label }))
   const menuRef = useRef<HTMLElement | null>(null)
 
   // Menu di động: Esc đóng, focus chuyển vào menu khi mở và trở lại nút mở khi đóng.
@@ -45,7 +49,7 @@ export function AppShell({ children, hrefs, spaceHrefs, userName, logoutAction }
     <div className="flex min-h-screen flex-col">
       {/* contents: để thanh trên dính theo cả trang, không bị giới hạn trong khung bọc. */}
       <div className={isTelegram ? 'hidden md:contents' : 'contents'}>
-        <Topbar items={items} userName={userName} onMenu={() => setOpen(true)}>
+        <Topbar items={items} userName={userName} onMenu={() => setOpen(true)} bell={bell}>
           <div className="flex items-center gap-2 text-[13px]">
             <div className="flex size-6 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
               {(userName || 'U')[0].toUpperCase()}
@@ -75,6 +79,7 @@ export function AppShell({ children, hrefs, spaceHrefs, userName, logoutAction }
             userName={userName}
             logoutAction={logoutAction}
             onClose={() => setOpen(false)}
+            extra={isTelegram ? menuExtra : null}
           />
         )}
         <main

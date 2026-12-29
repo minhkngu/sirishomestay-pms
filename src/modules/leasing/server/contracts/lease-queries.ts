@@ -54,7 +54,7 @@ export async function listLeases(
   },
 ): Promise<LeaseListItem[]> {
   assertCanView(ctx, 'contracts', opts.facilityId)
-  const scope = facilityScope(ctx)
+  const scope = facilityScope(ctx, 'contracts')
   if (scope !== 'all' && scope.length === 0) return []
   const conds = []
   if (scope !== 'all') conds.push(inArray(rooms.facilityId, scope))

@@ -32,7 +32,7 @@ export async function getTenantForFixAction(id: string) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const t = await getTenant(db, ctx, id)
-    assertCan(ctx, 'tenants', facilityKey(t.homeFacilityId))
+    assertCan(ctx, 'customers', facilityKey(t.homeFacilityId))
     return t
   })
 }

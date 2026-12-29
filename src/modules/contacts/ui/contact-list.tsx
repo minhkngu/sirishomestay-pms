@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { PhoneIcon } from '@phosphor-icons/react/ssr'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { PageHeader } from '@/components/list/page-header'
+import { PageHeader } from '@/components/page-header'
 import { OptionSelect } from '@/components/option-select'
 import { RowActions, RowDeleteButton, RowEditButton } from '@/components/row-actions'
 import { Button } from '@/components/ui/button'
@@ -62,7 +62,7 @@ export function ContactList({
     <div className="space-y-4">
       <PageHeader
         title="Liên hệ"
-        action={
+        actions={
           canEdit && (
             <Button data-add onClick={() => setAdding(true)}>
               Thêm liên hệ

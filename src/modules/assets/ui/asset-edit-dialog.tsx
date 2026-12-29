@@ -1,5 +1,6 @@
 'use client'
 
+import { approvalSent } from '@/components/approval-sent'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { OptionSelect } from '@/components/option-select'
@@ -59,6 +60,7 @@ export function AssetEditDialog({
         note: v.note,
         state: v.state,
       })
+      if (approvalSent(r)) return onClose()
       if (!r.ok) return void setError(r.fieldErrors?.code ?? r.error)
       toast.success('Đã lưu tài sản')
       onClose()

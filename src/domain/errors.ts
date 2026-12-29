@@ -22,3 +22,6 @@ export class ValidationError extends Error {
     this.name = 'ValidationError'
   }
 }
+
+/** Thao tác đã chuyển thành đơn chờ duyệt: không phải lỗi, giao diện báo "đã gửi". */
+export class ApprovalSentError extends ValidationError {}

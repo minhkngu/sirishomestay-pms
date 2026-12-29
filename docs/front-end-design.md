@@ -3,7 +3,8 @@
 ### Bố cục trang danh sách
 - Thứ tự: tiêu đề + dòng mô tả ngắn → dải tổng quan → tab → một thanh lọc → bảng → phân trang. Không thêm panel/cây lọc bên cạnh.
 - Mỗi tab chỉ một nút chính; nút phụ dùng outline/ghost.
-- Tab là liên kết tới trang khác thì dùng `LinkTabs` (`src/components/link-tabs.tsx`); các trang gộp chung một mục menu khai ở `SPACES` và hiện tab qua `SpaceTabs`, giữ `?month=` khi đổi tab.
+- Tab là liên kết tới trang khác thì dùng `LinkTabs` (`src/components/link-tabs.tsx`); các trang gộp chung một mục menu khai ở `SPACES` và hiện tab qua `SpaceTabs`, giữ `?month=` khi đổi tab (trừ tab có `?tab=` sẵn).
+- Trang Quản trị dùng một đầu trang chung `SectionHead` (tên nhóm, một câu cho tab đang mở, tab gạch chân); trang không tự đặt `h1`. Trang có nhiều mục con dùng `RailTabs` (mục lục bên trái, mỗi mục ghi số lượng hoặc bật/tắt), không chồng hai hàng nút.
 - Dải tổng quan là một khung chia ô (2 cột trên điện thoại, 4 cột trên desktop): nhãn 13px, số 24px `tabular-nums`, đơn vị nhỏ màu muted. Không icon trong ô, không lặp lại số đếm ở toolbar hay tab.
 - Số trong dải tổng quan và bảng luôn tính từ dữ liệu đang lọc, không viết cứng.
 
@@ -32,7 +33,8 @@
 - Thiết kế lại không được đổi dữ liệu, quyền hay hành vi nghiệp vụ.
 
 ### Màu, chữ, trạng thái
-- Nền `#F6F8F7`, card trắng, viền `border-border/70`. Xanh thương hiệu chỉ trên nút chính, tab active, mục đang chọn và chip trạng thái.
+- Nền `#EEF1F5`, card trắng, viền `border-border/70`. Xanh thương hiệu chỉ trên nút chính, tab active, mục đang chọn và chip trạng thái.
+- Chữ phụ dùng `text-muted-foreground` (đã đủ đậm), không làm mờ thêm bằng `opacity`. Màu nền, viền, chữ phụ chỉ đổi ở biến trong `globals.css`.
 - Không gradient, glow, icon trong ô màu. Shadow chỉ cho overlay thật (dialog/menu/thanh nổi); ưu tiên border hoặc ring.
 - Manrope (giao diện; PDF vẫn dùng Be Vietnam Pro): tiêu đề trang 20px (điện thoại 30px), số tổng 24px, nội dung 14px, nhãn 12–13px. Biểu tượng dùng Phosphor (`@phosphor-icons/react/ssr`).
 - Trạng thái tài sản: `disposed` → Đã thanh lý, `broken` → Hỏng, `in_use` → hiện tình trạng (Hư/Hỏng gộp thành Hỏng). Số 0 in là 0; thiếu dữ liệu dùng "—"; dữ liệu cũ thiếu toà ghi "Không rõ toà".
@@ -42,8 +44,9 @@
 - Ô tiền dùng `src/components/ui/money-input.tsx` (tự thêm dấu chấm, giữ con trỏ, cho phép số âm khi cần); không dùng `type="number"` cho tiền.
 - Hiển thị tiền bằng `formatVND` (dấu chấm hàng nghìn, không đổi sang dấu phẩy).
 
-### Dòng thời gian và thanh tiến độ (Mua hàng)
-- Dòng thời gian chỉ dùng cho chuỗi sự kiện thật có thứ tự (lịch sử mua hàng): mới nhất ở trên, trục dọc 1px, chấm 8px (xanh = bước hàng, xám đậm = khoản chi), tiền chi có dấu trừ, căn phải, `tabular-nums`. Nút sửa, xoá hiện khi rê chuột, luôn hiện trên điện thoại.
+### Dòng thời gian và thanh tiến độ
+- Tiến độ duyệt và Lịch sử của phiếu chi dùng chung `src/components/timeline.tsx` (`Timeline`, `TimelineItem`): nằm trong card, trục dọc 1px, chấm 8px.
+- Dòng thời gian chỉ dùng cho chuỗi sự kiện thật có thứ tự. Lịch sử mua hàng: mới nhất ở trên, trục dọc 1px, chấm 8px (xanh = bước hàng, xám đậm = khoản chi), tiền chi có dấu trừ, căn phải, `tabular-nums`. Nút sửa, xoá hiện khi rê chuột, luôn hiện trên điện thoại.
 - Thanh tiến độ "đã chi / dự kiến" cao 4px màu thương hiệu trên nền xám; chi vượt dự kiến thì thanh đỏ nhạt và số đỏ.
 - Chip hạn việc định kỳ: đỏ nhạt (quá hạn), vàng (trong 7 ngày), xanh (còn xa), xám (đã tắt).
 
@@ -55,7 +58,7 @@
 - Thao tác "thêm" chính thêm `data-fab` hoặc `data-add` (vòng tròn + nổi ở góc dưới phải, trên thanh tab). Cụm nút đầu trang bọc bằng `data-actions` (`PageHeader` đã có sẵn): một nút lên thanh trên, nhiều nút chia đều một hàng. Mỗi trang chỉ một nút trên thanh. Trang có nhiều việc thêm mới, ghi mới thì dùng `AddMenu` (`PageHeader addMenu`): điện thoại gom vào một dấu +, bấm mới hiện menu chọn. `data-add` chỉ dùng cho nút thêm mới; thao tác đơn khác giữ nguyên chữ trên thanh trên.
 - Nút Sửa, Xoá của dòng ẩn đi và hiện thành mục trong menu `⋯` (dùng `RowEditButton`, `RowDeleteButton`; nút biểu tượng riêng thì thêm `data-row-icon`, `data-row-label`). Menu trượt từ đáy lên.
 - Mỗi dòng danh sách có link riêng (menu `⋯` → "Sao chép link", "Chia sẻ qua Telegram"). Dòng có trang chi tiết thì gắn `data-record-href="/<mục>/<id>"` lên `<tr>`/`<li>` (hoặc có thẻ `<a>` chứa mã bản ghi). Dòng không có trang chi tiết thì không phải làm gì: link tự thành `<trang>#dong=<mã dòng>`, mở ra sẽ cuộn tới và nháy sáng đúng dòng (mã lấy từ `data-record-id`, không có thì băm nội dung dòng; xử lý ở `telegram-record-share.tsx`). Dòng đổi nội dung hoặc nằm ở trang khác của danh sách thì link chỉ mở được trang và báo không thấy dòng.
-- Mọi hàng chuyển mục (tab, `ParamChips`, `FilterChips`, chọn năm) cùng một kiểu chữ gạch chân, vuốt ngang; hàng tự viết thì thêm `data-tabrow`. Đổi kiểu xem thì truyền `icon` cho `ParamChips` để còn nút icon.
+- Mọi hàng chuyển mục (tab, `ParamChips`, chọn năm) cùng một kiểu chữ gạch chân, vuốt ngang; hàng tự viết thì thêm `data-tabrow`. Đổi kiểu xem thì truyền `icon` cho `ParamChips` để còn nút icon.
 - Trong `data-filters`, chip cao 36px; nút "Bộ lọc" (`data-filter-button`) đứng đầu hàng và chỉ còn icon khi có chip khác. Phân trang chỉ hiện khi có hơn một trang.
 - Lịch & chấm công: điện thoại dùng dải ngày và danh sách người theo bộ phận (`timesheet-mobile.tsx`, bấm hoặc vuốt ngang để đổi ngày); lịch tháng, bảng và kéo thả chỉ có trên máy tính.
 - Bảng danh sách thêm `data-cards` và `<CardLabels />`, không để kéo ngang. Mô tả dưới tiêu đề trang ẩn bằng `max-md:hidden`.
@@ -425,7 +428,7 @@ Mọi danh sách dùng chung một kiểu (`src/components/row-actions.tsx`), kh
 
 - **Vị trí:** bảng ngắn: cột cuối của dòng, canh sát phải. Bảng rộng cuộn ngang (Hoá đơn, Hợp đồng, Khách thuê, Thu chi, Mua hàng, Ứng lương, Vi phạm, Duyệt): cột thao tác ở **đầu dòng** (sau ô chọn nếu có), canh trái, để không bị đẩy ra ngoài màn hình. Vẫn giữ thứ tự bên dưới, chỉ đổi chỗ cột.
 - **Thứ tự:** việc chính bằng chữ (`RowPrimaryButton`: Thối tiền, Ghi đã làm, Giao xử lý, Duyệt, Thu tiền…) trước, rồi menu ⋯ (`RowMoreMenu`) gom các việc phụ (nhân bản, lưu trữ, thanh lý…), rồi biểu tượng **Sửa**, rồi biểu tượng **Xoá** ở ngoài cùng. Không dùng biểu tượng riêng cho việc chính.
-- **Ngoại lệ, Quỹ tiền mặt ngắn hạn và Đề nghị chi:** mỗi dòng chỉ một việc chính; Sửa, Xoá (và Từ chối) nằm trong ⋯. Đề nghị chi đặt cụm này ở cuối dòng.
+- **Ngoại lệ, Quỹ tiền mặt ngắn hạn và Đề nghị chi:** mỗi dòng chỉ một việc chính; Sửa, Xoá (Quỹ tiền mặt: và Từ chối) nằm trong ⋯. Đề nghị chi đặt cụm này ở cuối dòng.
 - **Hình thức:** Sửa và Xoá luôn là biểu tượng ghost cỡ `icon-sm` (`RowEditButton`, `RowDeleteButton`, hoặc `RowEditLink` khi sửa ở route riêng), có `aria-label` và tooltip. Xoá chỉ đỏ khi rê chuột. Nút chữ chỉ dành cho việc chính của dòng.
 - **Trong popup hoặc trang chi tiết:** nút chữ không biểu tượng, dùng `DetailEditButton` rồi `DetailDeleteButton` (viền và chữ đỏ nhạt), việc chính (nếu có) sau cùng.
 - **Gỡ một mục khỏi danh sách đang chọn** (tài sản đã chọn, ảnh, người ở, sự cố tham khảo): `RowRemoveButton` (dấu X). Không dùng cho xoá dữ liệu thật.
@@ -437,7 +440,7 @@ Mọi danh sách dùng chung một kiểu (`src/components/row-actions.tsx`), kh
 - **Màu trạng thái:** dùng `StatusChip tone="ok|warn|danger|muted"` (`src/components/status-chip.tsx`), màu lấy từ biến `--status-*` trong `globals.css`. ok = tốt, đã thu đủ, còn xa; warn = sắp hạn, nợ một phần; danger = quá hạn, khẩn cấp, hỏng; muted = nháp, đã tắt, đã thanh lý. Chỗ mới không viết cứng `rose/amber/emerald`; chỗ cũ chuyển dần.
 - **Cỡ chữ:** tối thiểu 12px (`text-xs`), kể cả chip và dòng phụ.
 - **Thẻ (tag) trong bảng:** mọi thẻ cùng một cỡ `TAG_SIZE` (`status-chip.tsx`): bo tròn, cao 22px, `h-5.5 px-2 text-xs leading-none font-medium`, luôn có viền (không viền thì `border-transparent`), không xuống dòng. Trạng thái dùng `StatusChip tone="ok|warn|danger|muted|info"`; nhãn phân loại không có nghĩa trạng thái (loại đơn, vị trí, liên hệ) dùng `tone="plain"`; riêng cột Loại ở trang Duyệt tô mỗi loại một màu (`blue`, `violet`, `pink`, không trùng màu trạng thái) để nhìn là tách được. Thẻ là nút bấm (đổi trạng thái) lấy `TAG_SIZE` và `TAG_TONE`. Mỗi cột một ý: không ghép cơ sở vào vị trí, không ghép mã vào nội dung; thẻ chỉ chứa một giá trị. Trang Duyệt gộp ba loại đơn khác trường cũng mỗi cột một ý (loại, mã, nội dung, số tiền, cơ sở, chi tiết, người gửi, ngày — số tiền đứng sớm để thấy được mà không phải cuộn; tab Lịch sử thêm trạng thái, người xử lý, ngày xử lý, lý do từ chối), cột không dòng nào có dữ liệu thì ẩn. Chữ dài (cơ sở, chi tiết, nội dung) cắt gọn, rê chuột hiện đủ. Chỗ mới không tự viết `rounded-* px-* py-0.5`.
-- **Đầu trang:** `PageHeader` (`src/components/page-header.tsx`): tiêu đề, một dòng mô tả, một nút chính đặc. Thứ tự cả trang: đầu trang, dải tổng quan, tab, bộ lọc, bảng.
+- **Đầu trang:** một `PageHeader` duy nhất (`src/components/page-header.tsx`): tiêu đề, một dòng mô tả nếu cần (ẩn trên điện thoại), thao tác bên phải (`actions`, gom vào dấu + trên điện thoại bằng `addMenu`), một nút chính đặc. Thứ tự cả trang: đầu trang, dải tổng quan, tab, bộ lọc, bảng.
 - **Bảng thành thẻ dưới `lg`:** thêm thuộc tính `data-cards` vào `<table>`; `TableCards` gắn nhãn từ tiêu đề cột và CSS trong `globals.css` đổi mỗi dòng thành thẻ 2 cột. Ô không có tiêu đề (thao tác, ô chọn) chiếm cả hàng.
 - **Biển phòng (`RoomPlate`, `src/components/room-plate.tsx`):** dòng nào gắn với một phòng thì trên điện thoại mở đầu bằng biển phòng (số phòng to, toà nhỏ), dùng chung ở Nhắc việc, Khách hàng, Hợp đồng, Chỉ số, Hoá đơn, Tài sản và hai sổ thu chi. Màu chỉ dùng cho trạng thái cần để ý (`danger`, `ending`, `deposit`); bình thường là `plain`, không có phòng là `none`.
 - **Việc chính trên thẻ** là nút đủ to để bấm bằng ngón cái (Thu tiền, Gọi, Ghi đã làm, Chi tiền); trạng thái bình thường không nhắc lại.

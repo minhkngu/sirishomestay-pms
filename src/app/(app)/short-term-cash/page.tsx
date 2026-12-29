@@ -28,7 +28,7 @@ export default async function ShortTermCashPage({
 }) {
   const ctx = await getAccessContext()
   try {
-    assertCanView(ctx, 'short_term_cash')
+    assertCanView(ctx, 'operating_cash')
   } catch {
     notFound()
   }
@@ -81,13 +81,13 @@ export default async function ShortTermCashPage({
       facilities={facs.map((f) => ({ id: f.id, code: f.code, name: f.name, commonLocations: f.commonLocations }))}
       rooms={rooms.map((r) => ({ id: r.id, code: r.code, facilityId: r.facilityId }))}
       stays={stays}
-      canPickCustomer={canView(ctx, 'tenants')}
+      canPickCustomer={canView(ctx, 'customers')}
       staff={staff}
       currentUserId={ctx.userId}
-      deleteFacilityIds={facs.filter((f) => canDelete(ctx, 'short_term_cash', f.id)).map((f) => f.id)}
-      canDeleteGlobal={seesAllFacilities(ctx) && canDelete(ctx, 'short_term_cash')}
-      editFacilityIds={facs.filter((f) => can(ctx, 'short_term_cash', f.id)).map((f) => f.id)}
-      canEditGlobal={seesAllFacilities(ctx) && can(ctx, 'short_term_cash')}
+      deleteFacilityIds={facs.filter((f) => canDelete(ctx, 'operating_cash', f.id)).map((f) => f.id)}
+      canDeleteGlobal={seesAllFacilities(ctx) && canDelete(ctx, 'operating_cash')}
+      editFacilityIds={facs.filter((f) => can(ctx, 'operating_cash', f.id)).map((f) => f.id)}
+      canEditGlobal={seesAllFacilities(ctx) && can(ctx, 'operating_cash')}
       canViewPurchases={canView(ctx, 'purchasing')}
       canEditPurchases={can(ctx, 'purchasing')}
       canDeletePurchases={canDelete(ctx, 'purchasing')}

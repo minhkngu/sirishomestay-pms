@@ -1,5 +1,6 @@
 'use client'
 
+import { approvalSent } from '@/components/approval-sent'
 import { RowDeleteButton } from '@/components/row-actions'
 import { DateField } from '@/components/date-field'
 import { useRouter } from 'next/navigation'
@@ -181,6 +182,10 @@ export function TerminationWizard({
     if (hasLiveError) return
     start(async () => {
       const r = await (variant ? variant.submit(input) : createTerminationAction(leaseId, input))
+      if (approvalSent(r)) {
+        router.refresh()
+        return void onCompleted?.()
+      }
       if (!r.ok) {
         toast.error(r.error)
         return

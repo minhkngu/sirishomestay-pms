@@ -250,14 +250,13 @@ type RowExtrasMenuState = {
   top: number
   left: number
   canHistory: boolean
-  canShare: boolean
 }
 
 /**
  * Luôn gắn menu thao tác phụ (`⋯`: Lịch sử chỉnh sửa, Chia sẻ qua Telegram) vào từng dòng dữ liệu.
  * Bấm vào chia sẻ sẽ mở popup chọn nhóm Telegram đã duyệt hoặc người trong tổ chức để gửi nhanh.
  */
-export function TelegramRecordShare({ enabled = true }: { enabled?: boolean }) {
+export function TelegramRecordShare() {
   const pathname = usePathname()
   const [draft, setDraft] = useState<ShareDraft | null>(null)
   const [extrasMenu, setExtrasMenu] = useState<RowExtrasMenuState | null>(null)
@@ -277,9 +276,8 @@ export function TelegramRecordShare({ enabled = true }: { enabled?: boolean }) {
   const isExcludedPath = pathname === '/'
 
   useEffect(() => {
-    const shareActive = enabled && !isExcludedPath
     const extrasActive = !isExcludedPath
-    document.documentElement.dataset.telegramShare = shareActive ? 'on' : 'off'
+    document.documentElement.dataset.telegramShare = extrasActive ? 'on' : 'off'
     document.documentElement.dataset.rowExtras = extrasActive ? 'on' : 'off'
     const main = document.querySelector('main')
     if (!extrasActive) {
@@ -314,21 +312,20 @@ export function TelegramRecordShare({ enabled = true }: { enabled?: boolean }) {
       observer.disconnect()
       if (raf) cancelAnimationFrame(raf)
     }
-  }, [enabled, isExcludedPath, pathname])
+  }, [isExcludedPath, pathname])
 
   useEffect(() => {
     const onMenu = (e: Event) => {
       const detail = (e as CustomEvent<{ el?: HTMLElement; rect?: DOMRect }>).detail
       if (!detail?.el || !detail.rect || isExcludedPath) return
       const canHistory = document.documentElement.dataset.rowHistory !== 'off' && hasRowRecordId(detail.el)
-      const canShare = enabled
       const left = Math.min(Math.max(8, detail.rect.right - 208), window.innerWidth - 216)
       const top = Math.min(detail.rect.bottom + 6, window.innerHeight - 110)
-      setExtrasMenu({ path: pathname, el: detail.el, top, left, canHistory, canShare })
+      setExtrasMenu({ path: pathname, el: detail.el, top, left, canHistory })
     }
     window.addEventListener('siris:row-extras-menu', onMenu)
     return () => window.removeEventListener('siris:row-extras-menu', onMenu)
-  }, [enabled, isExcludedPath, pathname])
+  }, [isExcludedPath, pathname])
 
   // Mở link riêng của dòng (`#dong=...`): chờ dòng hiện ra rồi cuộn tới, nháy sáng
   useEffect(() => {
@@ -480,21 +477,19 @@ export function TelegramRecordShare({ enabled = true }: { enabled?: boolean }) {
               Lịch sử chỉnh sửa
             </button>
           )}
-          {activeMenu.canShare && (
-            <button
-              type="button"
-              role="menuitem"
-              className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-accent hover:text-accent-foreground"
-              onClick={() => {
-                const el = activeMenu.el
-                setExtrasMenu(null)
-                openShare(el)
-              }}
-            >
-              <PaperPlane className="size-4 text-muted-foreground" />
-              Chia sẻ qua Telegram
-            </button>
-          )}
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-accent hover:text-accent-foreground"
+            onClick={() => {
+              const el = activeMenu.el
+              setExtrasMenu(null)
+              openShare(el)
+            }}
+          >
+            <PaperPlane className="size-4 text-muted-foreground" />
+            Chia sẻ qua Telegram
+          </button>
           <button
             type="button"
             role="menuitem"

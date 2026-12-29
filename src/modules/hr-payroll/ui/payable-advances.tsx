@@ -3,10 +3,10 @@
 import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { DeleteButton } from '@/components/delete-button'
-import { RowActions, RowEditButton, RowMoreMenu, RowPrimaryButton } from '@/components/row-actions'
+import { RowActions, RowMoreMenu, RowPrimaryButton, type RowMenuItem } from '@/components/row-actions'
 import { CardLabels } from '@/components/table-cards'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { useConfirm } from '@/components/use-confirm'
 import { formatDateVN } from '@/domain/dates'
 import { formatVND } from '@/domain/money'
 import { PAYMENT_METHOD_DISPLAY_LABELS } from '@/domain/payment-labels'
@@ -36,8 +36,40 @@ export function PayableAdvances({
   const [payingId, setPayingId] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [changing, startChange] = useTransition()
+  const { ask, dialog: confirmDialog } = useConfirm()
   if (!rows.length) return null
   const paid = status === 'paid'
+  const run = (action: () => Promise<{ ok: true } | { ok: false; error: string }>, done?: string) =>
+    startChange(async () => {
+      const res = await action()
+      if (!res.ok) toast.error(res.error)
+      else if (done) toast.success(done)
+    })
+  /** Việc phụ của dòng nằm cả trong ⋯, như bảng phiếu chi. */
+  const menuOf = (row: Row): RowMenuItem[] => [
+    { key: 'edit', label: 'Sửa', onSelect: () => setEditingId(row.id) },
+    ...(paid
+      ? [
+          {
+            key: 'pending',
+            label: 'Chuyển về chờ chi',
+            disabled: changing,
+            onSelect: () => run(() => setSalaryAdvanceStatusAction({ id: row.id, status: 'pending' })),
+          },
+        ]
+      : []),
+    {
+      key: 'delete',
+      label: 'Xoá',
+      disabled: changing,
+      onSelect: () =>
+        ask({
+          title: 'Xoá khoản ứng này?',
+          description: `${row.name}, ngày ${formatDateVN(row.paidOn)}, ${formatVND(row.amount)} ₫. Ảnh biên nhận cũng bị xoá.`,
+          onConfirm: () => run(() => deleteSalaryAdvanceAction(row.id), 'Đã xoá'),
+        }),
+    },
+  ]
   const paying = rows.find((row) => row.id === payingId)
   const editing = rows.find((row) => row.id === editingId)
   const total = rows.reduce((sum, row) => sum + row.amount, 0)
@@ -64,8 +96,8 @@ export function PayableAdvances({
           <TableHeader>
             <TableRow>
               <TableHead>Nhân viên</TableHead>
-              <TableHead>Ngày ứng</TableHead>
-              <TableHead>Hình thức chi</TableHead>
+              <TableHead>{paid ? 'Ngày chi' : 'Ngày ứng'}</TableHead>
+              {paid && <TableHead>Hình thức chi</TableHead>}
               <TableHead className="text-right">Số tiền</TableHead>
               <TableHead aria-label="Thao tác" />
             </TableRow>
@@ -77,40 +109,15 @@ export function PayableAdvances({
                   {row.name}
                 </TableCell>
                 <TableCell data-m="meta">{formatDateVN(row.paidOn)}</TableCell>
-                <TableCell data-m="meta">{(paid && PAYMENT_METHOD_DISPLAY_LABELS[row.method]) || '—'}</TableCell>
+                {paid && <TableCell data-m="meta">{PAYMENT_METHOD_DISPLAY_LABELS[row.method] || '—'}</TableCell>}
                 <TableCell data-m="value" className="text-right font-semibold">
                   {formatVND(row.amount)}
+                  <span className="lg:hidden"> ₫</span>
                 </TableCell>
                 <TableCell data-m="tools">
                   <RowActions share={false}>
-                    {!paid && <RowPrimaryButton onClick={() => setPayingId(row.id)}>Đã chi</RowPrimaryButton>}
-                    {employees && (
-                      <>
-                        {paid && (
-                          <RowMoreMenu
-                            items={[
-                              {
-                                key: 'pending',
-                                label: 'Chuyển về chờ chi',
-                                disabled: changing,
-                                onSelect: () =>
-                                  startChange(async () => {
-                                    const res = await setSalaryAdvanceStatusAction({ id: row.id, status: 'pending' })
-                                    if (!res.ok) toast.error(res.error)
-                                  }),
-                              },
-                            ]}
-                          />
-                        )}
-                        <RowEditButton label="Sửa khoản ứng" onClick={() => setEditingId(row.id)} />
-                        <DeleteButton
-                          label="Xoá khoản ứng"
-                          title="Xoá khoản ứng này?"
-                          description={`${row.name}, ngày ${formatDateVN(row.paidOn)}, ${formatVND(row.amount)} ₫. Ảnh biên nhận cũng bị xoá.`}
-                          action={() => deleteSalaryAdvanceAction(row.id)}
-                        />
-                      </>
-                    )}
+                    {!paid && <RowPrimaryButton onClick={() => setPayingId(row.id)}>Xác nhận đã chi</RowPrimaryButton>}
+                    {employees && <RowMoreMenu label={`Thao tác khác ${row.name}`} items={menuOf(row)} />}
                   </RowActions>
                 </TableCell>
               </TableRow>
@@ -138,6 +145,7 @@ export function PayableAdvances({
           onClose={() => setEditingId(null)}
         />
       )}
+      {confirmDialog}
     </section>
   )
 }

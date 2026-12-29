@@ -11,6 +11,7 @@ import { TimesheetMobile } from './timesheet-mobile'
 
 export function TimesheetViews({
   sheet,
+  around,
   today,
   mode,
   records,
@@ -25,6 +26,7 @@ export function TimesheetViews({
   onMove,
 }: {
   sheet: Timesheet
+  around: readonly Timesheet[]
   today: string
   mode: 'calendar' | 'list'
   records: AttendanceRecord[] | null
@@ -114,6 +116,7 @@ export function TimesheetViews({
       <div className="max-md:hidden">
         {mode === 'calendar' ? (
           <ShiftCalendar
+            around={around}
             sheet={sheet}
             shifts={shifts}
             employees={employees}

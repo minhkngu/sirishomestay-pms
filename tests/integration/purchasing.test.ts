@@ -69,7 +69,7 @@ describe('mua hàng theo lô 1-N', () => {
     ).id
   })
 
-  const balance = async () => (await listCashFundOverview(db, ctxOf(['short_term_cash'], [fa]))).summary.currentBalance
+  const balance = async () => (await listCashFundOverview(db, ctxOf(['operating_cash'], [fa]))).summary.currentBalance
 
   it('luồng đủ lô 10 máy lạnh: tạo, cọc, thanh toán, nhập kho sinh 10 tài sản, phân bổ từng phần và truy xuất ngược', async () => {
     const buyer = ctxOf(['assets', 'purchasing'], [fa])
@@ -189,13 +189,13 @@ describe('mua hàng theo lô 1-N', () => {
   })
 
   it('quyền Mua hàng tách khỏi Tài sản: chỉ một trong hai thì không đủ để mua và nhập kho', async () => {
-    const assetOnly = ctxOf(['assets', 'assets_view', 'assets_delete'], [fa])
+    const assetOnly = ctxOf(['assets', 'assets:view', 'assets:delete'], [fa])
     await expect(listPurchases(db, assetOnly, {})).rejects.toThrow(ForbiddenError)
     await expect(createPurchase(db, assetOnly, { modelId: acModelId, facilityId: fa, quantity: 1 })).rejects.toThrow(
       ForbiddenError,
     )
 
-    const buyOnly = ctxOf(['purchasing', 'purchasing_delete'], [fa])
+    const buyOnly = ctxOf(['purchasing', 'purchasing:delete'], [fa])
     const { purchaseId } = await createPurchase(db, buyOnly, { modelId: acModelId, facilityId: fa, quantity: 2 })
     expect(await listPurchases(db, buyOnly, {})).toHaveLength(1)
     // Nhận hàng sinh tài sản nên người chỉ có quyền Mua hàng chưa nhập kho được.
@@ -204,19 +204,19 @@ describe('mua hàng theo lô 1-N', () => {
     // Người chỉ xem tài sản không thấy lô mua; người xem mua hàng thì thấy nguồn gốc từ tài sản.
     await receivePurchase(db, ctxOf(['assets', 'purchasing'], [fa]), { purchaseId, receivedOn: '2026-11-27' })
     const [asset] = await db.select().from(assets).where(eq(assets.purchaseId, purchaseId))
-    const assetViewer = ctxOf(['assets_view'], [fa])
+    const assetViewer = ctxOf(['assets:view'], [fa])
     await expect(getPurchaseForAsset(db, assetViewer, asset.id)).rejects.toThrow(ForbiddenError)
     await expect(listPurchases(db, assetViewer, {})).rejects.toThrow(ForbiddenError)
-    const buyViewer = ctxOf(['purchasing_view'], [fa])
+    const buyViewer = ctxOf(['purchasing:view'], [fa])
     expect((await getPurchaseForAsset(db, buyViewer, asset.id))?.item.id).toBe(purchaseId)
     // Xoá lô cần quyền Xoá Mua hàng, quyền Xoá tài sản không thay được.
-    await expect(deletePurchase(db, ctxOf(['purchasing', 'assets_delete'], [fa]), purchaseId)).rejects.toThrow(
+    await expect(deletePurchase(db, ctxOf(['purchasing', 'assets:delete'], [fa]), purchaseId)).rejects.toThrow(
       ForbiddenError,
     )
   })
 
   it('xoá khoản chi trả lại số dư quỹ và xoá dòng lịch sử', async () => {
-    const buyer = ctxOf(['assets', 'assets_delete', 'purchasing', 'purchasing_delete'], [fa])
+    const buyer = ctxOf(['assets', 'assets:delete', 'purchasing', 'purchasing:delete'], [fa])
     const start = await balance()
     const { purchaseId } = await createPurchase(db, buyer, {
       modelId: acModelId,
@@ -239,7 +239,7 @@ describe('mua hàng theo lô 1-N', () => {
   })
 
   it('xoá lô hàng còn khoản chi hoặc đã nhập kho bị chặn; chưa chi và chưa nhập thì xoá được', async () => {
-    const buyer = ctxOf(['assets', 'assets_delete', 'purchasing', 'purchasing_delete'], [fa])
+    const buyer = ctxOf(['assets', 'assets:delete', 'purchasing', 'purchasing:delete'], [fa])
     const { purchaseId } = await createPurchase(db, buyer, { modelId: acModelId, facilityId: fa, quantity: 2 })
     const cash = await spendOnPurchase(db, buyer, {
       purchaseId,
@@ -282,9 +282,9 @@ describe('mua hàng theo lô 1-N', () => {
   })
 
   it('lô Chung (không thuộc cơ sở nào): chỉ người có phạm vi tất cả cơ sở được tạo, xoá; người một cơ sở thì không', async () => {
-    const one = ctxOf(['assets', 'purchasing', 'purchasing_delete'], [fa])
-    const both = ctxOf(['assets', 'purchasing', 'purchasing_delete'], [fa, fb])
-    const all = { ...ctxOf(['assets', 'purchasing', 'purchasing_delete'], [fa]), allFacilities: true }
+    const one = ctxOf(['assets', 'purchasing', 'purchasing:delete'], [fa])
+    const both = ctxOf(['assets', 'purchasing', 'purchasing:delete'], [fa, fb])
+    const all = { ...ctxOf(['assets', 'purchasing', 'purchasing:delete'], [fa]), allFacilities: true }
     const input = { modelId: acModelId, quantity: 1, unitPrice: 8_000_000 }
     await expect(createPurchase(db, one, input)).rejects.toThrow(NotFoundError)
     const { purchaseId } = await createPurchase(db, all, input)

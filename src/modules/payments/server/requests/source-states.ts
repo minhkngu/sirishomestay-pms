@@ -16,7 +16,7 @@ const SOURCES: Partial<
   incident: { table: incidents, permission: 'incidents' },
   maintenance: { table: maintenanceLogs, permission: 'maintenance' },
   purchase: { table: purchases, permission: 'purchasing' },
-  advance: { table: shortTermCashTransactions, permission: 'short_term_cash' },
+  advance: { table: shortTermCashTransactions, permission: 'operating_cash' },
 }
 
 /** Trạng thái nguồn của từng dòng, cùng thứ tự với `lines`; `null` là khoản nhập tay. */

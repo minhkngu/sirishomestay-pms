@@ -278,6 +278,8 @@ export function TransactionDialog({
         const res = editing
           ? await updateCashTransactionAction(editing.id, payload)
           : await createCashTransactionAction(payload)
+        // Đã gửi duyệt thì đóng hộp thoại; `useRun` lo phần thông báo.
+        if (!res.ok && 'sent' in res && res.sent) onOpenChange(false)
         if (!res.ok) return res
         txId = editing ? editing.id : res.data.id
       }

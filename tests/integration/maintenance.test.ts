@@ -127,12 +127,12 @@ describe('việc bảo trì, vệ sinh định kỳ', () => {
     const ctx = ctxOf(['maintenance'], [fa])
     const j = await createJob(db, ctx, job())
     await expect(deleteJob(db, ctx, j.id)).rejects.toThrow(ForbiddenError)
-    await deleteJob(db, ctxOf(['maintenance', 'maintenance_delete'], [fa]), j.id)
+    await deleteJob(db, ctxOf(['maintenance', 'maintenance:delete'], [fa]), j.id)
     expect(await listJobs(db, ctx, { tab: 'all' })).toHaveLength(0)
   })
 
   it('việc định kỳ có người liên hệ phụ trách: gắn khi tạo, sửa lại, hiện ở danh sách và gỡ khi xoá việc', async () => {
-    const ctx = ctxOf(['maintenance', 'contacts', 'contacts_delete', 'maintenance_delete'], [fa])
+    const ctx = ctxOf(['maintenance', 'contacts', 'contacts:delete', 'maintenance:delete'], [fa])
     const tu = await createContact(db, ctx, { name: 'Anh Tư', phone: '0903112233', group: 'electrician' })
     const nam = await createContact(db, ctx, { name: 'Anh Năm', phone: '0903555666', group: 'plumber' })
     const j = await createJob(db, ctx, job({ contactIds: [tu.id] }))

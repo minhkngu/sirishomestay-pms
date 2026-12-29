@@ -433,10 +433,10 @@ export function ReadingGrid({
                       <th className="px-4 py-2.5 text-left font-normal">Phòng</th>
                       <th className="px-4 py-2.5 text-left font-normal">Đồng hồ</th>
                       <th className="px-4 py-2.5 text-right font-normal">
-                        Số đầu kỳ<div className="text-xs text-muted-foreground/80">chốt gần nhất</div>
+                        Số đầu kỳ<div className="text-xs text-muted-foreground">chốt gần nhất</div>
                       </th>
                       <th className="px-4 py-2.5 text-right font-medium text-foreground">
-                        Số cuối kỳ<div className="text-xs font-normal text-muted-foreground/80">{closingLabel}</div>
+                        Số cuối kỳ<div className="text-xs font-normal text-muted-foreground">{closingLabel}</div>
                       </th>
                       <th className="px-4 py-2.5 text-right font-normal">Tiêu thụ</th>
                       <th className="w-10 px-2 py-2.5" aria-label="Thao tác" />
@@ -456,7 +456,7 @@ export function ReadingGrid({
                           <>
                             <td className="px-4 py-2.5 text-right align-top tabular-nums text-muted-foreground">
                               <div>{openingInput(item.cell)}</div>
-                              <div className="mt-0.5 text-xs text-muted-foreground/80">{openingDate(item.cell)}</div>
+                              <div className="mt-0.5 text-xs text-muted-foreground">{openingDate(item.cell)}</div>
                             </td>
                             <td className="px-4 py-2.5 text-right align-top">{closingInput(item)}</td>
                             <td className="px-4 py-2.5 text-right align-top tabular-nums text-foreground">
@@ -507,7 +507,7 @@ export function ReadingGrid({
                         <div>
                           <div className="text-muted-foreground">Số đầu kỳ</div>
                           <div className="mt-1">{openingInput(item.cell)}</div>
-                          <div className="mt-1 text-xs leading-snug text-muted-foreground/80">
+                          <div className="mt-1 text-xs leading-snug text-muted-foreground">
                             {openingDate(item.cell)}
                           </div>
                         </div>

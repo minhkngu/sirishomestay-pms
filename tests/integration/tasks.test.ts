@@ -39,7 +39,7 @@ describe('giao việc', () => {
   const staff = crypto.randomUUID()
   const other = crypto.randomUUID()
   const admin = crypto.randomUUID()
-  const manager = ctxOf(boss, ['tasks'])
+  const manager = ctxOf(boss, ['tasks.create'])
   const worker = ctxOf(staff)
   const stranger = ctxOf(other)
   const input = (extra: Record<string, unknown> = {}) => ({
@@ -324,7 +324,7 @@ describe('giao việc', () => {
       const seen = await getTask(db, worker, id)
       expect(seen.assignees.map((p) => p.id)).toEqual([staff])
       expect(seen.contacts).toMatchObject([{ name: 'Anh Tư thợ điện', phone: '0901', bankAccount: '' }])
-      expect((await getTask(db, ctxOf(staff, ['contacts_view']), id)).contacts[0].bankAccount).toBe('123456')
+      expect((await getTask(db, ctxOf(staff, ['contacts:view']), id)).contacts[0].bankAccount).toBe('123456')
       // Không gửi danh sách thợ thì giữ nguyên.
       await updateTask(db, worker, id, input({ title: 'Đổi' }))
       expect((await getTask(db, worker, id)).contacts).toHaveLength(1)

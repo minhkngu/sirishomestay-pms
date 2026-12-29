@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { facilities, userPermissions, userProfiles } from '@/db'
+import { facilities, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { createContact, listLinksOfContact } from '@/modules/contacts'
@@ -10,6 +10,7 @@ import {
   updateIncident,
 } from '@/modules/leasing/server/incidents/service'
 import { createTestDb } from '../helpers/db'
+import { grantPermissions } from '../../scripts/seed/grant'
 
 // Chỉ người có tên trong sự cố mới xem được: mọi ca đóng vai người thực hiện này.
 const workerId = crypto.randomUUID()
@@ -30,7 +31,7 @@ describe('gắn liên hệ vào sự cố', () => {
     db = await createTestDb()
     fa = (await db.insert(facilities).values({ code: 'A', name: 'A' }).returning())[0].id
     await db.insert(userProfiles).values({ id: workerId, email: 'w@x.com', fullName: 'Kỹ thuật', allFacilities: true })
-    await db.insert(userPermissions).values({ userId: workerId, permission: 'incidents' })
+    await grantPermissions(db, workerId, ['incidents'])
   })
 
   it('gắn khi báo, sửa lại, và xoá sự cố thì liên kết mất', async () => {

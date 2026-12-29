@@ -354,8 +354,7 @@ test('phí mặc định theo cơ sở tự thêm và có thể xóa hoặc thê
   const [tempRoom] = await openFormWithRooms(page)
   const feeName = `Phí mặc định E2E ${Date.now()}`
   try {
-    await page.goto('/settings')
-    await page.getByRole('tab', { name: 'Phí dịch vụ' }).click()
+    await page.goto('/settings?tab=catalog')
     await page.getByRole('button', { name: 'Thêm loại phí' }).click()
     await page.getByLabel('Tên loại phí').fill(feeName)
     await page.getByLabel('Đơn giá mặc định').fill('18000')
@@ -385,8 +384,7 @@ test('phí mặc định theo cơ sở tự thêm và có thể xóa hoặc thê
     await expect(page.getByRole('button', { name: `Xóa phí ${feeName}` })).toBeVisible()
   } finally {
     page.on('dialog', (dialog) => dialog.accept())
-    await page.goto('/settings')
-    await page.getByRole('tab', { name: 'Phí dịch vụ' }).click()
+    await page.goto('/settings?tab=catalog')
     const card = page.getByRole('listitem', { name: feeName })
     if (await card.count()) {
       await card.getByRole('button', { name: 'Thao tác khác' }).click()

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="source-md" content="front-end-design.md">
+<meta name="doc-group" content="Giao diện">
+<title>Quy tắc thiết kế giao diện</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --paper: #ffffff; --ink: #1d1f23; --muted: #5d6470; --line: #e3e1da;
+    --accent: #2457c5; --accent-soft: #e8eefb;
+    --ok: #1f7a4d; --ok-soft: #e3f3ea; --warn: #9a5b00; --warn-soft: #fbf0dc;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15171b; --paper: #1d2026; --ink: #e9eaee; --muted: #9aa2ae; --line: #2e323a;
+      --accent: #7aa2ff; --accent-soft: #1f2a44;
+      --ok: #5cc98f; --ok-soft: #163225; --warn: #f0b75a; --warn-soft: #3a2c14;
+    }
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 28px 18px 56px; }
+  .kicker { color: var(--accent); font-weight: 600; font-size: 13px; }
+  h1 { font-size: clamp(26px, 4.5vw, 34px); line-height: 1.15; margin: 4px 0 8px; }
+  .lede { font-size: 18px; color: var(--muted); margin: 0 0 12px; max-width: 68ch; }
+  .meta, nav.rel { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+  nav.rel { margin: 14px 0 22px; padding: 10px 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; }
+  nav.rel a { color: var(--accent); text-decoration: none; }
+  nav.rel a.here { color: var(--ink); font-weight: 600; pointer-events: none; }
+  nav.rel .sep { color: var(--line); }
+  .pill { display: inline-block; padding: 1px 10px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); white-space: nowrap; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+  section { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; margin-bottom: 16px; }
+  h2 { font-size: 20px; line-height: 1.3; margin: 0 0 12px; }
+  p { margin: 0 0 10px; max-width: 72ch; }
+  code { font-family: Consolas, monospace; font-size: .9em; background: var(--bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  .tldr { background: var(--accent-soft); border: none; }
+  .tldr ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+  .tldr li { padding-left: 24px; position: relative; font-size: 17px; }
+  .tldr li::before { content: "→"; position: absolute; left: 0; color: var(--accent); font-weight: 700; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .card h3 { margin: 0 0 4px; font-size: 16px; }
+  .card p { margin: 0; font-size: 15px; }
+  figure { margin: 0; }
+  figcaption { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  svg.diagram { width: 100%; max-width: 640px; height: auto; display: block; }
+  .d-box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+  .d-box-accent { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+  .d-text { fill: var(--ink); font-size: 14px; font-family: inherit; }
+  .d-label { fill: var(--muted); font-size: 12px; font-family: inherit; }
+  footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; margin-top: 24px; }
+  footer a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="kicker">Quy tắc</div>
+    <h1>Quy tắc thiết kế giao diện</h1>
+    <p class="lede">Mọi trang Siris theo cùng bố cục, màu và cách dùng trên điện thoại.</p>
+    <div class="meta"><span class="pill">28/12/2026</span><span class="pill ok">Đang áp dụng</span></div>
+  </header>
+
+  <nav class="rel">
+    <a href="index.html">← Tất cả tài liệu</a>
+    <span class="sep">|</span><span>Giao diện:</span>
+    <a class="here" href="front-end-design.html">Quy tắc</a>
+  </nav>
+
+  <section class="tldr">
+    <ul>
+      <li>Trang danh sách có thứ tự cố định: số tổng quan, một thanh lọc, một bảng.</li>
+      <li>Nền <code>#EEF1F5</code>, card trắng; xanh thương hiệu chỉ cho chỗ cần bấm, đang chọn và trạng thái.</li>
+      <li>Điện thoại dùng khung kiểu app; hộp thoại thành tấm trượt từ đáy.</li>
+      <li>Trang Quản trị dùng chung một đầu trang và một mục lục.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Trang danh sách đọc từ trên xuống theo một thứ tự</h2>
+    <figure>
+      <svg class="diagram" viewBox="0 0 640 262" role="img" aria-label="Sáu phần của trang danh sách xếp từ trên xuống">
+        <rect class="d-box" x="10" y="6" width="620" height="34" rx="8"/><text class="d-text" x="26" y="28">Tiêu đề và một dòng mô tả</text><text class="d-label" x="614" y="28" text-anchor="end">mỗi tab một nút chính</text>
+        <rect class="d-box" x="10" y="48" width="620" height="44" rx="8"/><text class="d-text" x="26" y="75">Dải tổng quan</text><text class="d-label" x="614" y="75" text-anchor="end">tính từ dữ liệu đang lọc</text>
+        <rect class="d-box-accent" x="10" y="100" width="300" height="30" rx="8"/><text class="d-text" x="26" y="120">Tab</text>
+        <rect class="d-box" x="10" y="138" width="620" height="30" rx="8"/><text class="d-text" x="26" y="158">Một thanh lọc</text><text class="d-label" x="614" y="158" text-anchor="end">không thêm cây lọc bên cạnh</text>
+        <rect class="d-box" x="10" y="176" width="620" height="44" rx="8"/><text class="d-text" x="26" y="203">Bảng</text><text class="d-label" x="614" y="203" text-anchor="end">tiền căn phải, trạng thái là chip</text>
+        <rect class="d-box" x="330" y="228" width="300" height="28" rx="8"/><text class="d-text" x="346" y="247">Phân trang</text>
+      </svg>
+    </figure>
+  </section>
+
+  <section>
+    <h2>Màu xanh chỉ dành cho chỗ cần chú ý</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Phần</th><th>Cách dùng</th></tr></thead>
+      <tbody>
+        <tr><td>Nền, card</td><td>Nền <code>#EEF1F5</code>, card trắng, viền nhạt</td></tr>
+        <tr><td>Xanh thương hiệu</td><td>Nút chính, tab, mục đang chọn, chip trạng thái</td></tr>
+        <tr><td>Chữ phụ</td><td>Một màu đủ đậm, không làm mờ thêm</td></tr>
+        <tr><td>Không dùng</td><td>Gradient, phát sáng, biểu tượng trong ô màu; bóng đổ chỉ cho hộp nổi</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>Trên điện thoại, trang giống một app</h2>
+    <div class="cards">
+      <div class="card"><h3>Khung</h3><p>Thanh trên có nút quay lại, thanh tab nổi ở đáy, tối đa 4 mục ghim.</p></div>
+      <div class="card"><h3>Hộp thoại</h3><p>Tự thành tấm trượt từ đáy lên.</p></div>
+      <div class="card"><h3>Bảng</h3><p>Mỗi dòng thành thẻ hoặc 2 dòng, không kéo ngang.</p></div>
+      <div class="card"><h3>Thêm mới</h3><p>Nút tròn dấu cộng ở góc dưới phải.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Trang Quản trị: một đầu trang, một mục lục</h2>
+    <figure>
+      <svg class="diagram" viewBox="0 0 640 158" role="img" aria-label="Đầu trang chung ở trên, mục lục bên trái, nội dung bên phải">
+        <rect class="d-box" x="10" y="6" width="620" height="44" rx="8"/><text class="d-text" x="26" y="33">Tên nhóm, một câu mô tả, tab</text>
+        <rect class="d-box-accent" x="10" y="60" width="180" height="92" rx="8"/><text class="d-text" x="26" y="84">Mục lục</text><text class="d-label" x="26" y="106">số lượng hoặc Bật/Tắt</text>
+        <rect class="d-box" x="202" y="60" width="428" height="92" rx="8"/><text class="d-text" x="218" y="84">Nội dung mục đang chọn</text>
+      </svg>
+      <figcaption>Không xếp chồng hai hàng nút chuyển mục.</figcaption>
+    </figure>
+  </section>
+
+  <footer>Chi tiết đầy đủ: <a href="front-end-design.md">front-end-design.md</a>. Cập nhật: 28/12/2026.</footer>
+</div>
+</body>
+</html>

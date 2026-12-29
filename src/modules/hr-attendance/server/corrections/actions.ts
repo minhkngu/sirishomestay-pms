@@ -5,10 +5,8 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { db } from '@/db/client'
 import { toActionResult } from '@/lib/action-result'
-import { runAfterSafe } from '@/lib/telegram/run-after'
 import { parseInput } from '@/lib/zod-errors'
 import { getAccessContext, getStorage } from '@/modules/platform'
-import { notifyCorrectionCancelled, notifyCorrectionDecided, notifyCorrectionSent } from './notify'
 import { saveCorrectionNotice } from './notice'
 import {
   approveCorrection,
@@ -16,7 +14,6 @@ import {
   createCorrection,
   getCorrectionDay,
   rejectCorrection,
-  saveCorrectionApprovers,
   submitCorrection,
 } from './service'
 
@@ -43,17 +40,16 @@ export async function createCorrectionAction(input: unknown) {
 export async function submitCorrectionAction(id: string) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const row = await submitCorrection(db, ctx, idOf(id))
-    runAfterSafe(() => notifyCorrectionSent(db, row, ctx))
+    const { status } = await submitCorrection(db, ctx, idOf(id))
     revalidate()
+    return { applied: status === 'approved' }
   })
 }
 
 export async function cancelCorrectionAction(id: string) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const row = await cancelCorrection(db, ctx, getStorage(), idOf(id))
-    runAfterSafe(() => notifyCorrectionCancelled(row))
+    await cancelCorrection(db, ctx, getStorage(), idOf(id))
     revalidate()
   })
 }
@@ -61,8 +57,7 @@ export async function cancelCorrectionAction(id: string) {
 export async function approveCorrectionAction(id: string) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const row = await approveCorrection(db, ctx, idOf(id))
-    runAfterSafe(() => notifyCorrectionDecided(db, row, ctx))
+    await approveCorrection(db, ctx, idOf(id))
     revalidate()
   })
 }
@@ -70,8 +65,7 @@ export async function approveCorrectionAction(id: string) {
 export async function rejectCorrectionAction(input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
-    const row = await rejectCorrection(db, ctx, input)
-    runAfterSafe(() => notifyCorrectionDecided(db, row, ctx))
+    await rejectCorrection(db, ctx, input)
     revalidate()
   })
 }
@@ -80,17 +74,7 @@ export async function saveCorrectionNoticeAction(input: unknown) {
   const ctx = await getAccessContext()
   return toActionResult(async () => {
     const notice = await saveCorrectionNotice(db, ctx, input)
-    revalidatePath('/settings')
+    revalidatePath('/workflows/telegram')
     return notice
-  })
-}
-
-export async function saveCorrectionApproversAction(input: unknown) {
-  const ctx = await getAccessContext()
-  return toActionResult(async () => {
-    const userIds = await saveCorrectionApprovers(db, ctx, input)
-    revalidatePath('/settings')
-    revalidatePath('/approvals')
-    return { userIds }
   })
 }

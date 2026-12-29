@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { customerReviewItems, facilities, shortTermGuests, shortTermStays, tenants } from '@/db'
+import { facilities, shortTermGuests, shortTermStays, tenants } from '@/db'
 import { eq } from 'drizzle-orm'
 import { createTestDb } from '../helpers/db'
 import type { DB } from '@/db/client'
@@ -68,34 +68,6 @@ describe('hồ sơ khách dùng chung: ràng buộc dữ liệu', () => {
           .values({ stayId, fullName: 'x', ...over })
           .returning()
       )[0]
-
-    it('mục chờ chỉ có một dòng nguồn (chưa có hồ sơ nào); trùng nguồn và lý do khi còn mở bị chặn, đóng rồi tạo lại được', async () => {
-      const stay = await mkStay()
-      const g = await mkGuest(stay.id)
-      const base = {
-        kind: 'out_of_scope' as const,
-        sourceTable: 'short_term_guests' as const,
-        sourceId: g.id,
-        stayId: stay.id,
-      }
-      const [first] = await db.insert(customerReviewItems).values(base).returning()
-      expect(first.tenantAId).toBeNull()
-      await expect(db.insert(customerReviewItems).values(base)).rejects.toThrow()
-      await db
-        .insert(customerReviewItems)
-        .values({ ...base, kind: 'duplicate_in_stay' })
-        .returning()
-      await db
-        .update(customerReviewItems)
-        .set({ status: 'resolved', decision: 'rejected', decidedAt: new Date() })
-        .where(eq(customerReviewItems.id, first.id))
-      await expect(db.insert(customerReviewItems).values(base)).resolves.toBeDefined()
-      expect((await db.select().from(customerReviewItems)).length).toBe(3)
-    })
-
-    it('mục chờ phải có hồ sơ hoặc dòng nguồn', async () => {
-      await expect(db.insert(customerReviewItems).values({ kind: 'possible_duplicate' })).rejects.toThrow()
-    })
 
     it('dòng trùng đã xác nhận trỏ dòng chính cùng lượt, không tự trỏ, không trỏ lượt khác, không mang mã khách', async () => {
       const s1 = await mkStay()

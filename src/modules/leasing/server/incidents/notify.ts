@@ -55,6 +55,12 @@ async function send(
       startParam: `inc_${inc.id}`,
     }),
     ...extra,
+    web: {
+      eventType: `incident_${notice.kind}`,
+      href: `/incidents/${inc.id}`,
+      tableKey: 'incidents',
+      actorId: ctx.userId,
+    },
   })
 }
 

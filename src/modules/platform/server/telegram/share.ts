@@ -2,102 +2,49 @@ import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm'
 import { z } from 'zod'
 import { telegramGroups, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
-import { assertGlobalSettings, canView, type AccessContext, type UsePermission } from '@/domain/access'
+import { canView, type AccessContext, type UsePermission } from '@/domain/access'
 import { ValidationError } from '@/domain/errors'
 import { parseInput } from '@/lib/zod-errors'
 import { recordAudit } from '../audit'
 import { loadAccessContext } from '../session'
-import { readAppSetting, writeAppSetting } from '../settings/service'
 import { currentBotScope, sendTelegramGroupMessage } from '../telegram-notifications'
 
 export const DEFAULT_TELEGRAM_SHARE_TEMPLATE = '📤 {link} — {ghi_chu} · {nguoi_gui}'
 
-export type TelegramShareSettings = {
-  enabled: boolean
-  template: string
-  allowedGroupIds: string[]
-}
-
-export const DEFAULT_TELEGRAM_SHARE_SETTINGS: TelegramShareSettings = {
-  enabled: true,
-  template: DEFAULT_TELEGRAM_SHARE_TEMPLATE,
-  allowedGroupIds: [],
-}
-
-const shareSettingsInput = z.object({
-  enabled: z.boolean(),
-  template: z.string().trim().max(300).default(DEFAULT_TELEGRAM_SHARE_TEMPLATE),
-  allowedGroupIds: z.array(z.uuid()).max(50).default([]),
-})
-
-export async function getTelegramShareSettings(db: Pick<DB, 'select'>): Promise<TelegramShareSettings> {
-  const raw = (await readAppSetting(db, 'telegram_share_settings')) as Partial<TelegramShareSettings> | null
-  if (!raw || typeof raw !== 'object') return DEFAULT_TELEGRAM_SHARE_SETTINGS
-  return {
-    enabled: typeof raw.enabled === 'boolean' ? raw.enabled : true,
-    template:
-      typeof raw.template === 'string' && raw.template.trim() ? raw.template.trim() : DEFAULT_TELEGRAM_SHARE_TEMPLATE,
-    allowedGroupIds: Array.isArray(raw.allowedGroupIds)
-      ? raw.allowedGroupIds.filter((x): x is string => typeof x === 'string')
-      : [],
-  }
-}
-
-export async function saveTelegramShareSettings(
-  db: DB,
-  ctx: AccessContext,
-  input: unknown,
-): Promise<TelegramShareSettings> {
-  assertGlobalSettings(ctx)
-  const data = parseInput(shareSettingsInput, input)
-  const next: TelegramShareSettings = {
-    enabled: data.enabled,
-    template: data.template || DEFAULT_TELEGRAM_SHARE_TEMPLATE,
-    allowedGroupIds: [...new Set(data.allowedGroupIds)],
-  }
-  await writeAppSetting(
-    db,
-    ctx,
-    'telegram_share_settings',
-    next,
-    `Cập nhật cài đặt chia sẻ Telegram (${next.enabled ? 'Bật' : 'Tắt'})`,
-  )
-  return next
-}
-
 const ROUTE_VIEW_PERMISSIONS: [string, UsePermission[]][] = [
-  ['/hr/timesheet', ['hr_schedule', 'hr_attendance']],
-  ['/hr/leaves', ['hr_attendance']],
-  ['/hr/overtime', ['hr_attendance']],
+  ['/hr/timesheet', ['hr_timesheet.schedule', 'hr_timesheet.attendance']],
+  ['/hr/leaves', ['hr_timesheet.attendance']],
+  ['/hr/overtime', ['hr_timesheet.attendance']],
   ['/hr/payroll', ['hr_payroll']],
   ['/hr/payments', ['hr_payroll']],
   ['/hr/advances', ['hr_payroll']],
   ['/hr/violations', ['hr_payroll']],
-  ['/hr', ['hr']],
-  ['/my-schedule', ['hr_schedule', 'hr_attendance']],
-  ['/my-leaves', ['hr_attendance']],
-  ['/my-overtime', ['hr_attendance']],
+  ['/hr', ['hr_staff']],
+  ['/my-schedule', ['hr_timesheet.schedule', 'hr_timesheet.attendance']],
+  ['/my-leaves', ['hr_timesheet.attendance']],
+  ['/my-overtime', ['hr_timesheet.attendance']],
   ['/my-payroll', ['hr_payroll']],
   ['/my-advances', ['hr_payroll']],
   ['/my-violations', ['hr_payroll']],
-  ['/finance-cash', ['payments_pay']],
-  ['/payments', ['payments', 'payments_approve', 'payments_pay']],
+  ['/finance-cash', ['payment_requests.pay']],
+  ['/payments', ['payment_requests', 'payment_requests.pay']],
   ['/cashbook', ['cashbook']],
-  ['/short-term-cash', ['short_term_cash']],
-  ['/tenants', ['tenants']],
+  ['/short-term-cash', ['operating_cash']],
+  ['/tenants', ['customers']],
   ['/contracts', ['contracts']],
   ['/meters', ['meters']],
   ['/invoices', ['invoices']],
   ['/incidents', ['incidents']],
   ['/maintenance', ['maintenance']],
   ['/assets', ['assets']],
-  ['/catalog', ['catalog']],
+  ['/catalog', ['assets.catalog']],
   ['/purchasing', ['purchasing']],
   ['/contacts', ['contacts']],
-  ['/short-term-guests', ['tenants']],
-  ['/housekeeping', ['housekeeping', 'tenants']],
+  ['/short-term-guests', ['customers']],
+  ['/housekeeping', ['housekeeping', 'customers']],
   ['/users', ['users']],
   ['/settings', ['settings']],
+  ['/workflows/telegram', ['settings']],
   ['/templates', ['templates']],
   ['/import', ['import']],
   ['/audit', ['audit']],
@@ -107,7 +54,7 @@ export function requiredViewPermissionsForPath(path?: string): UsePermission[] {
   if (!path) return []
   const clean = path.split(/[?#]/)[0]?.trim() ?? ''
   // Tab Mẫu trong trang Tài sản giữ quyền của Danh mục.
-  if (clean === '/assets' && /[?&]tab=models\b/.test(path)) return ['catalog']
+  if (clean === '/assets' && /[?&]tab=models\b/.test(path)) return ['assets.catalog']
   for (const [prefix, perms] of ROUTE_VIEW_PERMISSIONS) {
     if (clean === prefix || clean.startsWith(`${prefix}/`)) return perms
   }
@@ -145,8 +92,7 @@ export type ShareDestinations = {
 
 /** Danh sách nhóm Telegram đã duyệt và người trong tổ chức có quyền xem tối thiểu mục đang chia sẻ. */
 export async function listShareDestinations(db: DB, _ctx: AccessContext, path?: string): Promise<ShareDestinations> {
-  const [shareSettings, groups, rawUsers] = await Promise.all([
-    getTelegramShareSettings(db),
+  const [groups, rawUsers] = await Promise.all([
     db
       .select({
         id: telegramGroups.id,
@@ -166,13 +112,9 @@ export async function listShareDestinations(db: DB, _ctx: AccessContext, path?: 
       .where(and(eq(userProfiles.isActive, true), isNotNull(userProfiles.telegramUserId)))
       .orderBy(asc(userProfiles.fullName)),
   ])
-  const allowedGroups =
-    shareSettings.allowedGroupIds.length > 0
-      ? groups.filter((g) => shareSettings.allowedGroupIds.includes(g.id))
-      : groups
   const users = await filterUsersWithViewAccess(db, rawUsers, path)
   return {
-    groups: allowedGroups.map((g) => ({ id: g.id, title: g.title, isTopic: g.messageThreadId != null })),
+    groups: groups.map((g) => ({ id: g.id, title: g.title, isTopic: g.messageThreadId != null })),
     users: users.map((u) => ({ id: u.id, fullName: u.fullName, telegramUsername: u.telegramUsername })),
   }
 }
@@ -208,24 +150,14 @@ export async function shareRecordToTelegram(
     throw new ValidationError('Chọn ít nhất một nhóm hoặc người nhận')
   }
 
-  const shareSettings = await getTelegramShareSettings(db)
-  if (!shareSettings.enabled) {
-    throw new ValidationError('Tính năng chia sẻ qua Telegram đang tắt trong Cài đặt')
-  }
-
-  const requestedGroupIds =
-    shareSettings.allowedGroupIds.length > 0
-      ? data.groupIds.filter((id) => shareSettings.allowedGroupIds.includes(id))
-      : data.groupIds
-
   const [groups, rawUsers] = await Promise.all([
-    requestedGroupIds.length
+    data.groupIds.length
       ? db
           .select()
           .from(telegramGroups)
           .where(
             and(
-              inArray(telegramGroups.id, requestedGroupIds),
+              inArray(telegramGroups.id, data.groupIds),
               eq(telegramGroups.isActive, true),
               eq(telegramGroups.botUsername, currentBotScope()),
             ),
@@ -264,10 +196,8 @@ export async function shareRecordToTelegram(
       : `<b>${escapeHtml(data.title)}</b>`
   const noteText = data.note ? escapeHtml(data.note) : ''
   const senderText = escapeHtml(ctx.fullName || ctx.email)
-  const rawTemplate = shareSettings.template || DEFAULT_TELEGRAM_SHARE_TEMPLATE
-  const rendered = escapeHtml(rawTemplate)
+  const rendered = escapeHtml(DEFAULT_TELEGRAM_SHARE_TEMPLATE)
     .replace(/\{link\}/g, linkPart)
-    .replace(/\{tieu_de\}/g, `<b>${escapeHtml(data.title)}</b>`)
     .replace(/\{ghi_chu\}/g, noteText)
     .replace(/\{nguoi_gui\}/g, senderText)
   const html = rendered

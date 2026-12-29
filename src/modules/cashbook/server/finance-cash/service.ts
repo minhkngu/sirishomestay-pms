@@ -59,7 +59,7 @@ function assertFinanceCash(ctx: AccessContext, level: 'view' | 'edit') {
 /** Chỉ số dư hiện có, cho nơi chi phiếu cần cho người chi biết còn bao nhiêu. */
 export async function getFinanceCashBalance(db: DB, ctx: AccessContext): Promise<number> {
   // Người chi phiếu bằng tiền mặt cần biết số dư, dù không được mở sổ.
-  if (!can(ctx, 'payments_pay')) assertFinanceCash(ctx, 'view')
+  if (!can(ctx, 'payment_requests.pay')) assertFinanceCash(ctx, 'view')
   return currentBalance(db)
 }
 
@@ -213,7 +213,7 @@ export async function releaseFinanceCashOfAdvance(tx: DB, ctx: AccessContext, ad
 
 /** Tổng tiền mặt một phiếu đã trừ khỏi sổ (0 nếu phiếu không chi tiền mặt). */
 export async function getFinanceCashOfRequest(db: DB, ctx: AccessContext, requestId: string): Promise<number> {
-  if (!can(ctx, 'payments_pay')) assertFinanceCash(ctx, 'view')
+  if (!can(ctx, 'payment_requests.pay')) assertFinanceCash(ctx, 'view')
   const [row] = await db
     .select({ total: sql<string>`coalesce(sum(${financeCashEntries.amount}), 0)` })
     .from(financeCashEntries)

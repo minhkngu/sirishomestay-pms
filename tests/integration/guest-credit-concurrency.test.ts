@@ -17,7 +17,7 @@ it.skipIf(!process.env.TEST_POSTGRES_URL)(
       userId: crypto.randomUUID(),
       email: 'test@example.test',
       fullName: 'Test',
-      permissions: new Set(['short_term_cash']),
+      permissions: new Set(['operating_cash']),
       facilityIds: new Set(),
       isAdmin: true,
     }

@@ -96,8 +96,7 @@ test.describe('thao tác thêm mới hiện popup, không tải trang mới', ()
   })
 
   test('Thêm loại phí hiện popup, tạo xong thẻ phí hiện ở danh sách', async ({ page }) => {
-    await page.goto('/settings')
-    await page.getByRole('tab', { name: 'Phí dịch vụ' }).click()
+    await page.goto('/settings?tab=catalog')
     await page.getByRole('button', { name: 'Thêm loại phí' }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
     const feeName = `Phí popup E2E ${Date.now()}`
