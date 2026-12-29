@@ -9,7 +9,6 @@ import {
   createManualHousekeepingTask,
   deleteHousekeepingTask,
   generateAutoHousekeepingTasks,
-  getTomorrowUnnotifiedCount,
   listActiveStaysForHousekeeping,
   listHousekeepingMonth,
   listTodayHousekeeping,
@@ -117,7 +116,7 @@ describe('housekeeping integration', () => {
     expect('idNumber' in tomorrowRes.items[0]).toBe(false)
   })
 
-  it('người chỉ có short_term_guests cập nhật guestNotified / declined / note được nhưng bị ForbiddenError khi done, kéo thả, tạo tự động hoặc xoá', async () => {
+  it('người chỉ có short_term_guests cập nhật declined / note được nhưng bị ForbiddenError khi done, kéo thả, tạo tự động hoặc xoá', async () => {
     const stay = await createShortTermStay(db, guestOnlyCtx(f1), {
       facilityId: f1,
       roomId: r1,
@@ -133,12 +132,10 @@ describe('housekeeping integration', () => {
 
     const updated = await updateHousekeepingTask(db, guestOnlyCtx(f1), {
       taskId: task.id,
-      guestNotified: true,
       status: 'declined',
       note: 'Khách báo không dọn',
     })
     expect(updated.status).toBe('declined')
-    expect(updated.guestNotifiedAt).not.toBeNull()
 
     await expect(updateHousekeepingTask(db, guestOnlyCtx(f1), { taskId: task.id, status: 'done' })).rejects.toThrow(
       ForbiddenError,
@@ -193,7 +190,7 @@ describe('housekeeping integration', () => {
     expect(t2.stayId).toBeNull()
   })
 
-  it('phát hiện và xoá nhanh lượt dọn cũ khi khách đổi phòng, đồng thời đếm đúng lượt ngày mai chưa báo', async () => {
+  it('phát hiện và xoá nhanh lượt dọn cũ khi khách đổi phòng', async () => {
     const stay1 = await createShortTermStay(db, guestOnlyCtx(f1), {
       facilityId: f1,
       roomId: r1,
@@ -216,9 +213,6 @@ describe('housekeeping integration', () => {
     const monthRes = await listHousekeepingMonth(db, hkOnlyCtx(f1), { month: '2026-11' })
     const staleTask = monthRes.tasks.find((t) => t.roomCode === '101')!
     expect(staleTask.staleRoomChangeWarning?.newRoomCode).toBe('102')
-
-    const count = await getTomorrowUnnotifiedCount(db, guestOnlyCtx(f1), '2026-11-04')
-    expect(count).toBe(1)
 
     await deleteHousekeepingTask(db, hkOnlyCtx(f1), { taskId: staleTask.id })
     const after = await listHousekeepingMonth(db, hkOnlyCtx(f1), { month: '2026-11' })

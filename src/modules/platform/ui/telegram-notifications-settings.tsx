@@ -1176,11 +1176,6 @@ export function TelegramNotificationsSettings({
                     setRuleScheduleTime(next || TELEGRAM_EVENT_META[ruleEventType]?.defaultScheduleTime || '08:00')
                   }
                 />
-                {ruleEventType === 'housekeeping_tomorrow' && (
-                  <p className="text-xs text-muted-foreground">
-                    Giờ này cũng được dùng làm mốc hiện nhắc Lịch dọn ngày mai trên Dashboard.
-                  </p>
-                )}
               </div>
             </div>
           )}

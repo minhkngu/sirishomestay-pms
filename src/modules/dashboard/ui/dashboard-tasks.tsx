@@ -21,7 +21,6 @@ import {
   FileTextIcon as FileText,
   GaugeIcon as Gauge,
   ReceiptIcon as Receipt,
-  SparkleIcon as Sparkles,
   UserCheckIcon as UserCheck,
   WrenchIcon as Wrench,
 } from '@phosphor-icons/react/ssr'
@@ -64,7 +63,6 @@ const KIND_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   maintenance_due: Wrench,
   cash_advances_pending: Banknote,
   cash_box_pending: Banknote,
-  housekeeping_tomorrow: Sparkles,
   purchase_waiting: Package,
   payroll_not_finalized: Wallet,
   attendance_missing: CalendarX,

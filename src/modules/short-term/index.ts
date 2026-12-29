@@ -21,7 +21,6 @@ export {
   listHousekeepingStaff,
   listActiveStaysForHousekeeping,
   listCustomerCleaningVisits,
-  getTomorrowUnnotifiedCount,
   createManualHousekeepingTask,
   generateAutoHousekeepingTasks,
   moveHousekeepingTask,

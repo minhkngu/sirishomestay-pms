@@ -1,4 +1,4 @@
-import { addDays, formatDateVN } from '@/domain/dates'
+import { addDays } from '@/domain/dates'
 import { HOUSEKEEPING_INTERVAL_DAYS, type HousekeepingStatus } from './constants'
 
 /** Trả về ngày đầu (Thứ 2) và ngày cuối (Chủ nhật) của lưới 42 ô lịch tháng `YYYY-MM`. */
@@ -42,17 +42,6 @@ export function generateExtensionCleaningDates(
     cursor = addDays(cursor, HOUSEKEEPING_INTERVAL_DAYS)
   }
   return dates
-}
-
-/** Điền biến phòng, tên khách và ngày dọn vào mẫu tin nhắn báo lịch dọn. */
-export function renderHousekeepingMessage(
-  template: string,
-  vars: { roomCode: string; guestName: string; cleaningDate: string },
-): string {
-  return template
-    .replaceAll('{{room_code}}', vars.roomCode)
-    .replaceAll('{{guest_name}}', vars.guestName || 'Quý khách')
-    .replaceAll('{{cleaning_date}}', formatDateVN(vars.cleaningDate))
 }
 
 export type StaleCheckTask = {

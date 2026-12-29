@@ -51,7 +51,6 @@ export function HousekeepingPage({
   todayDate: string
   todayItems: HousekeepingTaskItem[]
   tomorrowDate: string
-  tomorrowTemplate?: string
   tomorrowItems: HousekeepingTaskItem[]
   facilities: { id: string; code: string; name: string }[]
   rooms: { id: string; facilityId: string; code: string }[]
@@ -143,7 +142,7 @@ export function HousekeepingPage({
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-foreground">Lịch dọn phòng</h1>
           <p className="text-sm text-muted-foreground max-md:hidden">
-            Theo dõi lịch dọn định kỳ 4 ngày, kéo thả điều chỉnh ngày và nhắn báo khách trước 1 ngày.
+            Theo dõi lịch dọn định kỳ 4 ngày và kéo thả điều chỉnh ngày.
           </p>
         </div>
         {canClean && (

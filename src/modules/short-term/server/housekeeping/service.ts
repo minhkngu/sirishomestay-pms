@@ -23,7 +23,7 @@ import {
 } from '@/domain/access'
 import { addDays, todayVN } from '@/domain/dates'
 import { ValidationError } from '@/domain/errors'
-import { effectiveCodes, getSettings, recordAudit } from '@/modules/platform'
+import { effectiveCodes, recordAudit } from '@/modules/platform'
 import { displayName, isTenantVisible } from '@/modules/tenants'
 import type { HousekeepingSource, HousekeepingStatus } from '../../domain/constants'
 import {
@@ -65,7 +65,6 @@ export type HousekeepingTaskItem = {
   status: HousekeepingStatus
   assignedTo: string | null
   assignedName: string | null
-  guestNotifiedAt: string | null
   note: string
   /** Ghi chú về khách (hồ sơ khách, lượt ở), khác `note` là ghi chú của riêng lượt dọn. Rỗng nếu không có. */
   guestNote: string
@@ -162,7 +161,6 @@ async function hydrateTasks(
     status: HousekeepingStatus
     assignedTo: string | null
     assignedName: string | null
-    guestNotifiedAt: Date | null
     note: string
     contactChannel: string | null
     contactHandle: string | null
@@ -244,7 +242,6 @@ async function hydrateTasks(
       status: r.status,
       assignedTo: r.assignedTo,
       assignedName: r.assignedName,
-      guestNotifiedAt: r.guestNotifiedAt ? r.guestNotifiedAt.toISOString() : null,
       note: r.note,
       guestNote: [...new Set(guestNotes.map((n) => n?.trim()).filter(Boolean))].join(' · '),
       guestName: customer ? displayName(customer) : legacyName,
@@ -328,7 +325,6 @@ export async function listHousekeepingMonth(db: DB, ctx: AccessContext, rawInput
       status: housekeepingTasks.status,
       assignedTo: housekeepingTasks.assignedTo,
       assignedName: userProfiles.fullName,
-      guestNotifiedAt: housekeepingTasks.guestNotifiedAt,
       note: housekeepingTasks.note,
       contactChannel: shortTermStays.contactChannel,
       contactHandle: shortTermStays.contactHandle,
@@ -379,7 +375,6 @@ async function listDayTasks(db: DB, ctx: AccessContext, date: string, facilityId
       status: housekeepingTasks.status,
       assignedTo: housekeepingTasks.assignedTo,
       assignedName: userProfiles.fullName,
-      guestNotifiedAt: housekeepingTasks.guestNotifiedAt,
       note: housekeepingTasks.note,
       contactChannel: shortTermStays.contactChannel,
       contactHandle: shortTermStays.contactHandle,
@@ -413,30 +408,7 @@ export async function listTomorrowHousekeeping(db: DB, ctx: AccessContext, rawIn
 
   const tomorrow = addDays(input?.today ?? todayVN(), 1)
   await ensureRecurringTasks(db, { today: input?.today })
-  const settings = await getSettings(db)
-  const items = await listDayTasks(db, ctx, tomorrow, input?.facilityId)
-  return { date: tomorrow, template: settings.housekeepingMessageTemplate, items }
-}
-
-export async function getTomorrowUnnotifiedCount(db: DB, ctx: AccessContext, today = todayVN()): Promise<number> {
-  if (!canView(ctx, 'housekeeping') && !canView(ctx, 'customers')) return 0
-  const scope = facilityScope(ctx, 'housekeeping')
-  if (scope !== 'all' && scope.length === 0) return 0
-
-  const tomorrow = addDays(today, 1)
-  await ensureRecurringTasks(db, { today })
-  const rows = await db
-    .select({ id: housekeepingTasks.id })
-    .from(housekeepingTasks)
-    .where(
-      and(
-        eq(housekeepingTasks.scheduledDate, tomorrow),
-        eq(housekeepingTasks.status, 'pending'),
-        isNull(housekeepingTasks.guestNotifiedAt),
-        scope === 'all' ? undefined : inArray(housekeepingTasks.facilityId, scope),
-      ),
-    )
-  return rows.length
+  return { date: tomorrow, items: await listDayTasks(db, ctx, tomorrow, input?.facilityId) }
 }
 
 /** Khách chọn từ danh bạ phải nằm trong phạm vi người đang ghi. */
@@ -572,10 +544,6 @@ export async function updateHousekeepingTask(db: DB, ctx: AccessContext, rawInpu
   }
   if (input.assignedTo !== undefined) patch.assignedTo = input.assignedTo
   if (input.note !== undefined) patch.note = input.note
-  if (input.guestNotified !== undefined) {
-    patch.guestNotifiedAt = input.guestNotified ? new Date() : null
-    patch.guestNotifiedBy = input.guestNotified ? ctx.userId : null
-  }
 
   const [updated] = await db.update(housekeepingTasks).set(patch).where(eq(housekeepingTasks.id, task.id)).returning()
   return updated

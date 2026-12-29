@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
-import { appSettings, telegramGroups, telegramNotificationRules, userFacilities, userProfiles } from '@/db'
+import { telegramGroups, telegramNotificationRules, userFacilities, userProfiles } from '@/db'
 import type { DB } from '@/db/client'
 import { inSandbox } from '@/db/sandbox-tx'
 import { assertGlobalSettings, type AccessContext } from '@/domain/access'
@@ -656,18 +656,6 @@ export async function saveNotificationRule(
       ...(messageTemplate !== undefined ? { messageTemplate } : {}),
       updatedAt: now,
     }
-    const syncHousekeepingReminderHour = async () => {
-      if (input.eventType !== 'housekeeping_tomorrow' || !scheduleTime) return
-      const reminderHour = Number(scheduleTime.split(':')[0])
-      if (!Number.isInteger(reminderHour) || reminderHour < 0 || reminderHour > 23) return
-      await tx
-        .insert(appSettings)
-        .values({ key: 'housekeepingReminderHour', value: reminderHour })
-        .onConflictDoUpdate({
-          target: appSettings.key,
-          set: { value: reminderHour },
-        })
-    }
     if (input.id && before) {
       if (isCustomMessageEvent(input.eventType) && messageTemplate === undefined && !before.messageTemplate?.trim()) {
         throw new ValidationError('Nhập nội dung thông báo cần gửi')
@@ -680,7 +668,6 @@ export async function saveNotificationRule(
         })
         .where(eq(telegramNotificationRules.id, input.id))
         .returning()
-      await syncHousekeepingReminderHour()
       await recordAudit(tx, ctx, {
         action: 'update',
         entity: 'telegram_notification_rule',
@@ -690,7 +677,6 @@ export async function saveNotificationRule(
       return updated
     }
     const [created] = await tx.insert(telegramNotificationRules).values(values).returning()
-    await syncHousekeepingReminderHour()
     await recordAudit(tx, ctx, {
       action: 'create',
       entity: 'telegram_notification_rule',

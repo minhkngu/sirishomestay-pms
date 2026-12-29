@@ -44,7 +44,6 @@ export const updateTaskSchema = z.object({
   status: z.enum(HOUSEKEEPING_STATUSES).optional(),
   assignedTo: z.string().uuid().nullable().optional(),
   note: z.string().trim().optional(),
-  guestNotified: z.boolean().optional(),
 })
 
 export const deleteTaskSchema = z.object({
