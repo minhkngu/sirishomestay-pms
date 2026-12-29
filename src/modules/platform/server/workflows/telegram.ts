@@ -9,7 +9,10 @@ import { canDecideStep } from '@/core/workflow-rules'
 import { can, type AccessContext, type Permission } from '@/domain/access'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/domain/errors'
 import { formatVND } from '@/domain/money'
+import { validTelegramTags } from '@/domain/telegram-template'
 import { buildTelegramDeepLink } from '@/lib/telegram/inline'
+import { renderWorkflowTemplate, workflowTemplateOf } from '@/lib/telegram/workflow-templates'
+import { pendingWebText } from '../../domain/notifications'
 import { loadAccessContexts } from '../load-context'
 import { emitNotification } from '../notifications/service'
 import { getUserTelegramId } from '../telegram'
@@ -20,7 +23,6 @@ import {
   sendTelegramGroupMessage,
   sendTelegramPhotos,
 } from '../telegram-notifications'
-import { dispatchTelegramEvent } from '../notifications/dispatch'
 import { workflowHandler, type ApprovalRow } from './registry'
 import { canSeeRow, loadActors, stepApprovers } from './store'
 
@@ -45,17 +47,16 @@ async function variablesOf(db: DB, row: ApprovalRow): Promise<Record<string, str
   }
 }
 
-function textOf(template: string, v: Record<string, string>): string {
-  if (template) return escape(template).replace(/\{\{(\w+)\}\}/g, (_, key: string) => escape(v[key] ?? ''))
-  return [
-    `⏳ <b>${escape(v.loai)} · chờ ${escape(v.buoc)}</b>`,
-    escape(v.tieu_de),
-    v.so_tien && `💰 ${escape(v.so_tien)}`,
-    v.co_so && `🏠 ${escape(v.co_so)}`,
-    `👤 ${escape(v.nguoi_gui)}`,
-  ]
-    .filter(Boolean)
-    .join('\n')
+/**
+ * Chữ của tin chờ: mẫu của bước, để trống hoặc điền ra rỗng thì mẫu mặc định của nút. Mẫu cũ lưu trước khi
+ * kiểm thẻ mà còn dấu < lạ thì gửi dạng chữ, kẻo Telegram từ chối cả tin.
+ */
+function pendingText(row: ApprovalRow, template: string, vars: Parameters<typeof renderWorkflowTemplate>[1]): string {
+  const own = template.trim()
+  return (
+    (own && renderWorkflowTemplate(validTelegramTags(own) ? own : escape(own), vars)) ||
+    renderWorkflowTemplate(workflowTemplateOf(row.tableKey, row.actionKey).defaultTemplate, vars)
+  )
 }
 
 /** Trang mở đơn, như ở trang Duyệt. */
@@ -68,8 +69,8 @@ export async function announceWorkflowStep(db: DB, id: string): Promise<void> {
   const [rule] = await db.select().from(workflowRules).where(eq(workflowRules.id, row.ruleId))
   if (!rule?.notifyApprovers) return
   const notice = (await workflowHandler(row).notice?.(db, row)) ?? {}
-  const body = notice.text ?? textOf(rule.telegramTemplate, await variablesOf(db, row))
-  const text = notice.detail ? `${body}\n\n${notice.detail}` : body
+  const variables = await variablesOf(db, row)
+  const text = pendingText(row, rule.telegramTemplate, { ...variables, ...notice.variables })
   const openUrl = buildTelegramDeepLink(getTelegramBotUsername(), `wf_${row.id}`)
   const replyMarkup = {
     inline_keyboard: [
@@ -97,7 +98,7 @@ export async function announceWorkflowStep(db: DB, id: string): Promise<void> {
     kind: 'approval',
     tableKey: row.tableKey,
     href: requestHref(row),
-    text: body,
+    text: escape(pendingWebText(variables)),
     internal: row.internal,
     recipientUserIds: approvers.map((user) => user.id),
     actorId: row.requesterId,
@@ -117,17 +118,6 @@ export async function announceWorkflowStep(db: DB, id: string): Promise<void> {
   if (rule.telegramGroupId && !row.internal) {
     const group = await findTelegramGroup(db, rule.telegramGroupId)
     if (group) await send(group.chatId, group.messageThreadId, !group.allowForward)
-  } else if (notice.event && !row.internal) {
-    const { photos, photoCaption } = notice
-    const sent = await dispatchTelegramEvent(db, {
-      ...notice.event,
-      text,
-      replyMarkup,
-      photos,
-      photoCaption,
-      web: false,
-    })
-    messages.push(...sent.messages)
   }
   for (const user of approvers) if (user.telegramUserId) await send(user.telegramUserId)
   await db.update(recordApprovals).set({ telegramMessages: messages }).where(eq(recordApprovals.id, id))

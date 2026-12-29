@@ -41,8 +41,6 @@ const NOTIFICATION_EVENT_TARGETS: Record<TelegramNotificationEventType, EventTar
   payment_approved: finance('payment_requests', '/payments'),
   payment_paid: finance('payment_requests', '/payments'),
   finance_daily_summary: finance('cashbook', '/cashbook'),
-  attendance_request: hr('hr_timesheet', '/hr/timesheet'),
-  salary_advance_request: hr('hr_payroll', '/payments'),
   leave_created: hr('hr_timesheet', '/hr/timesheet'),
   leave_deleted: hr('hr_timesheet', '/hr/timesheet'),
   schedule_published: hr('hr_timesheet', '/hr/timesheet'),

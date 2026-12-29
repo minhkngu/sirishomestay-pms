@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { validTelegramTags, WORKFLOW_TEMPLATE_MAX } from '@/domain/telegram-template'
 
 const ids = z.array(z.uuid()).default([])
 
@@ -18,7 +19,10 @@ export const workflowRuleInput = z.object({
   notifyApprovers: z.boolean(),
   notifyNextActor: z.boolean(),
   telegramGroupId: z.uuid().nullable(),
-  telegramTemplate: z.string().max(1000, 'Mẫu tin tối đa 1000 ký tự'),
+  telegramTemplate: z
+    .string()
+    .max(WORKFLOW_TEMPLATE_MAX, `Mẫu tin tối đa ${WORKFLOW_TEMPLATE_MAX} ký tự`)
+    .refine(validTelegramTags, 'Mẫu tin chỉ dùng được thẻ <b>, <i>, <u>, và thẻ mở phải có thẻ đóng'),
 })
 
 export type WorkflowRuleInput = z.infer<typeof workflowRuleInput>

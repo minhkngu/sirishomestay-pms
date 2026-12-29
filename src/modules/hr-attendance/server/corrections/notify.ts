@@ -3,13 +3,9 @@ import { hrEmployees } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { formatDateVN } from '@/domain/dates'
-import { renderTelegramTemplate, TELEGRAM_EVENT_META } from '@/lib/telegram/notifications'
 import { readTelegramPhotos, telegramPhotoCaption } from '@/modules/platform'
 import { CORRECTION_KIND_LABELS, CORRECTION_OWNER, dayTimesText, requestedTimesText } from '../../domain/correction'
-import { getCorrectionNotice } from './notice'
 import type { CorrectionRow } from './service'
-
-const EVENT = 'attendance_request'
 
 async function variablesOf(db: DB, row: CorrectionRow) {
   const [employee] = await db
@@ -44,18 +40,15 @@ export async function approvalOf(db: DB, row: CorrectionRow) {
   }
 }
 
-/** Tin chờ duyệt theo mẫu đặt trong Cài đặt, kèm ảnh người gửi đính. */
+/** Biến và ảnh người gửi đính, cho tin chờ duyệt. */
 export async function correctionNotice(db: DB, row: CorrectionRow, actor: AccessContext | null) {
   const variables = await variablesOf(db, row)
-  const { template } = await getCorrectionNotice(db)
-  const text = renderTelegramTemplate(template.trim() || TELEGRAM_EVENT_META[EVENT].defaultTemplate, variables)
   const { photos, extra } = actor
     ? await readTelegramPhotos(db, actor, CORRECTION_OWNER, row.id)
     : { photos: [], extra: 0 }
   return {
-    text,
+    variables,
     photos,
     photoCaption: telegramPhotoCaption(`Ảnh kèm yêu cầu sửa chấm công của ${variables.nhan_vien}`, extra),
-    event: { eventType: EVENT, variables },
-  } as const
+  }
 }

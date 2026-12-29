@@ -3,6 +3,7 @@ import { auditLogs, userProfiles, workflowRules } from '@/db'
 import type { DB } from '@/db/client'
 import type { AccessContext } from '@/domain/access'
 import { NotFoundError, ValidationError } from '@/domain/errors'
+import { workflowTemplateOf } from '@/lib/telegram/workflow-templates'
 import { deleteWorkflowRule, getWorkflowAdmin, saveWorkflowRule } from '@/modules/platform'
 import { emptyWorkflowRule } from '@/modules/platform/domain/workflow-admin'
 import { createTestDb } from '../helpers/db'
@@ -43,6 +44,19 @@ describe('cài quy trình duyệt', () => {
     await expect(saveWorkflowRule(db, admin, step)).rejects.toThrow(/đã có bước 1/)
     await expect(saveWorkflowRule(db, admin, { ...step, actionKey: 'khong_co' })).rejects.toThrow(ValidationError)
     await expect(saveWorkflowRule(db, admin, { ...step, stepOrder: 2, stepName: ' ' })).rejects.toThrow(ValidationError)
+  })
+
+  it('mẫu tin có thẻ hỏng hoặc quá dài bị từ chối', async () => {
+    for (const telegramTemplate of ['<b>thiếu đóng', '<script>x</script>', 'x'.repeat(2001)])
+      await expect(saveWorkflowRule(db, admin, { ...step, telegramTemplate })).rejects.toThrow(ValidationError)
+  })
+
+  it('mẫu trùng mẫu mặc định lưu thành rỗng, mẫu riêng giữ nguyên', async () => {
+    const { defaultTemplate } = workflowTemplateOf('purchasing', 'spend')
+    const id = await saveWorkflowRule(db, admin, { ...step, telegramTemplate: ` ${defaultTemplate}\n` })
+    expect((await getWorkflowAdmin(db, admin)).rules[0].telegramTemplate).toBe('')
+    await saveWorkflowRule(db, admin, { ...step, id, telegramTemplate: '<b>{{ma}}</b> chờ mua' })
+    expect((await getWorkflowAdmin(db, admin)).rules[0].telegramTemplate).toBe('<b>{{ma}}</b> chờ mua')
   })
 
   it('người không phải quản trị viên không đọc, ghi được', async () => {

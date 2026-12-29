@@ -9,7 +9,13 @@ import { AuditTable } from '@/modules/platform/ui'
 import { OptionSelect } from '@/components/option-select'
 import { TELEGRAM_EVENT_META, type TelegramNotificationEventType } from '@/lib/telegram/notifications'
 
-const telegramEventLabel = (code: string) => TELEGRAM_EVENT_META[code as TelegramNotificationEventType]?.label ?? code
+/** Loại tin đã bỏ nhưng còn trong lịch sử gửi. */
+const RETIRED_EVENT_LABELS: Record<string, string> = {
+  attendance_request: 'Yêu cầu sửa chấm công',
+  salary_advance_request: 'Yêu cầu ứng lương',
+}
+const telegramEventLabel = (code: string) =>
+  TELEGRAM_EVENT_META[code as TelegramNotificationEventType]?.label ?? RETIRED_EVENT_LABELS[code] ?? code
 
 export default async function AuditPage({
   searchParams,

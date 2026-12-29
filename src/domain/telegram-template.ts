@@ -8,3 +8,6 @@ export function validTelegramTags(template: string): boolean {
   })
   return !open.length && !rest.includes('<')
 }
+
+/** Độ dài tối đa của mẫu tin chờ duyệt trên một bước. */
+export const WORKFLOW_TEMPLATE_MAX = 2000

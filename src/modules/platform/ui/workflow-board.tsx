@@ -14,13 +14,14 @@ import { useConfirm } from '@/components/use-confirm'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { TABLE_DEFS, tableDef, type WorkflowPoint } from '@/core/table-registry'
 import { formatVND } from '@/domain/money'
+import { workflowTemplateOf } from '@/lib/telegram/workflow-templates'
 import { cn } from '@/lib/utils'
 import { emptyWorkflowRule, type WorkflowRuleInput } from '../domain/workflow-admin'
 import { deleteWorkflowRuleAction, saveWorkflowRuleAction } from '../server/workflows/actions'
 import type { WorkflowAdmin } from '../server/workflows/admin'
+import { WorkflowTemplateField } from './workflow-template-field'
 
 const withPoints = TABLE_DEFS.filter((t) => t.workflowPoints.length > 0)
 
@@ -135,6 +136,9 @@ function conditionText(rule: WorkflowRuleInput, data: WorkflowAdmin) {
         .join(', '),
     )
   if (rule.onlyNonInternal) parts.push('trừ đơn nội bộ')
+  const template = rule.telegramTemplate.trim()
+  if (template && template !== workflowTemplateOf(rule.tableKey, rule.actionKey).defaultTemplate)
+    parts.push('Mẫu tin riêng')
   return parts.join(' · ')
 }
 
@@ -311,8 +315,18 @@ function TickList({
   )
 }
 
-/** Một phần của biểu mẫu: bên trái nói phần này quyết định điều gì, bên phải là ô chọn. */
-function Part({ title, explain, children }: { title: string; explain: string; children: ReactNode }) {
+/** Một phần của biểu mẫu: bên trái nói phần này quyết định điều gì, bên phải là ô chọn; `wide` chiếm cả hàng. */
+function Part({
+  title,
+  explain,
+  wide,
+  children,
+}: {
+  title: string
+  explain: string
+  wide?: ReactNode
+  children: ReactNode
+}) {
   return (
     <section className="grid gap-3 border-t border-border/70 pt-4 sm:grid-cols-[12rem_1fr] sm:gap-5">
       <div className="space-y-1">
@@ -320,14 +334,15 @@ function Part({ title, explain, children }: { title: string; explain: string; ch
         <p className="text-xs leading-relaxed text-muted-foreground">{explain}</p>
       </div>
       <div className="min-w-0 space-y-2">{children}</div>
+      {wide && <div className="min-w-0 sm:col-span-2">{wide}</div>}
     </section>
   )
 }
 
 /** Nút mà bấm chính là duyệt: người duyệt bấm là làm luôn (`requireApprover`). */
 const DIRECT_POINTS = ['invoices.collect']
-/** Nút có nội dung tin riêng, không dùng mẫu tin của bước. */
-const OWN_TEXT_POINTS = ['purchasing.spend', 'hr_payroll.create_advance', 'hr_timesheet.correction']
+/** Nút mà tin chờ duyệt gửi kèm ảnh người gửi đính. */
+const PHOTO_POINTS = ['payment_requests.pay', 'hr_timesheet.correction']
 
 /** Đọc bước đang soạn thành câu thường, để người cài biết mình vừa đặt điều gì. */
 function ruleSentence(rule: WorkflowRuleInput, point: WorkflowPoint, menu: string, data: WorkflowAdmin) {
@@ -406,7 +421,13 @@ function RuleDialog({
                 value={key}
                 onValueChange={(v) => {
                   const [tableKey, actionKey] = v.split('.')
-                  change({ tableKey, actionKey, stepOrder: nextStep(stepsOf(tableKey, actionKey)) ?? 1 })
+                  // Mẫu tin theo nút: đổi nút thì bỏ mẫu đang soạn, kẻo mang biến của nút cũ sang.
+                  change({
+                    tableKey,
+                    actionKey,
+                    stepOrder: nextStep(stepsOf(tableKey, actionKey)) ?? 1,
+                    telegramTemplate: '',
+                  })
                 }}
               />
             </div>
@@ -509,7 +530,31 @@ function RuleDialog({
           )}
         </Part>
 
-        <Part title="Báo tin" explain="Tin hiện trên chuông web; người đã liên kết Telegram nhận thêm trên Telegram.">
+        <Part
+          title="Báo tin"
+          explain="Tin hiện trên chuông web; người đã liên kết Telegram nhận thêm trên Telegram."
+          wide={
+            draft.notifyApprovers && (
+              <div className="space-y-1.5">
+                <WorkflowTemplateField
+                  key={key}
+                  tableKey={draft.tableKey}
+                  actionKey={draft.actionKey}
+                  value={draft.telegramTemplate}
+                  onChange={(telegramTemplate) => change({ telegramTemplate })}
+                  known={{
+                    loai: table.label,
+                    buoc: draft.stepName.trim() || undefined,
+                    so_tien: point.hasAmount ? undefined : '',
+                  }}
+                />
+                {PHOTO_POINTS.includes(key) && (
+                  <p className="text-xs text-muted-foreground">Tin gửi kèm ảnh đính kèm của đơn (nếu có).</p>
+                )}
+              </div>
+            )
+          }
+        >
           <Tick
             label="Báo người duyệt khi có đơn chờ"
             hint="Tin có nút Duyệt, Từ chối. Tắt thì đơn chỉ nằm ở trang Duyệt."
@@ -531,30 +576,6 @@ function RuleDialog({
                   onValueChange={(id) => change({ telegramGroupId: id || null })}
                 />
               </label>
-              {OWN_TEXT_POINTS.includes(key) ? (
-                <p className="text-xs text-muted-foreground">
-                  Nút này dùng nội dung tin có sẵn.
-                  {key !== 'purchasing.spend' && ' Không chọn nhóm thì vẫn gửi theo cài đặt thông báo Telegram.'}
-                </p>
-              ) : (
-                <label className="block space-y-1">
-                  <span className="block text-xs text-muted-foreground">
-                    Nội dung tin. Chỗ điền: {'{{tieu_de}}'}, {'{{so_tien}}'}, {'{{co_so}}'}, {'{{nguoi_gui}}'}
-                  </span>
-                  <Textarea
-                    aria-label="Mẫu tin"
-                    placeholder="Để trống dùng mẫu mặc định"
-                    value={draft.telegramTemplate}
-                    onChange={(e) => change({ telegramTemplate: e.target.value })}
-                  />
-                </label>
-              )}
-              {hasInternal && (
-                <p className="text-xs text-muted-foreground">
-                  Tin đề nghị chi nối thêm từng khoản, người nhận và ảnh chứng từ. Không chọn nhóm thì vẫn gửi theo cài
-                  đặt thông báo Telegram.
-                </p>
-              )}
             </div>
           )}
           <Tick

@@ -1,7 +1,6 @@
 import { db } from '@/db/client'
-import { can, type AccessContext } from '@/domain/access'
+import type { AccessContext } from '@/domain/access'
 import { listFacilities } from '@/modules/facilities'
-import { getCorrectionNotice } from '@/modules/hr-attendance'
 import {
   RequirePermission,
   getAccessContext,
@@ -22,13 +21,11 @@ export default async function TelegramPage({ searchParams }: { searchParams: Pro
 }
 
 async function Telegram({ ctx, sub }: { ctx: AccessContext; sub?: string }) {
-  const canEdit = can(ctx, 'settings')
-  const [groups, rules, people, facilities, correctionNotice] = await Promise.all([
+  const [groups, rules, people, facilities] = await Promise.all([
     listTelegramGroups(db, ctx),
     listNotificationRules(db, ctx),
     listTelegramRecipients(db, ctx),
     listFacilities(db, ctx),
-    getCorrectionNotice(db),
   ])
   return (
     <TelegramTabs
@@ -38,8 +35,6 @@ async function Telegram({ ctx, sub }: { ctx: AccessContext; sub?: string }) {
       people={people}
       facilities={facilities.map((f) => ({ id: f.id, name: f.name }))}
       botUsername={getTelegramBotUsername()}
-      correctionNotice={correctionNotice}
-      canEdit={canEdit}
     />
   )
 }

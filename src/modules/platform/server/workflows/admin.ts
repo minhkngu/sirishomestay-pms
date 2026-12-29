@@ -8,6 +8,7 @@ import { workflowRuleInput, type WorkflowRuleInput } from '../../domain/workflow
 import { recordAudit } from '../audit'
 import { listTelegramGroups } from '../telegram-notifications'
 import { destinationLabel } from '@/lib/telegram/destination'
+import { workflowTemplateOf } from '@/lib/telegram/workflow-templates'
 import { loadWorkflowRules } from './store'
 
 /** Dữ liệu cho màn Quy trình và khối quy trình trong Bảng quyền; chỉ quản trị viên. */
@@ -62,8 +63,11 @@ export async function saveWorkflowRule(db: DB, ctx: AccessContext, raw: unknown)
   const { id, ...input } = parsed.data
   const point = workflowPoint(input.tableKey, input.actionKey)
   if (!point) throw new ValidationError('Nút này không gắn được quy trình duyệt')
+  // Đúng bằng mẫu mặc định thì lưu rỗng, để sau đổi mẫu mặc định là bước này đổi theo.
+  const template = input.telegramTemplate.trim()
   const values = {
     ...input,
+    telegramTemplate: template === workflowTemplateOf(input.tableKey, input.actionKey).defaultTemplate ? '' : template,
     effectType: point.effect,
     minAmount: point.hasAmount ? input.minAmount : 0,
     facilityIds: [...new Set(input.facilityIds)],
